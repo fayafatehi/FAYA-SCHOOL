@@ -30,7 +30,7 @@ export interface TodayLesson {
 
 export interface TeacherSummary {
   role: string
-  teacher: { fullName: string; fullNameAr?: string | null } | null
+  teacher: { id?: string | null; fullName: string; fullNameAr?: string | null } | null
   classes: TeacherClass[]
   todayLessons: TodayLesson[]
   ungradedCount: number
@@ -62,6 +62,8 @@ export interface ClassSubjectRef {
   subjectId: string
   name: string
   nameAr: string
+  /** Employee id of the assigned subject teacher (used to filter pickers). */
+  teacherId?: string | null
 }
 
 /** A class with its subject assignments (used for subject pickers + gradebook). */
@@ -104,7 +106,6 @@ export interface AssignmentItem {
   classRoom?: { name: string; nameAr: string } | null
   subject?: { name: string; nameAr: string } | null
   submissionCount?: number
-  ungradedCount?: number
   canManage?: boolean
   canGrade?: boolean
 }
@@ -265,7 +266,13 @@ export async function fetchClassDetails(): Promise<ClassDetail[]> {
     id: string
     name: string
     nameAr: string
-    classSubjects?: { id: string; subjectId: string; subject: { name: string; nameAr: string } }[]
+    classSubjects?: {
+      id: string
+      subjectId: string
+      teacherId?: string | null
+      teacher?: { id?: string | null }
+      subject: { name: string; nameAr: string }
+    }[]
   }>(await loadJson("/api/v1/classes"))
   return rows.map((c) => ({
     id: c.id,
@@ -276,6 +283,7 @@ export async function fetchClassDetails(): Promise<ClassDetail[]> {
       subjectId: cs.subjectId,
       name: cs.subject?.name ?? "",
       nameAr: cs.subject?.nameAr ?? "",
+      teacherId: cs.teacherId ?? cs.teacher?.id ?? null,
     })),
   }))
 }

@@ -216,11 +216,6 @@ export function TeacherAssignments({ onChanged }: { onChanged?: () => void }) {
                     <span className="truncate text-sm font-medium">{bi(a.title, a.titleAr, locale)}</span>
                     {a.classRoom ? <Badge variant="outline">{bi(a.classRoom.name, a.classRoom.nameAr, locale)}</Badge> : null}
                     {a.subject ? <Badge variant="secondary">{bi(a.subject.name, a.subject.nameAr, locale)}</Badge> : null}
-                    {a.ungradedCount != null && a.ungradedCount > 0 && (
-                      <Badge variant="warning">
-                        {tp.ungradedSubmissions}: <span dir="ltr">{a.ungradedCount}</span>
-                      </Badge>
-                    )}
                   </div>
                   <div className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
                     {a.dueDate ? (

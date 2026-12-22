@@ -5,10 +5,16 @@ import type { NextResponse } from "next/server"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getTeacherEmployee, getTeacherClassRoomIds, getStudentScope, isLateSubmission } from "@/lib/portal"
+import {
+  PORTAL_ADMIN_ROLES,
+  getTeacherEmployee,
+  getTeacherClassRoomIds,
+  getStudentScope,
+  isLateSubmission,
+} from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 
@@ -111,6 +117,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const assignment = await db.assignment.findUnique({ where: { id } })
     if (!assignment) return fail("NOT_FOUND", "Assignment not found", 404)
+    if (assignment.status === "CLOSED") {
+      return fail("VALIDATION_ERROR", "Assignment is closed", 422)
+    }
 
     const scope = await getStudentScope(g.session.sub)
     if (!scope) return fail("FORBIDDEN", "No student profile linked", 403)

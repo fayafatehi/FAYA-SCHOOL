@@ -104,6 +104,7 @@ Public funnel (no auth, rate limited per IP) plus the staff pipeline. Status lif
 | `POST /academic-years` | `academic:manage` | `{ name, nameAr?, startDate, endDate, isActive }`; activating deactivates others. |
 | `PUT /academic-years/{id}` | `academic:manage` | update / activate. |
 | `DELETE /academic-years/{id}` | `academic:manage` | hard delete only when no classes/enrollments (409 otherwise). |
+| `GET /terms?academicYearId=` | `dashboard:read` | term list for portal pickers (any session); active terms first, then by startDate asc. |
 | `POST /terms` | `academic:manage` | `{ academicYearId, name, nameAr?, startDate, endDate, isActive }`. |
 | `PUT /terms?id=` / `DELETE /terms?id=` | `academic:manage` | activate/update/delete (409 if exams/grades exist). |
 | `GET /subjects` | `subjects:read` | includes class-subject usage counts. |
@@ -125,6 +126,39 @@ Weekly slots (`TimetableSlot`); `dayOfWeek` 0=Sunday … 6=Saturday (school week
 | `GET /timetable?classRoomId=` / `?teacherId=` | `timetable:read` | one of the two params is required (422 otherwise) → `{ items }` sorted by day then start time; each slot carries `subject`/`subjectAr`/`subjectCode`, `teacherId`/`teacherName`/`teacherNameAr`, `className`/`classNameAr`, `classSubjectId`, `room`. |
 | `POST /timetable` | `timetable:manage` | `{ classRoomId, classSubjectId, dayOfWeek (0-6), startTime "HH:mm", endTime "HH:mm", room? (≤40) }`; `classSubjectId` must belong to `classRoomId` (422). Rejects overlapping slots on the same day for the same class or the same teacher → 409 `CONFLICT` with details `{ reason: CLASS\|TEACHER, withSlotId }` → 201 `{ id }`. |
 | `DELETE /timetable/{id}` | `timetable:manage` | removes the slot (404 unknown) → `{ id }`. |
+
+## Learning (assignments · courses · lessons)
+
+Portal-scoped: a teacher's scope = classes they teach (homeroom or class-subject assignment); students see their ACTIVE class, parents their children's classes; admin-family roles (SUPER_ADMIN, SCHOOL_ADMIN, PRINCIPAL, ACADEMIC_MANAGER) are unrestricted. STUDENT/PARENT sessions reach `assignments:read` / `lms:read` routes through a scoped fallback without holding the permission (other denied roles get the guard's 403); `assignments:grade` is TEACHER-only with the same admin fallback.
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /assignments?classRoomId=&studentId=&upcoming=1` | `assignments:read` (portal fallback) | teacher: own + own classes' assignments; student: own class with inline `mySubmission` (status, submittedAt, late, score, feedback, content/fileUrl for resubmission prefill); parent: children's classes with per-child `mySubmissions` (no submission → `PENDING`); `studentId` must be their child (403 otherwise); admin: all. `upcoming=1` filters `dueDate ≥ now`; sorted by dueDate asc, nulls last. Items carry classRoom/subject/teacherName, `submissionCount`, `canManage`/`canGrade`. |
+| `POST /assignments` | `assignments:manage` | `{ classRoomId, subjectId, title (1-150), titleAr? (≤150), description? (≤2000), dueDate? (ISO), maxScore? (1-1000, default 100) }`. Teachers must teach the class and the subject in it (403 otherwise); admins validate class/subject (404) → 201 `{ id }`. |
+| `PATCH /assignments/{id}` | `assignments:manage` | partial `{ title?, titleAr?, description?, dueDate?, maxScore?, status DRAFT\|PUBLISHED\|CLOSED? }`; teachers only assignments they authored, admins any → `{ id }`. |
+| `DELETE /assignments/{id}` | `assignments:manage` | same ownership rule; submissions cascade → `{ id }`. |
+| `GET /assignments/{id}/submissions` | `assignments:grade` (admin fallback) | teacher limited to classes they teach; full ACTIVE roster merged with submissions — non-submitters appear as `status: "PENDING"` → `{ items: [{ studentId, studentNo, fullName, fullNameAr, status, submittedAt, late, score, feedback, content, fileUrl }] }`. |
+| `POST /assignments/{id}/submissions` | `assignments:read` (STUDENT role) | multipart form-data: `content` (text ≤5000 chars) and/or `file` (≤10 MB; ext allowlist pdf/png/jpg/jpeg/webp/doc/docx/txt) — at least one required (422). CLOSED assignment → 422 `VALIDATION_ERROR`; own class only (403). Upserts the submission; re-submitting a GRADED one returns it to `PENDING` for re-grading → `{ submittedAt, late }`. |
+| `PATCH /assignments/{id}/submissions/{studentId}` | `assignments:grade` (admin fallback) | `{ score? (≥0, ≤ assignment.maxScore else 422), feedback? (≤1000) }`; the student must be an ACTIVE enrollee of the assignment's class (422 with `{ studentIds }`); grading a roster student without a submission creates the row; a score sets status GRADED. Bilingual notification to the student user + every guardian user → `{ id }`. |
+| `GET /courses?classRoomId=&status=` | `lms:read` (portal fallback) | teacher: own courses (any status) + PUBLISHED courses of their classes; student: PUBLISHED of own class + school-wide (`classRoomId null`); parent: PUBLISHED of children's classes + school-wide; admin: all. Items include classRoom/subject/teacherName and `lessonCount`. |
+| `POST /courses` | `lms:manage` | `{ classRoomId?, subjectId, title (1-150), titleAr? (≤150), description? (≤2000), status DRAFT\|PUBLISHED (default DRAFT) }`. Teachers must teach the subject (in that class when `classRoomId` is given; anywhere for school-wide courses); admins validate class/subject (404) → 201 `{ id }`. |
+| `GET /courses/{id}` | `lms:read` (portal fallback) | detail with lessons in `orderIndex` order. `DRAFT` courses are hidden from students/parents (404); students/parents additionally limited to PUBLISHED own-class/school-wide courses; teachers see their own courses or PUBLISHED ones in classes they teach. |
+| `PATCH /courses/{id}` | `lms:manage` | partial `{ classRoomId?, subjectId?, title?, titleAr?, description?, status? }`; teacher ownership enforced and teacher scoping re-validated on the effective class/subject pair → `{ id }`. |
+| `DELETE /courses/{id}` | `lms:manage` | teacher-owned / admin; lessons cascade → `{ id }`. |
+| `POST /courses/{id}/lessons` | `lms:manage` | `{ title (1-150), titleAr?, content? (≤20000), videoUrl? (URL ≤500), materialUrl? (URL ≤500), orderIndex? }` — course owner or admin; `orderIndex` defaults to append after the last lesson → 201 `{ id }`. |
+| `PATCH /lessons/{id}` | `lms:manage` | partial edit incl. `orderIndex`; course owner or admin → `{ id }`. |
+| `DELETE /lessons/{id}` | `lms:manage` | course owner or admin → `{ id }`. |
+
+## Exams · Grades · Report cards
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /exams?termId=&classRoomId=&studentId=` | `exams:read` (portal fallback) | role-scoped schedule, latest 100 by examDate asc: teacher = own classes; student = own class; parent = children's classes (`studentId` must be their child, 403 otherwise); students/parents forced to `status SCHEDULED\|PUBLISHED`; admin = all. Items: title/titleAr, type, examDate, durationMin, totalScore, status, classRoom, subject. |
+| `GET /grades?termId=&classSubjectId=\|studentId=` | `grades:read` | dual shape. Teacher/admin (`classSubjectId` required): grade sheet `{ classSubject, students: [{ studentId, studentNo, fullName, fullNameAr, records: [{ id, type, score, maxScore, note }] }] }` — teachers only subjects they teach. Student/parent: flat `{ items: [{ id, type, score, maxScore, note, subject, classRoom, createdAt }] }` for self / own child (`studentId` required for parents). `termId` + one of the two params required (422). |
+| `POST /grades` | `grades:manage` | bulk entry `{ termId, classSubjectId, type QUIZ\|TEST\|HOMEWORK\|PARTICIPATION\|PROJECT, items: [{ studentId, score (≥0), maxScore (≥1, default 100), note? (≤200) }] (min 1) }`; teachers only subjects they teach (`enteredById` stamped). Duplicate `studentId`s, non-ACTIVE enrollees, or `score > maxScore` → 422 with `{ studentIds }` → `{ created }`. |
+| `DELETE /grades/{id}` | `grades:manage` | teachers delete only records they entered (`enteredById`), admins any → `{ id }`. |
+| `GET /report-cards?studentId=&termId=` | `grades:read` | student = self; teacher = only students actively enrolled in their classes (`studentId` required); parent = own child (defaults to the primary child); admin-family unrestricted. Students/parents see published cards only (`publishedAt` set). Each card adds `lines` = per-subject averages over the term's GradeRecords: `{ classSubjectId, subject, recordCount, average }` (mean percentage, 1 decimal). |
+| `POST /report-cards/generate` | `grades:manage` | `{ termId, classRoomId }` — generates/regenerates a card for every ACTIVE-enrolled student from that class's term GradeRecords (students with zero records are skipped); ranked by average percentage, ties share rank; cards stay unpublished on create and `publishedAt` is preserved on regenerate; teachers scoped to their own classes → `{ generated }`. |
 
 ## Attendance
 
@@ -174,6 +208,34 @@ Weekly slots (`TimetableSlot`); `dayOfWeek` 0=Sunday … 6=Saturday (school week
 | `POST /events` | `calendar:manage` | `{ title (2-160), titleAr? (≤160), description? (≤1000), type?, startAt, endAt?, location? (≤120), audience? ALL\|TEACHERS\|STUDENTS\|PARENTS }` (type defaults ACTIVITY, audience ALL) → 201 `{ id }`. |
 | `DELETE /events?id=` | `calendar:manage` | delete by id → `{ id }`; missing id → 422. |
 | `POST /notifications/read` | session | `{ ids[] }` marks own notifications read (scoped to owner). |
+| `GET /notifications?unread=1` | `dashboard:read` | own notifications, latest 50 (newest first) + `unreadCount` → `{ unreadCount, items }`; `unread=1` returns unread only. |
+| `PATCH /notifications/{id}/read` | `dashboard:read` | stamps `readAt` on one own notification (owner-scoped, 403 otherwise) → `{ id, readAt }`. |
+| `PATCH /notifications/read-all` | `dashboard:read` | marks every own unread notification read → `{ updated }`. |
+| `GET /messages?box=inbox\|sent` | `dashboard:read` | latest 100 of the box (default `inbox`) with resolved `sender`/`recipient` `{ id, name }` objects (plus legacy `other`) and an `unread` flag on inbox items. |
+| `POST /messages` | `dashboard:read` | `{ recipientId, subject (1-150), body (1-4000) }` — policy-checked via `canMessage()`: exactly one side must be a TEACHER and the other a PARENT/STUDENT of a class that teacher teaches; `SCHOOL_ADMIN` bypasses the pair check; breach → 403. Unknown recipient → 404. Creates a Notification for the recipient → 201 `{ id }`. |
+| `GET /messages/contacts` | `dashboard:read` | role-scoped contact directory `{ items: [{ id, name, role }] }` (cap 200): teacher = parents/students (with portal accounts) of their classes; parent/student = teachers of their classes; admin-family = all profiled teachers/parents/students (80 per group); other staff roles get an empty list. |
+| `PATCH /messages/{id}` | `dashboard:read` | `{ action: "read" }` — recipient only stamps `readAt` (403 otherwise) → `{ readAt }`. |
+
+## Appointments · Permission requests
+
+Appointment lifecycle: `PENDING → APPROVED | DECLINED | RESCHEDULED → COMPLETED`, enforced per actor by `allowedAppointmentTransitions()`: a teacher moves PENDING (approve/decline/reschedule), decides a RESCHEDULED (approve/decline) and completes an APPROVED; the parent only responds APPROVED\|DECLINED to a RESCHEDULED; admin-family may move to any other status. Invalid transitions → 403.
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /appointments?status=` | `dashboard:read` | teacher = own (via employee profile), parent = own, admin-family (SUPER_ADMIN, SCHOOL_ADMIN, PRINCIPAL, ACADEMIC_MANAGER) = all; other roles 403. Latest 200 by preferredAt desc with teacher/parent/student objects → `{ items }`. |
+| `POST /appointments` | `dashboard:read` (PARENT only) | `{ teacherId, studentId?, preferredAt (ISO, must be in the future → 422), reason (1-500) }` — the teacher must teach one of the parent's children's classes (403 otherwise); `studentId` must be their child and in that teacher's classes. Creates `PENDING` and notifies the teacher → 201 `{ id }`. |
+| `PATCH /appointments/{id}` | `dashboard:read` | `{ status, proposedAt? (teacher/admin only — proposes a new time), responseNote? (≤300) }`; the actor is resolved as the appointment's teacher, its parent, or admin-family (SUPER_ADMIN, SCHOOL_ADMIN, PRINCIPAL, ACADEMIC_MANAGER, HR_MANAGER; 403 otherwise); stamps `decidedAt` and notifies the counterpart(s) → `{ id, status, proposedAt, decidedAt }`. |
+| `GET /permission-requests?status=` | `dashboard:read` | parent = own requests; deciders = the roles holding `students:update` in rbac.ts (SUPER_ADMIN, SCHOOL_ADMIN, ADMISSION_OFFICER) see all; others 403. Latest 200 by createdAt desc with student/requester/decidedBy objects → `{ items }`. |
+| `POST /permission-requests` | `dashboard:read` (PARENT only) | `{ studentId, type EARLY_PICKUP\|LEAVE\|VISITOR\|OTHER, details? (≤1000) }` — own children only (403) → 201 `{ id }` (status PENDING). |
+| `PATCH /permission-requests/{id}` | `students:update` | `{ status APPROVED\|REJECTED, decisionNote? (≤300) }` — PENDING only (already decided → 409 `CONFLICT`); stamps `decidedById`/`decidedAt` and notifies the requester → `{ id, status }`. |
+
+## Portal
+
+| Method & path | Permission | Notes |
+|---|---|---|
+| `GET /portal/summary` | `dashboard:read` | role-aware dashboard payload; precedence TEACHER > STUDENT > PARENT for multi-role sessions. Teacher: classes (active counts, `isHomeroom`), today's timetable lessons, `ungradedCount`, `pendingAppointments`, unread counters. Student: profile + current class, 30-day `attendanceRate`, 5 upcoming assignments (with own submission status) and exams (SCHEDULED\|PUBLISHED), 5 recent grades. Parent: per child — outstanding balance (unpaid, non-cancelled invoices), absences this month, attendance rate, 3 upcoming assignments, 3 recent grades. Other staff: `{ role: "ADMIN", unreadMessages, unreadNotifications }`. |
+| `GET /portal/fees?studentId=` | `dashboard:read` (PARENT only) | one child's invoices (with computed `balance`) + latest 50 payments received through them; defaults to the first/primary child; non-parent → 403; no children linked → 404. |
+| `GET /portal/absences?studentId=&months=` | `dashboard:read` | parent (own child; defaults primary) or student (self only): zero-filled monthly buckets `{ month, present, late, absent, excused, rate }` for the last N months (1-12, default 3) + latest 20 records (date, status, minutesLate, absenceReason, approvalStatus). |
 
 ## Reports (CSV, UTF-8 BOM)
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { apiRequest } from "@/components/app/api-client"
+import { useT } from "@/components/app/locale-provider"
 import { cn } from "@/lib/utils"
 
 /** Pill-style tab bar shared by every portal dashboard. RTL-safe. */
@@ -75,12 +76,13 @@ export function PortalEmpty({ title, hint }: { title: string; hint?: string }) {
 
 /** Error row with retry. */
 export function PortalError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const t = useT()
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
       <p className="text-sm font-medium text-destructive">{message}</p>
       {onRetry ? (
         <Button size="sm" variant="outline" onClick={onRetry}>
-          Retry
+          {t.common.retry}
         </Button>
       ) : null}
     </div>

@@ -2,9 +2,14 @@
 // per-subject aggregation lines built from the term's GradeRecords.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { getStudentScope, getParentChildren, isChildOfParent } from "@/lib/portal"
-
-const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
+import {
+  hasPortalAdminRole,
+  getTeacherEmployee,
+  getTeacherClassRoomIds,
+  getStudentScope,
+  getParentChildren,
+  isChildOfParent,
+} from "@/lib/portal"
 
 /** GET /api/v1/report-cards?studentId=&termId= */
 export async function GET(req: Request) {
@@ -17,7 +22,8 @@ export async function GET(req: Request) {
     const termId = url.searchParams.get("termId") || ""
 
     const roles = g.session.roles
-    const privileged = roles.includes("TEACHER") || ADMIN_ROLES.some((r) => roles.includes(r))
+    const isAdmin = hasPortalAdminRole(roles)
+    const isTeacher = roles.includes("TEACHER")
 
     let studentId = studentIdParam
     if (roles.includes("STUDENT")) {
@@ -27,7 +33,21 @@ export async function GET(req: Request) {
         return fail("FORBIDDEN", "Students can only view their own report cards", 403)
       }
       studentId = scope.studentId
-    } else if (!privileged) {
+    } else if (isTeacher) {
+      // Teachers are scoped to the classes they teach: the requested student
+      // must be actively enrolled in one of them (no cross-class reads).
+      const employee = await getTeacherEmployee(g.session.sub)
+      if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
+      if (!studentId) return fail("VALIDATION_ERROR", "studentId is required", 422)
+      const classIds = await getTeacherClassRoomIds(employee.id)
+      const enrolled = classIds.length
+        ? await db.enrollment.findFirst({
+            where: { studentId, status: "ACTIVE", classRoomId: { in: classIds } },
+            select: { id: true },
+          })
+        : null
+      if (!enrolled) return fail("FORBIDDEN", "Student is not in one of your classes", 403)
+    } else if (!isAdmin) {
       const children = await getParentChildren(g.session.sub)
       if (!studentId) studentId = children[0]?.studentId ?? ""
       if (!studentId || !isChildOfParent(children, studentId)) {
@@ -41,8 +61,9 @@ export async function GET(req: Request) {
       where: {
         studentId,
         ...(termId ? { termId } : {}),
-        // Students & parents only see published cards.
-        ...(privileged ? {} : { publishedAt: { not: null } }),
+        // Students & parents only see published cards (teachers are scoped
+        // above; admins unrestricted).
+        ...(isTeacher || isAdmin ? {} : { publishedAt: { not: null } }),
       },
       orderBy: { term: { startDate: "desc" } },
       include: { term: { select: { id: true, name: true } } },

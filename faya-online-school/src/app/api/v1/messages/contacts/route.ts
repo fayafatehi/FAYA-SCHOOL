@@ -1,9 +1,16 @@
 // Allowed message recipients per session role (Phase 5 messaging policy).
 // TEACHER -> parents + students of their classes; PARENT/STUDENT -> teachers of
-// their classes; any other (admin-family) role -> all profiled users (cap 200).
+// their classes; admin-family roles -> all profiled users (cap 200); other
+// staff roles get an empty list.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
-import { getTeacherEmployee, getTeacherClassRoomIds, getStudentScope, getParentChildren } from "@/lib/portal"
+import {
+  hasPortalAdminRole,
+  getTeacherEmployee,
+  getTeacherClassRoomIds,
+  getStudentScope,
+  getParentChildren,
+} from "@/lib/portal"
 
 interface Contact {
   id: string
@@ -97,8 +104,9 @@ export async function GET(req: Request) {
           if (t.userId) push(t.userId, t.fullName, "TEACHER")
         }
       }
-    } else {
-      // Admin-family (or any other staff role): all profiled active users.
+    } else if (hasPortalAdminRole(roles)) {
+      // Admin-family only: all profiled active users. Other staff roles
+      // (LIBRARIAN, IT_SUPPORT, ACCOUNTANT, HR_MANAGER, …) get no contacts.
       const [teachers, parents, students] = await Promise.all([
         db.employee.findMany({
           where: { userId: { not: null }, isTeacher: true, user: { isActive: true } },

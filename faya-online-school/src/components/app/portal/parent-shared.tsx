@@ -94,7 +94,11 @@ export interface GradeItem {
 }
 
 export interface ReportCardLine {
+  classSubjectId?: string | null
   subject?: SubjectRef | string | null
+  /** Aggregated per-subject average percentage (1 decimal). */
+  recordCount?: number | null
+  average?: number | null
   score?: number | null
   maxScore?: number | null
 }
@@ -299,6 +303,14 @@ export function gradeTypeLabel(t: Dictionary, type: string | null | undefined): 
   }
 }
 
+/** Exam type → closest existing label, else the raw value. */
+export function examTypeLabel(t: Dictionary, type: string | null | undefined): string {
+  const s = (type ?? "").toUpperCase()
+  if (s === "QUIZ") return t.grades.quiz
+  if (s === "TEST") return t.grades.test
+  return type || "—"
+}
+
 export function attendanceStatusInfo(t: Dictionary, status: string | null | undefined): { label: string; variant: BadgeVariant } {
   switch ((status ?? "").toUpperCase()) {
     case "PRESENT":
@@ -360,11 +372,14 @@ export function permissionStatusInfo(t: Dictionary, status: string | null | unde
 
 export function invoiceStatusInfo(t: Dictionary, status: string | null | undefined): { label: string; variant: BadgeVariant } {
   const s = (status ?? "").toUpperCase()
+  // Real invoice statuses: ISSUED | PARTIALLY_PAID | PAID | OVERDUE | CANCELLED | DRAFT.
   if (s === "PAID") return { label: t.feesPortal.statusPaid, variant: "success" }
-  if (s === "PARTIAL") return { label: t.feesPortal.statusPartial, variant: "warning" }
+  if (s === "PARTIALLY_PAID") return { label: t.feesPortal.statusPartiallyPaid, variant: "warning" }
   if (s === "OVERDUE") return { label: t.feesPortal.statusOverdue, variant: "destructive" }
-  if (s === "UNPAID" || s === "") return { label: t.feesPortal.statusUnpaid, variant: "info" }
-  return { label: status || t.feesPortal.statusUnpaid, variant: "outline" }
+  if (s === "ISSUED") return { label: t.feesPortal.statusIssued, variant: "info" }
+  if (s === "CANCELLED") return { label: t.feesPortal.statusCancelled, variant: "outline" }
+  if (s === "DRAFT") return { label: t.feesPortal.statusUnpaid, variant: "secondary" }
+  return { label: t.feesPortal.statusUnpaid, variant: "outline" }
 }
 
 export function appointmentStatusInfo(t: Dictionary, status: string | null | undefined): { label: string; variant: BadgeVariant } {

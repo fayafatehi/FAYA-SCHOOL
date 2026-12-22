@@ -1,6 +1,7 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import {
+  PORTAL_ADMIN_ROLES,
   getTeacherEmployee,
   getTeacherClassRoomIds,
   getStudentScope,
@@ -9,7 +10,7 @@ import {
 } from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 

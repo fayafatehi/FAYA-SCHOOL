@@ -99,7 +99,8 @@ export function AppointmentRequestDialog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!teacherId || !preferredAt) return
+    // reason is required by the API (min 1) — mirror that client-side.
+    if (!teacherId || !preferredAt || !reason.trim()) return
     setSaving(true)
     try {
       const iso = new Date(preferredAt).toISOString()
@@ -109,7 +110,7 @@ export function AppointmentRequestDialog({
           teacherId,
           studentId: studentId !== "none" ? studentId : undefined,
           preferredAt: iso,
-          reason: reason.trim() ? reason.trim() : undefined,
+          reason: reason.trim(),
         }),
       })
       toast.success(t.appointments.requestSent)
@@ -186,16 +187,22 @@ export function AppointmentRequestDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="apt-reason">
-              {t.appointments.reason} <span className="text-muted-foreground text-xs">({t.common.optional})</span>
-            </Label>
-            <Textarea id="apt-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+            <Label htmlFor="apt-reason">{t.appointments.reason}</Label>
+            <Textarea
+              id="apt-reason"
+              rows={3}
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+            />
+            {!reason.trim() && <p className="text-destructive text-xs">{t.common.required}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t.common.cancel}
             </Button>
-            <Button type="submit" disabled={saving || !teacherId || !preferredAt}>
+            <Button type="submit" disabled={saving || !teacherId || !preferredAt || !reason.trim()}>
               {saving ? t.common.saving : t.common.save}
             </Button>
           </DialogFooter>

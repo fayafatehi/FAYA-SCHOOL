@@ -4,19 +4,23 @@
 |---|---|
 | Document | USER_MANUAL.md |
 | Project | FAYA-Online-School — Bilingual (Arabic RTL / English LTR) School Management System + LMS |
-| Version | 0.2.0 |
+| Version | 0.3.0 |
 | Last updated | 2026-12-22 (Asia/Aden) |
 | Audience | School staff, administrators, teachers, accountants, IT support, and portal users |
 
-This manual covers everything delivered in version 0.2.0 (dashboard, students, guardians,
+This manual covers everything delivered in version 0.3.0 (dashboard, students, guardians,
 staff, academic setup, attendance, users and roles, announcements, finance basics, reports,
-settings, audit log, student and parent portal foundations, the public website, and the Phase 4
+settings, audit log, student and parent portal foundations, the public website, the Phase 4
 additions: online admissions with status tracking, the admissions pipeline, the weekly
 timetable, QR check-in attendance, absence approvals, monthly attendance summaries, staff
 attendance and leave requests, student documents, discipline records, promotion, transfer and
-withdrawal, and the academic calendar). Learning management (assignments, lessons) and
-examinations remain planned for later releases and are not described here as available
-features.
+withdrawal, and the academic calendar, and the Phase 5 additions: the three role dashboards at
+**Portal (البوابة)** — teacher, student, and parent portals — with teacher attendance taking,
+the course and lesson workspace, the gradebook, assignments and grading, student homework,
+results and report cards, parent fee statements, permission and meeting requests, in-app
+messaging, and notifications). Online examinations and the deeper LMS (discussion forums,
+lesson progress tracking) remain planned for later releases and are not described here as
+available features.
 
 ---
 
@@ -30,8 +34,8 @@ features.
 - Click paths are written as: **Main menu → Submenu → Action**.
 - The system timezone is Asia/Aden by default and can be changed in Settings (الإعدادات).
 
-**What this release does not include yet:** assignments and lessons (LMS), examinations and
-report cards, payroll and expenses, library and transport modules, and email/SMS
+**What this release does not include yet:** online examinations, discussion forums and lesson
+progress tracking, payroll and expenses, library and transport modules, and email/SMS
 notifications are planned for later releases; this manual describes only delivered features.
 
 ---
@@ -276,7 +280,8 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 - Purpose: a simple personal area for students.
 - Content in this release: own profile, attendance summary, school announcements, and the
   weekly timetable and school events (read-only).
-- Planned later: courses, lessons, homework, examinations, and results (LMS phases).
+- Planned later: online examinations and the deeper LMS (discussion forums, lesson progress
+  tracking); the delivered portal is described in Section 4.33.
 - Access: only the student's own data; no other student can be reached, even by changing the
   address in the browser.
 
@@ -287,7 +292,7 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   summary, announcements, each child's weekly timetable and school events (read-only), and
   invoice/payment status for their children (read-only).
 - Access: strictly limited to children linked by the school (see Section 4.3).
-- Planned later: grades and report cards, teacher communication, and online payments.
+- Planned later: online payments; the delivered portal is described in Section 4.34.
 
 ### 4.15 Public Website (الموقع الرسمي)
 
@@ -435,6 +440,130 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   4.14) next to the timetable.
 - Roles: Academic Manager and School Administrator manage; portal users view read-only.
 
+### 4.29 Teacher Portal Overview (بوابة المعلم)
+
+- Purpose: the teacher's daily working area at **Portal (البوابة)**; signing in as a teacher
+  opens the teacher dashboard with bilingual tab navigation.
+- Tabs: My classes (صفوفي) with student counts and homeroom badges, attendance, the course and
+  lesson workspace (Section 4.30), the gradebook (Section 4.31), assignments (Section 4.32),
+  and meeting requests (Section 4.36).
+- Attendance: open the class → choose the date → mark each student **Present (حاضر)** /
+  **Absent (غائب)** / **Late (متأخر)** / **Excused (بعذر)** → save; a mark-all helper fills the
+  whole roster, and the entry reuses the Phase 4 attendance sessions (Section 4.6).
+- Meeting requests: incoming parent requests are handled with **Approve (اعتماد)**, **Decline
+  (رفض)**, propose a new time, or complete.
+- Roles: Teachers see only their assigned classes and the subjects they teach; users holding
+  only admin-family roles continue to the admin area instead of a portal dashboard.
+
+### 4.30 Course and Lesson Workspace (مساحة المقررات والدروس)
+
+- Purpose: the teacher's content area — today's teaching schedule plus the full course
+  manager.
+- Today's schedule: opens with the day's periods taken from the timetable (Section 4.18).
+- Courses: create, edit, and **Publish (نشر)** courses; published courses appear to the
+  students of the class in their portal (Section 4.33).
+- Lessons: add lessons with the title in Arabic and English, content, a video link, and
+  material links; edit or delete a lesson from its course at any time.
+- Roles: Teachers manage their own courses and lessons; students view published courses
+  read-only.
+
+### 4.31 Gradebook Entry (إدخال الدرجات)
+
+- Purpose: recording assessment scores in the **Gradebook (سجل الدرجات)**.
+- Steps: choose the term, class, and subject → the subject picker offers only the subjects the
+  teacher actually teaches → enter the per-student record rows (five grade types) → save in
+  bulk.
+- Validation: rows follow the class roster and scores outside the allowed range are rejected
+  before saving; a per-student average is shown while entering.
+- Roles: Teachers grade students in their own class rosters only; results reach students and
+  parents through their portals (Sections 4.33 and 4.34).
+
+### 4.32 Assignment Creation and Grading (إنشاء الواجبات وتصحيحها)
+
+- Purpose: the assignment cycle for teachers, from creation to graded feedback.
+- Create: open **Assignments (الواجبات)** → choose the class → set the due date and the
+  maximum score → save; the assignment becomes visible to the class.
+- Grade: open the assignment's submission list → enter the score and feedback per student →
+  save; the student and their guardians are notified automatically.
+- Roles: Teachers manage assignments for their classes; students submit through the student
+  portal (Section 4.33); parents follow read-only (Section 4.34).
+
+### 4.33 Student Portal Overview (بوابة الطالب)
+
+- Purpose: the student's complete working area at **Portal (البوابة)**, extending the
+  foundation of Section 4.13 (profile, attendance summary, announcements, timetable, events).
+- Overview: attendance rate, upcoming assignments with their submission status, the upcoming
+  exam schedule, recent grades, and unread counters.
+- My courses (مقرراتي): the published course catalog for the student's class; a lesson opens a
+  viewer with content, video, and materials and **Previous (السابق)** / **Next (التالي)**
+  navigation.
+- Homework (الواجبات): submit text and/or a file (type and size validated); submissions after
+  the due date are flagged late, resubmission resets grading after confirmation, and the
+  teacher's feedback and score appear on the submission.
+- Results (النتائج): per-term grades with subject averages and published report cards showing
+  the average, rank, homeroom comment, and subject breakdown.
+- Exams and notifications: an exam schedule tab and the notifications bell with **Mark as read
+  (تحديد كمقروء)** / **Mark all as read (تحديد الكل كمقروء)** (Section 4.38).
+
+### 4.34 Parent Portal Overview (بوابة ولي الأمر)
+
+- Purpose: the parent's follow-up area at **Portal (البوابة)**, extending the foundation of
+  Section 4.14.
+- Child switcher (مبدل الأبناء): every tab follows the selected child; switching the child
+  switches all the data shown.
+- Overview per child: outstanding fee balance (الرصيد المتبقي), attendance rate, and absences
+  this month.
+- Tracking: homework and exam schedules (read-only), results with report cards, fee statements
+  (كشوف الرسوم) — invoices with status badges, balance, and the payments list — and a monthly
+  absence breakdown with the recent records.
+- Roles: strictly limited to children linked by the school (Section 4.3); no other student's
+  data is reachable.
+
+### 4.35 Permission Requests (طلبات الإذن)
+
+- Purpose: parents ask the school for a permission and follow the decision.
+- Steps: select the child → open **Permission Requests (طلبات الإذن)** → choose the type —
+  **Early pickup (استلام مبكر)**, **Leave (خروج)**, **Visitor (زائر)**, or **Other (أخرى)** →
+  describe the request → submit.
+- Status: every request shows its status and, once decided, the decision note.
+- Notifications: the outcome arrives in the notifications feed (Section 4.38).
+- Roles: Parents submit for their linked children; staff roles holding the `students:update`
+  permission (including admission officers) list and decide the requests.
+
+### 4.36 Meeting Requests (طلبات الاجتماع)
+
+- Purpose: booking a conversation between a parent and a teacher.
+- Parent side: select the child → open **Meeting Requests (طلبات الاجتماع)** → choose the
+  teacher → propose a time and write the reason (a reason is required) → send; when a teacher
+  proposes a new time, approve or decline the proposal from the same page.
+- Teacher side: incoming requests appear in the teacher portal (Section 4.29) with approve,
+  decline, propose-new-time, and complete actions.
+- Notifications: both sides see status changes in the notifications feed (Section 4.38).
+- Roles: Parents of linked children and their children's teachers.
+
+### 4.37 Messages (الرسائل)
+
+- Purpose: in-app messaging instead of outside channels.
+- Who can message whom: the class-linkage policy connects teachers with the parents and
+  students of their classes; contact directories show only eligible people, and staff roles
+  outside the portals see an empty directory.
+- Steps: open **Messages (الرسائل)** → **Compose (إنشاء رسالة)** → pick the recipient from the
+  directory → write the subject and body → send; **Inbox (الوارد)** and **Sent (المرسلة)**
+  list conversations with unread counters.
+- Read receipts (تأكيد القراءة): the sender sees when a message has been read.
+- Roles: Teachers, students, and parents of linked children only.
+
+### 4.38 Notifications (الإشعارات)
+
+- Purpose: the feed that reports activity across every portal workflow.
+- Content: notifications arrive for grading and feedback, permission and absence decisions,
+  meeting updates, and new messages, with titles in the interface language (Arabic or
+  English).
+- Actions: open the bell in the header → **Mark as read (تحديد كمقروء)** for one item or
+  **Mark all as read (تحديد الكل كمقروء)** for all; unread counters also appear on the portal
+  overview.
+- Roles: every signed-in user sees only their own notifications.
+
 ---
 
 ## 5. Daily Workflows (Quick Recipes)
@@ -494,6 +623,37 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 2. Set each student's decision (promote, hold back, graduate) and check the preview.
 3. Commit the rollover; held-back students are re-enrolled in the same grade in the target
    year automatically.
+
+### 5.9 Take Class Attendance from the Portal
+
+1. Sign in as Teacher; open **Portal (البوابة)** → **My classes (صفوفي)**.
+2. Choose the class, pick the date, and mark each student — or use the mark-all helper and
+   adjust the exceptions.
+3. Save; the entry feeds the same attendance records and percentages as Section 4.23.
+
+### 5.10 Grade an Assignment
+
+1. Sign in as Teacher; open **Portal (البوابة)** → **Assignments (الواجبات)** → open the
+   assignment.
+2. Open the submission list and enter the score and feedback for each student; save.
+3. The student and their guardians are notified automatically.
+
+### 5.11 Submit Homework (Student)
+
+1. Sign in as Student; open **Portal (البوابة)** → **Homework (الواجبات)**.
+2. Open the assignment, write the text answer and/or attach the file (type and size are
+   validated), and submit.
+3. After the due date the submission is flagged late; resubmitting (after confirmation) resets
+   grading. The teacher's score and feedback appear with the submission and in Results
+   (النتائج).
+
+### 5.12 Request a Meeting (Parent)
+
+1. Sign in as Parent; select the child in the portal, then open **Meeting requests (طلبات
+   الاجتماع)**.
+2. Choose the teacher, propose a time, write the reason, and send.
+3. Follow the status and notifications for the teacher's approval, decline, or proposed new
+   time; approve or decline a proposed time from the same page.
 
 ---
 

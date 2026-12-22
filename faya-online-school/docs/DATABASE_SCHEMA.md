@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA.md — FAYA-Online-School
 
-> Source of truth: `prisma/schema.prisma` (57 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
+> Source of truth: `prisma/schema.prisma` (59 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
 
 ## 1. Domains overview
 
@@ -18,6 +18,7 @@
 | Grades | GradeRecord, ReportCard |
 | Finance | FeeType, Invoice, InvoiceItem, Payment, Expense, Scholarship |
 | Communication | Announcement, Notification, Message, Event |
+| Portal & communication (Phase 5) | PermissionRequest, Appointment — the portal APIs also drive existing Message, Notification, Assignment, Submission, GradeRecord, ReportCard rows |
 | Library / Transport (schema-ready) | Book, BookLoan, Vehicle, TransportRoute, StudentTransport |
 | HR | LeaveRequest, EmployeeAttendance |
 | HR (schema-ready) | PayrollRun, Payslip |
@@ -123,6 +124,11 @@ Config:   Setting (school-scoped key/value JSON)
 - `Notification(userId, title/titleAr, body/bodyAr, type, link?, readAt?)` powers the header bell.
 - `Event(schoolId, title/titleAr, description?, type EXAM|HOLIDAY|MEETING|ACTIVITY|DEADLINE, startAt, endAt?, location?, audience? ALL|TEACHERS|STUDENTS|PARENTS)` — calendar entries; index on `startAt`.
 
+### PermissionRequest / Appointment
+- `PermissionRequest(schoolId, studentId, requestedById, type EARLY_PICKUP|LEAVE|VISITOR|OTHER (default OTHER), details?, status PENDING|APPROVED|REJECTED (default PENDING), decisionNote?, decidedById?, decidedAt?)` — parent-submitted requests decided by the roles holding `students:update`; `requester`/`decider` are User relations (named `PermissionRequestRequester`/`PermissionRequestDecider`). Indexes on `studentId`, `status`, `schoolId`; decisions are PENDING-only (re-deciding → 409).
+- `Appointment(schoolId, teacherId, parentId, studentId?, preferredAt, reason, status PENDING|APPROVED|DECLINED|RESCHEDULED|COMPLETED (default PENDING), proposedAt?, responseNote?, decidedAt?)` — parent-initiated teacher meetings; `teacher` → Employee, `parent` → User, `student` optional. Indexes on `teacherId`, `parentId`, `status`; per-actor transitions are enforced by the API (`allowedAppointmentTransitions`).
+- Phase 5 backlink arrays: `School.permissionRequests`/`School.appointments`, `Student.permissionRequests`/`Student.appointments`, `User.requestsMade`/`User.requestsDecided`/`User.appointments` (parent side), `Employee.appointments` (teacher side).
+
 ## 4. Conventions
 
 - **Primary keys:** cuid() strings (portable across engines).
@@ -137,7 +143,7 @@ Config:   Setting (school-scoped key/value JSON)
 
 - FK constraints everywhere (Prisma `@relation`), cascade only on pure child rows (records, items, submissions, role/user links).
 - Unique: `User.email`, `Student.studentNo`, `Employee.employeeNo`, `Invoice.invoiceNo`, `Payment.receiptNo`, `FeeType[schoolId, code]`, `Subject[schoolId, code]`, `GradeLevel[schoolId, level]`, `StudentGuardian[studentId, guardianId]`, `Enrollment[studentId, academicYearId]`, `AttendanceSession[classRoomId, date, subjectId]`, `AttendanceRecord[sessionId, studentId]`, `ExamResult[examId, studentId]`, `Submission[assignmentId, studentId]`, `ReportCard[termId, studentId]`, `PayrollRun[schoolId, month]`, `Payslip[payrollRunId, employeeId]`, `StudentTransport[studentId]`, `UserRole[userId, roleId]`, `RolePermission[roleId, permissionId]`, `AdmissionApplication.applicationNo` + `AdmissionApplication.studentId` (one-to-one conversion), `EmployeeAttendance[employeeId, date]`.
-- Hot-path indexes: `date`/`status` on attendance & invoices, `schoolId` on all domain tables, `studentId` on child records; Phase 4 adds `TimetableSlot[classRoomId, dayOfWeek]`, `AdmissionApplication[status]`/`[createdAt]`, `StudentDocument[studentId]`/`[verifyStatus]`, `DisciplineRecord[studentId]`/`[date]`, `AttendanceRecord[approvalStatus]`, `EmployeeAttendance[date]`, `LeaveRequest[employeeId]`, `Event[startAt]`.
+- Hot-path indexes: `date`/`status` on attendance & invoices, `schoolId` on all domain tables, `studentId` on child records; Phase 4 adds `TimetableSlot[classRoomId, dayOfWeek]`, `AdmissionApplication[status]`/`[createdAt]`, `StudentDocument[studentId]`/`[verifyStatus]`, `DisciplineRecord[studentId]`/`[date]`, `AttendanceRecord[approvalStatus]`, `EmployeeAttendance[date]`, `LeaveRequest[employeeId]`, `Event[startAt]`; Phase 5 adds `PermissionRequest[studentId]`/`[status]`/`[schoolId]`, `Appointment[teacherId]`/`[parentId]`/`[status]`.
 
 ## 6. Seed data (`prisma/seed.ts`, deterministic)
 

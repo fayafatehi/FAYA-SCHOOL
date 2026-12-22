@@ -95,7 +95,11 @@ export function TeacherPortal() {
           )}
           {tab === "lessons" && <TeacherLessons todayLessons={summary.data.todayLessons} />}
           {tab === "grades" && (
-            <TeacherGradebook classes={summary.data.classes} preselectedClassId={gradebookClassId} />
+            <TeacherGradebook
+              classes={summary.data.classes}
+              preselectedClassId={gradebookClassId}
+              teacherId={summary.data.teacher?.id ?? null}
+            />
           )}
           {tab === "assignments" && <TeacherAssignments onChanged={summary.refetch} />}
         </>

@@ -200,16 +200,20 @@ export function ParentResults({ child }: { child: ChildSummary }) {
                           <thead>
                             <tr className="border-b">
                               <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{t.reportCards.subject}</th>
-                              <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{t.reportCards.score}</th>
-                              <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{t.reportCards.outOf}</th>
+                              <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{t.grades.studentAverage}</th>
+                              <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">#</th>
                             </tr>
                           </thead>
                           <tbody>
                             {(rc.lines ?? []).map((line, li) => (
-                              <tr key={li} className="border-b last:border-0">
+                              <tr key={line.classSubjectId ?? li} className="border-b last:border-0">
                                 <td className="px-2 py-1.5">{refName(line.subject, locale)}</td>
-                                <td className="px-2 py-1.5" dir="ltr">{line.score ?? "—"}</td>
-                                <td className="px-2 py-1.5" dir="ltr">{line.maxScore ?? "—"}</td>
+                                <td className="font-display px-2 py-1.5 font-semibold" dir="ltr">
+                                  {typeof line.average === "number" ? `${line.average.toFixed(1)}%` : "—"}
+                                </td>
+                                <td className="px-2 py-1.5" dir="ltr">
+                                  {line.recordCount ?? "—"}
+                                </td>
                               </tr>
                             ))}
                           </tbody>

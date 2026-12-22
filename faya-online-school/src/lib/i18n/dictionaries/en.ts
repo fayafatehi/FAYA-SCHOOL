@@ -48,6 +48,7 @@ const en = {
     add: "Add",
     print: "Print",
     required: "Required",
+    retry: "Retry",
     welcome: "Welcome",
   },
   auth: {
@@ -684,6 +685,7 @@ const en = {
     allChildren: "All children",
     viewAll: "View all",
     backToOverview: "Back to overview",
+    adminLink: "Admin dashboard",
   },
   teacherPortal: {
     title: "Teacher portal",
@@ -885,6 +887,9 @@ const en = {
     statusUnpaid: "Unpaid",
     statusPartial: "Partial",
     statusOverdue: "Overdue",
+    statusIssued: "Issued",
+    statusPartiallyPaid: "Partially paid",
+    statusCancelled: "Cancelled",
     issued: "Issued",
     payments: "Payments",
     paymentDate: "Date",

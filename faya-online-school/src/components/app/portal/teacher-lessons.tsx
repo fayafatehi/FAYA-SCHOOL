@@ -403,7 +403,7 @@ export function TeacherLessons({ todayLessons }: { todayLessons: TodayLesson[] }
                             className="text-primary inline-flex items-center gap-1 hover:underline"
                             dir="ltr"
                           >
-                            <ExternalLink className="size-3" /> video
+                            <ExternalLink className="size-3" /> {l.videoUrl}
                           </a>
                         ) : null}
                         {lesson.materialUrl ? (

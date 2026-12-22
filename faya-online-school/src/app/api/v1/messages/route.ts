@@ -48,6 +48,10 @@ export async function GET(req: Request) {
           body: m.body,
           readAt: m.readAt,
           createdAt: m.createdAt,
+          // Resolved user relations so the UI can render and reply to either
+          // party; `other` is kept for backwards compatibility.
+          sender: { id: m.sender.id, name: m.sender.fullName },
+          recipient: { id: m.recipient.id, name: m.recipient.fullName },
           other: { id: other.id, name: other.fullName },
           unread: box === "inbox" && !m.readAt,
         }

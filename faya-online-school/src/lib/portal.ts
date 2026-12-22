@@ -1,4 +1,5 @@
 import { db } from "@/lib/prisma"
+import { ROLE_PERMISSIONS, hasPermission } from "@/lib/rbac"
 
 /**
  * Portal scoping helpers.
@@ -181,6 +182,32 @@ export function isPermissionRequestType(value: string): value is PermissionReque
 /** Appointment lifecycle transitions. */
 export const APPOINTMENT_STATUS = ["PENDING", "APPROVED", "DECLINED", "RESCHEDULED", "COMPLETED"] as const
 export type AppointmentStatus = (typeof APPOINTMENT_STATUS)[number]
+
+/**
+ * Canonical admin-family role set for portal API routes (Phase 5).
+ * NOTE: this intentionally differs from /portal/page.tsx ADMIN_FAMILY, which
+ * routes every staff role to the admin dashboard.
+ */
+export const PORTAL_ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"] as const
+export type PortalAdminRole = (typeof PORTAL_ADMIN_ROLES)[number]
+
+export function isPortalAdminRole(role: string): role is PortalAdminRole {
+  return (PORTAL_ADMIN_ROLES as readonly string[]).includes(role)
+}
+
+export function hasPortalAdminRole(roles: string[]): boolean {
+  return roles.some(isPortalAdminRole)
+}
+
+/**
+ * Roles allowed to list & decide parent permission requests: exactly the roles
+ * holding "students:update" in rbac.ts — mirrors the guard() permission used by
+ * PATCH /api/v1/permission-requests/[id]. Derived from rbac.ts so the two stay
+ * in sync (currently SUPER_ADMIN, SCHOOL_ADMIN, ADMISSION_OFFICER).
+ */
+export const PERMISSION_REQUEST_DECIDER_ROLES: string[] = Object.entries(ROLE_PERMISSIONS)
+  .filter(([, perms]) => hasPermission(perms === "*" ? ["*"] : perms, "students:update"))
+  .map(([role]) => role)
 
 /** Which transitions each actor may perform on an appointment. */
 export function allowedAppointmentTransitions(current: string, actor: "TEACHER" | "PARENT" | "ADMIN"): AppointmentStatus[] {

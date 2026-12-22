@@ -12,6 +12,7 @@ import {
   childClassName,
   childName,
   dueDateOf,
+  gradeTypeLabel,
   isLateSubmission,
   moneyOrDash,
   mySubmission,
@@ -141,7 +142,7 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
                         <div key={g.id ?? i} className="flex items-center justify-between gap-2 border-b pb-1.5 text-sm last:border-0">
                           <span className="font-medium">{refName(g.subject, locale)}</span>
                           <span className="flex items-center gap-2">
-                            <Badge variant="outline">{g.type ? g.type : "—"}</Badge>
+                            <Badge variant="outline">{gradeTypeLabel(t, g.type)}</Badge>
                             <span className="font-display font-bold" dir="ltr">
                               {g.score ?? "—"}/{g.maxScore ?? "—"}
                             </span>

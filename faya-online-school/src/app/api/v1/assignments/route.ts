@@ -6,6 +6,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { isoDateTime } from "@/lib/validation"
 import {
+  PORTAL_ADMIN_ROLES,
   getTeacherEmployee,
   getTeacherClassRoomIds,
   getStudentScope,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 
@@ -52,10 +53,19 @@ interface SubmissionView {
   late: boolean
   score: number | null
   feedback: string | null
+  content: string | null
+  fileUrl: string | null
 }
 
 function viewSubmission(
-  sub: { status: string; submittedAt: Date | null; score: number | null; feedback: string | null } | undefined,
+  sub: {
+    status: string
+    submittedAt: Date | null
+    score: number | null
+    feedback: string | null
+    content: string | null
+    fileUrl: string | null
+  } | undefined,
   dueDate: Date | null,
 ): SubmissionView | null {
   if (!sub) return null
@@ -65,6 +75,9 @@ function viewSubmission(
     late: sub.submittedAt ? isLateSubmission(dueDate, sub.submittedAt) : false,
     score: sub.score,
     feedback: sub.feedback,
+    // Included so the student UI can prefill a resubmission.
+    content: sub.content,
+    fileUrl: sub.fileUrl,
   }
 }
 

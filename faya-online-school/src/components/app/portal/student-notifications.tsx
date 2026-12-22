@@ -41,11 +41,12 @@ export function StudentNotifications({
 
   async function markRead(id: string) {
     try {
-      await fetch(`/api/v1/notifications/${id}/read`, {
+      const res = await fetch(`/api/v1/notifications/${id}/read`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       })
+      if (!res.ok) throw new Error(`Request failed (${res.status})`)
       refetch()
     } catch {
       toast.error(t.common.errorGeneric)
@@ -54,11 +55,12 @@ export function StudentNotifications({
 
   async function markAllRead() {
     try {
-      await fetch("/api/v1/notifications/read-all", {
+      const res = await fetch("/api/v1/notifications/read-all", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       })
+      if (!res.ok) throw new Error(`Request failed (${res.status})`)
       toast.success(t.common.saved)
       refetch()
     } catch {

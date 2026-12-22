@@ -1,5 +1,5 @@
-// Role-aware portal dashboard payload (TEACHER > PARENT > STUDENT precedence;
-// a session may hold several roles).
+// Role-aware portal dashboard payload (TEACHER > STUDENT > PARENT precedence;
+// a session may hold several roles — matches /portal page.tsx).
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
 import { attendancePercentage } from "@/lib/promotion"
@@ -67,7 +67,9 @@ export async function GET(req: Request) {
 
       return ok({
         role: "TEACHER",
-        teacher: employee ? { fullName: employee.fullName, fullNameAr: employee.fullNameAr } : null,
+        teacher: employee
+          ? { id: employee.id, fullName: employee.fullName, fullNameAr: employee.fullNameAr }
+          : null,
         classes: classes.map((c) => ({
           id: c.id,
           name: c.name,
@@ -89,95 +91,9 @@ export async function GET(req: Request) {
       })
     }
 
-    // ------------------------------------------------------------- PARENT
-    if (roles.includes("PARENT")) {
-      const children = await getParentChildren(userId)
-
-      const since30 = new Date(now)
-      since30.setDate(since30.getDate() - 30)
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-
-      const enriched = await Promise.all(
-        children.map(async (child) => {
-          const [openInvoices, monthAbsences, last30Records, assignments, grades] = await Promise.all([
-            // Same convention as the finance routes / portal page: only unpaid,
-            // non-cancelled invoices count toward the outstanding balance.
-            db.invoice.findMany({
-              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED"] } },
-              select: { total: true, paid: true },
-            }),
-            db.attendanceRecord.count({
-              where: { studentId: child.studentId, status: "ABSENT", session: { date: { gte: monthStart } } },
-            }),
-            db.attendanceRecord.findMany({
-              where: { studentId: child.studentId, session: { date: { gte: since30 } } },
-              select: { status: true },
-            }),
-            child.classRoomId
-              ? db.assignment.findMany({
-                  where: { classRoomId: child.classRoomId, dueDate: { gte: now } },
-                  orderBy: { dueDate: "asc" },
-                  take: 3,
-                  include: {
-                    subject: { select: { name: true, nameAr: true } },
-                    submissions: {
-                      where: { studentId: child.studentId },
-                      select: { status: true, submittedAt: true, score: true },
-                    },
-                  },
-                })
-              : Promise.resolve([]),
-            db.gradeRecord.findMany({
-              where: { studentId: child.studentId },
-              orderBy: { createdAt: "desc" },
-              take: 3,
-              include: { classSubject: { include: { subject: { select: { name: true, nameAr: true } } } } },
-            }),
-          ])
-
-          const attended = last30Records.filter((r) => r.status === "PRESENT" || r.status === "LATE").length
-          const excused = last30Records.filter((r) => r.status === "EXCUSED").length
-
-          return {
-            ...child,
-            outstandingBalance: openInvoices.reduce((sum, i) => sum + (i.total - i.paid), 0),
-            absenceCountThisMonth: monthAbsences,
-            attendanceRate: attendancePercentage(attended, last30Records.length, excused),
-            upcomingAssignments: assignments.map((a) => ({
-              id: a.id,
-              title: a.title,
-              titleAr: a.titleAr,
-              dueDate: a.dueDate,
-              subject: { name: a.subject.name, nameAr: a.subject.nameAr },
-              mySubmission: a.submissions[0]
-                ? {
-                    status: a.submissions[0].status,
-                    submittedAt: a.submissions[0].submittedAt,
-                    score: a.submissions[0].score,
-                  }
-                : null,
-            })),
-            recentGrades: grades.map((gr) => ({
-              id: gr.id,
-              type: gr.type,
-              score: gr.score,
-              maxScore: gr.maxScore,
-              createdAt: gr.createdAt,
-              subject: { name: gr.classSubject.subject.name, nameAr: gr.classSubject.subject.nameAr },
-            })),
-          }
-        })
-      )
-
-      return ok({
-        role: "PARENT",
-        children: enriched,
-        unreadMessages,
-        unreadNotifications,
-      })
-    }
-
     // ------------------------------------------------------------ STUDENT
+    // Checked BEFORE PARENT so a STUDENT+PARENT session gets the student
+    // payload (page.tsx renders StudentPortal first for the same precedence).
     if (roles.includes("STUDENT")) {
       const student = await db.student.findUnique({
         where: { userId },
@@ -257,6 +173,7 @@ export async function GET(req: Request) {
           title: a.title,
           titleAr: a.titleAr,
           dueDate: a.dueDate,
+          maxScore: a.maxScore,
           subject: { name: a.subject.name, nameAr: a.subject.nameAr },
           mySubmission: a.submissions[0]
             ? {
@@ -270,7 +187,10 @@ export async function GET(req: Request) {
           id: e.id,
           title: e.title,
           titleAr: e.titleAr,
+          type: e.type,
           examDate: e.examDate,
+          durationMin: e.durationMin,
+          totalScore: e.totalScore,
           subject: { name: e.subject.name, nameAr: e.subject.nameAr },
         })),
         recentGrades: grades.map((gr) => ({
@@ -281,6 +201,95 @@ export async function GET(req: Request) {
           createdAt: gr.createdAt,
           subject: { name: gr.classSubject.subject.name, nameAr: gr.classSubject.subject.nameAr },
         })),
+      })
+    }
+
+    // ------------------------------------------------------------- PARENT
+    if (roles.includes("PARENT")) {
+      const children = await getParentChildren(userId)
+
+      const since30 = new Date(now)
+      since30.setDate(since30.getDate() - 30)
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+
+      const enriched = await Promise.all(
+        children.map(async (child) => {
+          const [openInvoices, monthAbsences, last30Records, assignments, grades] = await Promise.all([
+            // Same convention as the finance routes / portal page: only unpaid,
+            // non-cancelled invoices count toward the outstanding balance.
+            db.invoice.findMany({
+              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED"] } },
+              select: { total: true, paid: true },
+            }),
+            db.attendanceRecord.count({
+              where: { studentId: child.studentId, status: "ABSENT", session: { date: { gte: monthStart } } },
+            }),
+            db.attendanceRecord.findMany({
+              where: { studentId: child.studentId, session: { date: { gte: since30 } } },
+              select: { status: true },
+            }),
+            child.classRoomId
+              ? db.assignment.findMany({
+                  where: { classRoomId: child.classRoomId, dueDate: { gte: now } },
+                  orderBy: { dueDate: "asc" },
+                  take: 3,
+                  include: {
+                    subject: { select: { name: true, nameAr: true } },
+                    submissions: {
+                      where: { studentId: child.studentId },
+                      select: { status: true, submittedAt: true, score: true },
+                    },
+                  },
+                })
+              : Promise.resolve([]),
+            db.gradeRecord.findMany({
+              where: { studentId: child.studentId },
+              orderBy: { createdAt: "desc" },
+              take: 3,
+              include: { classSubject: { include: { subject: { select: { name: true, nameAr: true } } } } },
+            }),
+          ])
+
+          const attended = last30Records.filter((r) => r.status === "PRESENT" || r.status === "LATE").length
+          const excused = last30Records.filter((r) => r.status === "EXCUSED").length
+
+          return {
+            ...child,
+            outstandingBalance: openInvoices.reduce((sum, i) => sum + (i.total - i.paid), 0),
+            absenceCountThisMonth: monthAbsences,
+            attendanceRate: attendancePercentage(attended, last30Records.length, excused),
+            upcomingAssignments: assignments.map((a) => ({
+              id: a.id,
+              title: a.title,
+              titleAr: a.titleAr,
+              dueDate: a.dueDate,
+              subject: { name: a.subject.name, nameAr: a.subject.nameAr },
+              mySubmission: a.submissions[0]
+                ? {
+                    studentId: child.studentId,
+                    status: a.submissions[0].status,
+                    submittedAt: a.submissions[0].submittedAt,
+                    score: a.submissions[0].score,
+                  }
+                : null,
+            })),
+            recentGrades: grades.map((gr) => ({
+              id: gr.id,
+              type: gr.type,
+              score: gr.score,
+              maxScore: gr.maxScore,
+              createdAt: gr.createdAt,
+              subject: { name: gr.classSubject.subject.name, nameAr: gr.classSubject.subject.nameAr },
+            })),
+          }
+        })
+      )
+
+      return ok({
+        role: "PARENT",
+        children: enriched,
+        unreadMessages,
+        unreadNotifications,
       })
     }
 

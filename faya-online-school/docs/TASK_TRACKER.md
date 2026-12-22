@@ -46,14 +46,14 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 2 | Database and authentication | 10 | 10 | 0 | Complete |
 | 3 | Core administration | 19 | 19 | 0 | Complete |
 | 4 | Student and academic management | 14 | 14 | 0 | Complete |
-| 5 | Teacher, student, and parent portals | 10 | 0 | 10 | Not started |
+| 5 | Teacher, student, and parent portals | 10 | 10 | 0 | Complete |
 | 6 | LMS and examinations | 16 | 0 | 16 | Not started |
 | 7 | Finance, HR, library, transport | 17 | 0 | 17 | Not started |
 | 8 | Integrations and notifications | 12 | 0 | 12 | Not started |
 | 9 | Testing and security | 15 | 0 | 15 | Not started |
 | 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
 | FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
-| **Total** | | **149** | **53** | **96** | |
+| **Total** | | **149** | **63** | **86** | |
 
 ---
 
@@ -172,18 +172,18 @@ Phase weeks 11-14 · Milestone M4 · Status: **Complete** (2026-12-22).
 
 ## 8. Phase 5 — Teacher, Student, and Parent Portals
 
-Phase weeks 13-16 · Milestones M4-M5 · Status: **Not started** (all items Planned).
+Phase weeks 13-16 · Milestones M4-M5 · Status: **Complete** (2026-12-22).
 
-- [ ] P5-01 | Teacher portal: classes, attendance entry, lesson workspace, grade entry | AI Agent | Planned
-- [ ] P5-02 | Student portal: my courses, homework, examinations, results | AI Agent | Planned
-- [ ] P5-03 | Parent portal: results and report card viewing | AI Agent | Planned
-- [ ] P5-04 | Parent portal: homework and examination schedule tracking | AI Agent | Planned
-- [ ] P5-05 | Parent portal: fee statements and payment status | AI Agent | Planned
-- [ ] P5-06 | Parent portal: permission requests and absence notifications | AI Agent | Planned
-- [ ] P5-07 | Parent portal: meeting requests and parent-teacher appointments | AI Agent | Planned
-- [ ] P5-08 | In-app messaging: teacher-parent and student-teacher | AI Agent | Planned
-- [ ] P5-09 | Parent-child and student self-scoping authorization test suite | QA + AI Agent | Planned
-- [ ] P5-10 | Portal bilingual RTL verification and accessibility pass | QA + AI Agent | Planned
+- [x] P5-01 | Teacher portal: classes, attendance entry, lesson workspace, grade entry | AI Agent | Done
+- [x] P5-02 | Student portal: my courses, homework, examinations, results | AI Agent | Done
+- [x] P5-03 | Parent portal: results and report card viewing | AI Agent | Done
+- [x] P5-04 | Parent portal: homework and examination schedule tracking | AI Agent | Done
+- [x] P5-05 | Parent portal: fee statements and payment status | AI Agent | Done
+- [x] P5-06 | Parent portal: permission requests and absence notifications | AI Agent | Done
+- [x] P5-07 | Parent portal: meeting requests and parent-teacher appointments | AI Agent | Done
+- [x] P5-08 | In-app messaging: teacher-parent and student-teacher | AI Agent | Done
+- [x] P5-09 | Parent-child and student self-scoping authorization test suite | QA + AI Agent | Done
+- [x] P5-10 | Portal bilingual RTL verification and accessibility pass | QA + AI Agent | Done
 
 ---
 
@@ -356,3 +356,4 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 |---|---|
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
 | 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |
+| 2026-12-22 | Phase 5 (Teacher, Student, and Parent Portals) marked complete: P5-01 to P5-10 set to Done and the phase status set to Complete. Progress summary updated to 63 Done / 86 Planned. |

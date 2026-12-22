@@ -5,6 +5,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 
 const generateSchema = z.object({
   termId: z.string().min(1),
@@ -24,6 +25,17 @@ export async function POST(req: Request) {
 
     const classRoom = await db.classRoom.findUnique({ where: { id: body.classRoomId }, select: { id: true } })
     if (!classRoom) return fail("NOT_FOUND", "Class not found", 404)
+
+    // grades:manage is also held by TEACHER: scope them to the classes they
+    // teach (homeroom or classSubjects). Admin-family roles are unrestricted.
+    if (!hasPortalAdminRole(g.session.roles)) {
+      const employee = await getTeacherEmployee(g.session.sub)
+      if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
+      const classIds = await getTeacherClassRoomIds(employee.id)
+      if (!classIds.includes(body.classRoomId)) {
+        return fail("FORBIDDEN", "You can only generate report cards for your own classes", 403)
+      }
+    }
 
     const enrollments = await db.enrollment.findMany({
       where: { classRoomId: body.classRoomId, status: "ACTIVE" },

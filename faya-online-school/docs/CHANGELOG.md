@@ -8,6 +8,91 @@ timezone.
 
 ---
 
+## [0.3.0] — 2026-12-22
+
+Phase 5 delivery: Teacher, Student, and Parent Portals (role dashboards for teachers, students,
+and parents; teacher attendance, course and lesson workspace, gradebook, and assignment
+grading; student homework, results, and report cards; parent fee statements, permission and
+meeting requests; in-app messaging and notifications). Later phases remain listed as planned
+below.
+
+### Added
+
+#### Role dashboards
+- One `/portal` page dispatching by role: teacher, student, and parent dashboards with bilingual
+  tab navigation (Arabic RTL verified); admin-family users continue to the admin area.
+
+#### Teacher portal
+- My-classes overview with student counts and homeroom badges; inline attendance taking per
+  class (date picker, per-student PRESENT/ABSENT/LATE/EXCUSED, mark-all helper) reusing the
+  Phase 4 sessions API.
+- Lesson workspace: today's schedule from the timetable plus full course manager —
+  create/edit/publish courses, add/edit/delete lessons with bilingual titles, content, video
+  and material links.
+- Gradebook: term/class/subject selection scoped to subjects the teacher actually teaches,
+  per-student record rows, five grade types, bulk score saving with roster and range validation,
+  per-student averages.
+- Assignments: creation with due dates and max scores, submission lists per assignment,
+  per-student grading with score + feedback and automatic notifications to the student and
+  their guardians.
+- Incoming meeting requests with approve/decline/propose-new-time/complete actions.
+
+#### Student portal
+- Overview with attendance rate, upcoming assignments (with submission status), upcoming exam
+  schedule, recent grades and unread counters.
+- My courses: published course catalog for the student's class with lesson viewer (content,
+  video, materials, prev/next).
+- Homework: submission with text and/or file upload (type and size validated), late flagging,
+  resubmission (resets grading after confirmation), teacher feedback and scores.
+- Results: per-term grades with subject averages and published report cards (average, rank,
+  homeroom comment, subject breakdown).
+- Exam schedule tab and notifications bell with mark-as-read / mark-all-read.
+
+#### Parent portal
+- Child switcher driving every tab; per-child overview with outstanding fee balance, attendance
+  rate and absences this month.
+- Homework and exam tracking (read-only), results with report cards, fee statements (invoices
+  with status badges, balance, payments list), monthly absence breakdown with recent records.
+- Permission requests (early pickup, leave, visitor, other) with status tracking and decision
+  notes.
+- Meeting requests to their children's teachers with reschedule responses (approve/decline
+  proposals).
+
+#### Communication
+- In-app messaging between teachers and parents and between teachers and students, enforced by
+  class-linkage policy: inbox/sent, unread counters, read receipts, reply and compose with
+  role-scoped contact directories.
+- Notifications feed backing every workflow (grading, decisions, meeting updates, messages)
+  with bilingual titles.
+
+#### Tests
+- New portal scoping test suite (parent-child authorization, message policy, late submissions,
+  appointment transitions); portal role tests; E2E coverage of student homework submission,
+  parent permission request and meeting request flows, teacher approve flow, RTL rendering, and
+  admin redirect.
+
+### Changed
+- Portal summary endpoint now follows the same role precedence as the portal page
+  (teacher > student > parent).
+- Messages API returns sender and recipient objects alongside the counterpart summary.
+- Permission-request listing admits exactly the roles holding students:update (admission
+  officers can now list what they can decide).
+- Contact directories for non-portal staff roles return empty instead of the full directory.
+
+### Fixed
+- Multi-role (student + parent) sessions no longer crash the student dashboard.
+- Parent overview no longer shows "Not submitted" for graded assignments; report-card lines
+  render per-subject averages instead of blank scores.
+- Invoice status badges cover the real enum (issued, partially paid, cancelled) in both
+  languages.
+- Meeting requests require a reason (matching the API) and parents can no longer send
+  subject-less messages.
+- Teachers can no longer read report cards of students outside their classes or grade students
+  outside the class roster; submissions to closed assignments are rejected.
+- Gradebook subject picker only offers the teacher's own subjects.
+
+---
+
 ## [0.2.0] — 2026-12-22
 
 Phase 4 delivery: Student and Academic Management (online admissions, student records,
@@ -174,7 +259,7 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
-## [Planned] — 0.3.0 (LMS and Assignments)
+## [Planned] — 0.4.0 (LMS and Assignments)
 
 Nothing below is implemented; all items are planned for future releases.
 
@@ -182,13 +267,13 @@ Nothing below is implemented; all items are planned for future releases.
 - Assignments, student submissions, and due dates.
 - Teacher portal deepening; student portal expansion (courses, lessons, homework).
 
-## [Planned] — 0.4.0 (Examinations and Report Cards)
+## [Planned] — 0.5.0 (Examinations and Report Cards)
 
 - Examination management: schedules, question banks, and online examinations.
 - Grades and assessment records with weighted evaluation schemes.
 - Bilingual report cards (PDF generation) published to parents.
 
-## [Planned] — 0.5.0 (Finance and HR Deepening)
+## [Planned] — 0.6.0 (Finance and HR Deepening)
 
 - Expenses, budgets, expanded financial reporting, and a payment reversal workflow.
 - Payroll, salaries, and leave management (HR module).

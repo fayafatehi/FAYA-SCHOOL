@@ -4,10 +4,14 @@ import type { NextResponse } from "next/server"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
+import {
+  PORTAL_ADMIN_ROLES,
+  getTeacherEmployee,
+  getTeacherClassRoomIds,
+} from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 
@@ -73,6 +77,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; s
 
     const student = await db.student.findUnique({ where: { id: studentId }, select: { id: true, userId: true } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
+
+    // Mirror the grades route roster check: only ACTIVE enrollees of the
+    // assignment's class may be graded (also gates the notification fan-out).
+    const enrollment = await db.enrollment.findFirst({
+      where: { classRoomId: assignment.classRoomId, studentId, status: "ACTIVE" },
+      select: { id: true },
+    })
+    if (!enrollment) {
+      return fail("VALIDATION_ERROR", "Student is not enrolled in this class", 422, { studentIds: [studentId] })
+    }
 
     const body = patchSchema.parse(await req.json())
     if (body.score !== undefined && body.score > assignment.maxScore) {

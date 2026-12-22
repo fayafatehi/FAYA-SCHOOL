@@ -8,6 +8,7 @@ import {
   dueDateOf,
   examDateOf,
   examDurationOf,
+  examTypeLabel,
   isLateSubmission,
   listOf,
   mySubmission,
@@ -134,7 +135,7 @@ export function ParentHomework({ child }: { child: ChildSummary }) {
                     </div>
                     <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
                       <span>{refName(e.subject, locale)}</span>
-                      {e.type && <span>{e.type}</span>}
+                      {e.type && <span>{examTypeLabel(t, e.type)}</span>}
                     </div>
                   </div>
                   <div className="text-muted-foreground flex shrink-0 flex-wrap items-center gap-3 text-xs">

@@ -44,6 +44,14 @@ export function SubmissionBadge({
       </Badge>
     )
   }
+  if (status === "SUBMITTED") {
+    return (
+      <Badge variant="info">
+        {h.submitted}
+        {late ? ` · ${h.late}` : ""}
+      </Badge>
+    )
+  }
   return <Badge variant="secondary">{notSubmittedLabel}</Badge>
 }
 

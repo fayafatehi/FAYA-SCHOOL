@@ -4,11 +4,17 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getTeacherEmployee, getTeacherClassRoomIds, getParentChildren, isChildOfParent } from "@/lib/portal"
 import { isoDateTime } from "@/lib/validation"
+import {
+  PORTAL_ADMIN_ROLES,
+  getTeacherEmployee,
+  getTeacherClassRoomIds,
+  getParentChildren,
+  isChildOfParent,
+} from "@/lib/portal"
 
 // Admin-family roles see every appointment (optionally filtered by status).
-const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
+const ADMIN_ROLES: readonly string[] = PORTAL_ADMIN_ROLES
 
 const createSchema = z.object({
   teacherId: z.string().min(1),
@@ -84,10 +90,18 @@ export async function POST(req: Request) {
 
     const body = createSchema.parse(await req.json())
 
-    const teacher = await db.employee.findUnique({
+    // Contacts are keyed by user id; the dialog passes that id through.
+    // Accept either the user id or the employee PK for robustness.
+    let teacher = await db.employee.findUnique({
       where: { id: body.teacherId },
       include: { user: { select: { id: true } } },
     })
+    if (!teacher) {
+      teacher = await db.employee.findUnique({
+        where: { userId: body.teacherId },
+        include: { user: { select: { id: true } } },
+      })
+    }
     if (!teacher || !teacher.isTeacher) return fail("NOT_FOUND", "Teacher not found", 404)
 
     const preferredAt = new Date(body.preferredAt)

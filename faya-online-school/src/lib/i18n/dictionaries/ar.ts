@@ -50,6 +50,7 @@ const ar: typeof en = {
     add: "إضافة",
     print: "طباعة",
     required: "مطلوب",
+    retry: "إعادة المحاولة",
     welcome: "أهلاً بك",
   },
   auth: {
@@ -686,6 +687,7 @@ const ar: typeof en = {
     allChildren: "جميع الأبناء",
     viewAll: "عرض الكل",
     backToOverview: "العودة إلى نظرة عامة",
+    adminLink: "لوحة الإدارة",
   },
   teacherPortal: {
     title: "بوابة المعلم",
@@ -887,6 +889,9 @@ const ar: typeof en = {
     statusUnpaid: "غير مدفوعة",
     statusPartial: "جزئية",
     statusOverdue: "متأخرة",
+    statusIssued: "صادرة",
+    statusPartiallyPaid: "مدفوعة جزئيًا",
+    statusCancelled: "ملغاة",
     issued: "تاريخ الإصدار",
     payments: "الدفعات",
     paymentDate: "التاريخ",

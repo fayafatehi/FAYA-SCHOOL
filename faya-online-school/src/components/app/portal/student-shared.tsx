@@ -96,6 +96,7 @@ export interface SubmissionInfo {
   score?: number | null
   feedback?: string | null
   content?: string | null
+  fileUrl?: string | null
 }
 
 export interface ExamItem {

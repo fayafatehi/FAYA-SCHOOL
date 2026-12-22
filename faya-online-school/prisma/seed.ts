@@ -1207,6 +1207,14 @@ async function main() {
     },
     {
       senderId: teacherUser.id,
+      recipientId: userByEmail["student@faya.school"].id,
+      subject: "Great work on the reading log — عمل رائع في سجل القراءة",
+      body: "Hello Omar,\nYour reading log looks excellent this week. Keep bringing your story book every Sunday, and feel free to ask me any question about the lessons.\n\nعمر،\nسجل القراءة الخاص بك ممتاز هذا الأسبوع. استمر في إحضار كتاب القصة كل يوم أحد، ولا تتردد في سؤالي عن أي درس.",
+      readAt: null,
+      createdAt: daysAgo(1),
+    },
+    {
+      senderId: teacherUser.id,
       recipientId: parentUser.id,
       subject: "Welcome to the new term — أهلاً بكم في الدور الجديد",
       body: "Dear parents,\nWelcome to the new term. My office hours are Sunday and Wednesday from 10 to 11 AM, and I am happy to meet you at the main campus.\n\nأولياء الأمور الكرام،\nأهلاً بكم في الدور الجديد. ساعات استقبالي الأحد والأربعاء من 10 إلى 11 صباحاً، ويسعدني لقاؤكم في الحرم الرئيسي.",

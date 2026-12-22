@@ -4,9 +4,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getParentChildren, isChildOfParent, isPermissionRequestType } from "@/lib/portal"
-
-const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
+import { getParentChildren, isChildOfParent, isPermissionRequestType, PERMISSION_REQUEST_DECIDER_ROLES } from "@/lib/portal"
 
 const createSchema = z.object({
   studentId: z.string().min(1),
@@ -14,7 +12,7 @@ const createSchema = z.object({
   details: z.string().trim().max(1000).optional().or(z.literal("")),
 })
 
-/** GET /api/v1/permission-requests?status= — parent: own requests; admin-family: all. */
+/** GET /api/v1/permission-requests?status= — parent: own requests; students:update holders: all. */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "dashboard:read")
@@ -23,7 +21,10 @@ export async function GET(req: Request) {
     const url = new URL(req.url)
     const status = url.searchParams.get("status") || ""
 
-    const isAdmin = ADMIN_ROLES.some((r) => g.session.roles.includes(r))
+    // Same conceptual set as the PATCH guard on /permission-requests/[id]: the
+    // roles holding "students:update" in rbac.ts (SUPER_ADMIN, SCHOOL_ADMIN,
+    // ADMISSION_OFFICER). Computed from rbac.ts so both stay in sync.
+    const isAdmin = PERMISSION_REQUEST_DECIDER_ROLES.some((r) => g.session.roles.includes(r))
     const isParent = g.session.roles.includes("PARENT")
     if (!isAdmin && !isParent) {
       return fail("FORBIDDEN", "You are not allowed to view permission requests", 403)

@@ -124,7 +124,7 @@ export function ParentMessages() {
         }
       >
         {/* inbox / sent switcher */}
-        <div className="mb-3 flex gap-2">
+        <div role="tablist" className="mb-3 flex gap-2">
           <button
             role="tab"
             aria-selected={box === "inbox"}
@@ -281,14 +281,15 @@ function ComposeDialog({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!recipientId) return
+    // Mirror the API contract: recipientId + subject (min 1) + body are required.
+    if (!recipientId || !subject.trim() || !body.trim()) return
     setSaving(true)
     try {
       await apiRequest("/api/v1/messages", {
         method: "POST",
         body: JSON.stringify({
           recipientId,
-          subject: subject.trim() || undefined,
+          subject: subject.trim(),
           body: body.trim(),
         }),
       })
@@ -326,7 +327,13 @@ function ComposeDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="msg-subject">{t.messages.subjectLabel}</Label>
-            <Input id="msg-subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} />
+            <Input
+              id="msg-subject"
+              required
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              maxLength={150}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="msg-body">{t.messages.body}</Label>
@@ -336,7 +343,10 @@ function ComposeDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t.common.cancel}
             </Button>
-            <Button type="submit" disabled={saving || !recipientId || !body.trim()}>
+            <Button
+              type="submit"
+              disabled={saving || !recipientId || !subject.trim() || !body.trim()}
+            >
               <SendHorizontal className="size-3.5" />
               {saving ? t.common.saving : t.messages.send}
             </Button>

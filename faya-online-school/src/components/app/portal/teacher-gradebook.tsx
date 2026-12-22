@@ -56,9 +56,12 @@ const emptyDraft: DraftEntry = { score: "", outOf: "", note: "" }
 export function TeacherGradebook({
   classes,
   preselectedClassId,
+  teacherId,
 }: {
   classes: TeacherClass[]
   preselectedClassId: string | null
+  /** Employee id of the signed-in teacher (from the portal summary). */
+  teacherId?: string | null
 }) {
   const t = useT()
   const g = t.grades
@@ -102,7 +105,13 @@ export function TeacherGradebook({
   }, [classList, classes])
 
   const selectedClass = visibleClasses.find((c) => c.id === classId)
-  const subjectOptions = selectedClass?.subjects ?? []
+  // Only class-subjects assigned to the signed-in teacher — picking another
+  // teacher's subject would be a guaranteed 403 on save.
+  const subjectOptions = useMemo(() => {
+    const all = selectedClass?.subjects ?? []
+    if (!teacherId) return []
+    return all.filter((s) => s.teacherId === teacherId)
+  }, [selectedClass, teacherId])
 
   const grades = usePortalResource<GradesPayload | null>(() => {
     if (!termId || !classSubjectId) return Promise.resolve(null)
