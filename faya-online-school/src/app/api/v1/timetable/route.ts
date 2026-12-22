@@ -3,7 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { findConflict } from "@/lib/timetable"
+import { findConflict, type ConflictResult } from "@/lib/timetable"
 
 const createSchema = z.object({
   classRoomId: z.string(),
@@ -77,47 +77,59 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "classSubjectId does not belong to classRoomId", 422)
     }
 
-    const existing = await db.timetableSlot.findMany({
-      where: { dayOfWeek: body.dayOfWeek },
-      include: { classSubject: { select: { teacherId: true } } },
-    })
-
     const candidate = {
       classRoomId: body.classRoomId,
       dayOfWeek: body.dayOfWeek,
       startTime: body.startTime,
       endTime: body.endTime,
       teacherId: classSubject.teacherId,
+      room: body.room || null,
     }
-    const clash = findConflict(candidate, existing)
-    if (clash.conflict) {
+
+    // Re-check conflicts inside a transaction so concurrent inserts that pass
+    // the check outside a transaction cannot both commit.
+    type SlotOutcome = { ok: true; id: string } | { ok: false; conflict: ConflictResult }
+    const outcome = await db.$transaction(async (tx): Promise<SlotOutcome> => {
+      const existing = await tx.timetableSlot.findMany({
+        where: { dayOfWeek: body.dayOfWeek },
+        include: { classSubject: { select: { teacherId: true } } },
+      })
+      const clash = findConflict(candidate, existing)
+      if (clash.conflict) return { ok: false, conflict: clash }
+      const slot = await tx.timetableSlot.create({
+        data: {
+          classRoomId: body.classRoomId,
+          classSubjectId: body.classSubjectId,
+          dayOfWeek: body.dayOfWeek,
+          startTime: body.startTime,
+          endTime: body.endTime,
+          room: body.room || null,
+        },
+        select: { id: true },
+      })
+      return { ok: true, id: slot.id }
+    })
+
+    if (!outcome.ok) {
+      const clash = outcome.conflict
       const msg =
         clash.reason === "TEACHER"
           ? "Teacher already has a lesson in this time range"
-          : "Class already has a lesson in this time range"
+          : clash.reason === "ROOM"
+            ? "Room already booked for an overlapping slot"
+            : "Class already has a lesson in this time range"
       return fail("CONFLICT", msg, 409, { reason: clash.reason, withSlotId: clash.withSlotId })
     }
-
-    const slot = await db.timetableSlot.create({
-      data: {
-        classRoomId: body.classRoomId,
-        classSubjectId: body.classSubjectId,
-        dayOfWeek: body.dayOfWeek,
-        startTime: body.startTime,
-        endTime: body.endTime,
-        room: body.room || null,
-      },
-    })
 
     await logAudit({
       userId: g.session.sub,
       action: "CREATE",
       entity: "TimetableSlot",
-      entityId: slot.id,
-      meta: { classRoomId: body.classRoomId, dayOfWeek: body.dayOfWeek, startTime: body.startTime },
+      entityId: outcome.id,
+      meta: { classRoomId: body.classRoomId, dayOfWeek: body.dayOfWeek, startTime: body.startTime, room: body.room || null },
       ip: getClientIp(req),
     })
 
-    return ok({ id: slot.id }, 201)
+    return ok({ id: outcome.id }, 201)
   })
 }

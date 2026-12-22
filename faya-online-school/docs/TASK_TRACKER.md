@@ -45,7 +45,7 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 1 | Requirements and architecture | 10 | 10 | 0 | Complete |
 | 2 | Database and authentication | 10 | 10 | 0 | Complete |
 | 3 | Core administration | 19 | 19 | 0 | Complete |
-| 4 | Student and academic management | 14 | 0 | 14 | Not started |
+| 4 | Student and academic management | 14 | 14 | 0 | Complete |
 | 5 | Teacher, student, and parent portals | 10 | 0 | 10 | Not started |
 | 6 | LMS and examinations | 16 | 0 | 16 | Not started |
 | 7 | Finance, HR, library, transport | 17 | 0 | 17 | Not started |
@@ -53,7 +53,7 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 9 | Testing and security | 15 | 0 | 15 | Not started |
 | 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
 | FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
-| **Total** | | **149** | **39** | **110** | |
+| **Total** | | **149** | **53** | **96** | |
 
 ---
 
@@ -140,33 +140,33 @@ Phase weeks 3-5 (design) and 9-10 (build) · Milestones M2, M3 · Status: **Comp
 
 ## 7. Phase 4 — Student and Academic Management
 
-Phase weeks 11-14 · Milestone M4 · Status: **Not started** (all items Planned).
+Phase weeks 11-14 · Milestone M4 · Status: **Complete** (2026-12-22).
 
 ### 7.1 Admissions and SIS completion
 
-- [ ] P4-01 | Admission application management and tracking from public form to enrollment | AI Agent | Planned
-- [ ] P4-02 | Guardian management completion: multi-child linkage, custody flags, emergency contacts | AI Agent | Planned
-- [ ] P4-03 | Medical information surfaces with restricted, permission-gated access | AI Agent | Planned
-- [ ] P4-04 | Student promotion processing with rules and bulk operations | AI Agent | Planned
-- [ ] P4-05 | Student transfer and withdrawal workflows with record retention | AI Agent | Planned
-- [ ] P4-06 | Student document upload, classification, and verification | AI Agent | Planned
-- [ ] P4-07 | Disciplinary records and previous academic history | AI Agent | Planned
+- [x] P4-01 | Admission application management and tracking from public form to enrollment | AI Agent | Done
+- [x] P4-02 | Guardian management completion: multi-child linkage, custody flags, emergency contacts | AI Agent | Done
+- [x] P4-03 | Medical information surfaces with restricted, permission-gated access | AI Agent | Done
+- [x] P4-04 | Student promotion processing with rules and bulk operations | AI Agent | Done
+- [x] P4-05 | Student transfer and withdrawal workflows with record retention | AI Agent | Done
+- [x] P4-06 | Student document upload, classification, and verification | AI Agent | Done
+- [x] P4-07 | Disciplinary records and previous academic history | AI Agent | Done
 
 ### 7.2 Scheduling and staff time
 
-- [ ] P4-08 | Timetable management with conflict detection | AI Agent | Planned
-- [ ] P4-09 | Teaching schedules and teacher assignment completion | AI Agent | Planned
-- [ ] P4-10 | Teacher attendance and leave management | AI Agent | Planned
+- [x] P4-08 | Timetable management with conflict detection | AI Agent | Done
+- [x] P4-09 | Teaching schedules and teacher assignment completion | AI Agent | Done
+- [x] P4-10 | Teacher attendance and leave management | AI Agent | Done
 
 ### 7.3 Attendance completion
 
-- [ ] P4-11 | QR-code attendance, check-in/check-out, late and early tracking enhancements | AI Agent | Planned
-- [ ] P4-12 | Absence reasons, approval workflow, and parent absence notifications | AI Agent | Planned
-- [ ] P4-13 | Monthly attendance summaries and percentage reports | AI Agent | Planned
+- [x] P4-11 | QR-code attendance, check-in/check-out, late and early tracking enhancements | AI Agent | Done
+- [x] P4-12 | Absence reasons, approval workflow, and parent absence notifications | AI Agent | Done
+- [x] P4-13 | Monthly attendance summaries and percentage reports | AI Agent | Done
 
 ### 7.4 Calendar and portals
 
-- [ ] P4-14 | Academic calendar configuration and portal read expansions | AI Agent | Planned
+- [x] P4-14 | Academic calendar configuration and portal read expansions | AI Agent | Done
 
 ---
 
@@ -355,3 +355,4 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 | Date | Change |
 |---|---|
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
+| 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |

@@ -5,6 +5,7 @@ import { School, ArrowLeft } from "lucide-react"
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
+import { attendancePercentage } from "@/lib/promotion"
 import { PortalClient } from "@/components/app/portal-client"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
@@ -61,14 +62,15 @@ export default async function PortalPage() {
       take: 4,
     })
 
-    const attendanceRate =
-      student && student.attendanceRecords.length > 0
-        ? Math.round(
-            (student.attendanceRecords.filter((r) => r.status === "PRESENT" || r.status === "LATE").length /
-              student.attendanceRecords.length) *
-              100
-          )
-        : null
+    // Same formula as the attendance summary API: attendancePercentage()
+    // excludes EXCUSED records from the denominator.
+    const attendanceRate = student
+      ? attendancePercentage(
+          student.attendanceRecords.filter((r) => r.status === "PRESENT" || r.status === "LATE").length,
+          student.attendanceRecords.length,
+          student.attendanceRecords.filter((r) => r.status === "EXCUSED").length
+        )
+      : null
 
     return (
       <PortalShell locale={locale} sessionName={session.name} sessionNameAr={session.nameAr} showAdminLink={false}>
@@ -147,7 +149,9 @@ export default async function PortalPage() {
   const children = (guardian?.students ?? []).map((link) => {
     const s = link.student
     const total = s.attendanceRecords.length
-    const rate = total > 0 ? Math.round((s.attendanceRecords.filter((r) => r.status === "PRESENT" || r.status === "LATE").length / total) * 100) : null
+    const attended = s.attendanceRecords.filter((r) => r.status === "PRESENT" || r.status === "LATE").length
+    const excused = s.attendanceRecords.filter((r) => r.status === "EXCUSED").length
+    const rate = total > 0 ? attendancePercentage(attended, total, excused) : null
     const outstanding = s.invoices.filter((i) => i.status !== "PAID" && i.status !== "CANCELLED").reduce((sum, i) => sum + (i.total - i.paid), 0)
     return {
       id: s.id,

@@ -1,4 +1,10 @@
-import { attendancePercentage, evaluatePromotions, suggestMappings, type PromotionStudentInput } from "@/lib/promotion"
+import {
+  attendancePercentage,
+  evaluatePromotions,
+  planRetention,
+  suggestMappings,
+  type PromotionStudentInput,
+} from "@/lib/promotion"
 
 const student = (over: Partial<PromotionStudentInput> = {}): PromotionStudentInput => ({
   studentId: "st1",
@@ -86,5 +92,43 @@ describe("suggestMappings", () => {
     const source = [{ id: "a3", gradeLevelId: "g3" }]
     const pool = [{ id: "a2", gradeLevelId: "g2" }]
     expect(suggestMappings(source, gradeLevels, pool)).toEqual([])
+  })
+})
+
+describe("planRetention", () => {
+  const sourceClasses = [
+    { id: "classA1", gradeLevelId: "g1" },
+    { id: "classB1", gradeLevelId: "g1" },
+  ]
+  const targetClasses = [
+    { id: "classA1b", gradeLevelId: "g1" },
+    { id: "classA2", gradeLevelId: "g2" },
+  ]
+
+  it("places held-back students in a target-year class of the same grade level", () => {
+    const [d] = evaluatePromotions([student({ attended: 50, totalRecords: 100 })], { mappings, minAttendancePct: 75 })
+    expect(d.decision).toBe("HELD_BACK")
+    const [planned] = planRetention([d], sourceClasses, targetClasses)
+    expect(planned.decision).toBe("HELD_BACK")
+    expect(planned.toClassId).toBe("classA1b")
+    expect(planned.reason).toBe("ATTENDANCE_BELOW_75")
+  })
+
+  it("reports NO_RETENTION_CLASS when no same-grade target class exists", () => {
+    const [d] = evaluatePromotions([student({ attended: 50, totalRecords: 100 })], { mappings, minAttendancePct: 75 })
+    const [planned] = planRetention([d], sourceClasses, [{ id: "classA2", gradeLevelId: "g2" }])
+    expect(planned.decision).toBe("HELD_BACK")
+    expect(planned.toClassId).toBeNull()
+    expect(planned.reason).toBe("NO_RETENTION_CLASS")
+  })
+
+  it("leaves promoted and skipped decisions untouched", () => {
+    const decisions = evaluatePromotions(
+      [student(), student({ status: "WITHDRAWN" })],
+      { mappings, minAttendancePct: 75 }
+    )
+    const planned = planRetention(decisions, sourceClasses, targetClasses)
+    expect(planned[0]).toEqual(decisions[0])
+    expect(planned[1]).toEqual(decisions[1])
   })
 })

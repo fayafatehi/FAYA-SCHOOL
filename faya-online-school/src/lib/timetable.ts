@@ -1,7 +1,8 @@
 // Timetable conflict detection.
 // A slot conflicts when, on the same day, its time range overlaps another slot
-// that shares the same class OR the same teacher (a teacher cannot be in two
-// rooms at once, and a class cannot have two lessons at once).
+// that shares the same class, the same teacher (a teacher cannot be in two
+// rooms at once, and a class cannot have two lessons at once), or the same
+// room (a room cannot host two lessons at once).
 
 export interface SlotLike {
   id?: string
@@ -10,6 +11,7 @@ export interface SlotLike {
   endTime: string // "HH:mm"
   classRoomId: string
   teacherId?: string | null
+  room?: string | null
 }
 
 export function toMinutes(hhmm: string): number {
@@ -29,7 +31,7 @@ export function timeRangesOverlap(aStart: string, aEnd: string, bStart: string, 
 
 export interface ConflictResult {
   conflict: boolean
-  reason?: "CLASS" | "TEACHER"
+  reason?: "CLASS" | "TEACHER" | "ROOM"
   withSlotId?: string
 }
 
@@ -59,6 +61,11 @@ export function findConflict(
     }
     if (candidate.teacherId && slot.teacherId && slot.teacherId === candidate.teacherId) {
       return { conflict: true, reason: "TEACHER", withSlotId: slot.id }
+    }
+    const candidateRoom = candidate.room?.trim().toLowerCase()
+    const slotRoom = slot.room?.trim().toLowerCase()
+    if (candidateRoom && slotRoom && candidateRoom === slotRoom) {
+      return { conflict: true, reason: "ROOM", withSlotId: slot.id }
     }
   }
   return { conflict: false }

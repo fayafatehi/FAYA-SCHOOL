@@ -1,14 +1,16 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle, parseListParams, listMeta } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { nextReference } from "@/lib/seq"
+import { dateString } from "@/lib/validation"
 
 const createSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]),
-  dateOfBirth: z.string().min(8),
+  dateOfBirth: dateString,
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
   address: z.string().trim().max(200).optional().or(z.literal("")),
   bloodType: z.string().trim().max(5).optional().or(z.literal("")),
@@ -29,8 +31,12 @@ export async function GET(req: Request) {
     const classId = url.searchParams.get("classId") ?? ""
     const status = url.searchParams.get("status") ?? ""
 
+    // Scope the list to the school (single-school deployment, as in admissions).
+    const school = await db.school.findFirst()
+    if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
     const where = {
-      schoolId: g.session.roles.includes("SCHOOL_ADMIN") || g.session.roles.includes("SUPER_ADMIN") ? undefined : undefined,
+      schoolId: school.id,
       status: status ? status : undefined,
       currentClassRoomId: classId ? classId : undefined,
       OR: p.search
@@ -84,43 +90,44 @@ export async function POST(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return ok(null, 500)
 
-    // Sequential student number: FAYA-STU-0041
-    const count = await db.student.count()
-    const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
-
-    const student = await db.student.create({
-      data: {
-        schoolId: school.id,
-        studentNo,
-        fullName: body.fullName,
-        fullNameAr: body.fullNameAr || null,
-        gender: body.gender,
-        dateOfBirth: new Date(body.dateOfBirth),
-        nationality: body.nationality || null,
-        address: body.address || null,
-        bloodType: body.bloodType || null,
-        medicalNotes: body.medicalNotes || null,
-        status: body.status,
-        enrolledAt: new Date(),
-        currentClassRoomId: body.classRoomId || null,
-        ...(body.guardianName && body.guardianPhone
-          ? {
-              guardians: {
-                create: {
-                  isPrimary: true,
-                  guardian: {
-                    create: {
-                      fullName: body.guardianName,
-                      phone: body.guardianPhone,
-                      relationship: "FATHER",
+    const student = await nextReference(async () => {
+      // Sequential student number: FAYA-STU-0041, regenerated on each retry.
+      const count = await db.student.count()
+      const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+      return db.student.create({
+        data: {
+          schoolId: school.id,
+          studentNo,
+          fullName: body.fullName,
+          fullNameAr: body.fullNameAr || null,
+          gender: body.gender,
+          dateOfBirth: new Date(body.dateOfBirth),
+          nationality: body.nationality || null,
+          address: body.address || null,
+          bloodType: body.bloodType || null,
+          medicalNotes: body.medicalNotes || null,
+          status: body.status,
+          enrolledAt: new Date(),
+          currentClassRoomId: body.classRoomId || null,
+          ...(body.guardianName && body.guardianPhone
+            ? {
+                guardians: {
+                  create: {
+                    isPrimary: true,
+                    guardian: {
+                      create: {
+                        fullName: body.guardianName,
+                        phone: body.guardianPhone,
+                        relationship: "FATHER",
+                      },
                     },
                   },
                 },
-              },
-            }
-          : {}),
-      },
-      include: { currentClass: true },
+              }
+            : {}),
+        },
+        include: { currentClass: true },
+      })
     })
 
     if (body.classRoomId) {
@@ -137,10 +144,10 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "Student",
       entityId: student.id,
-      meta: { studentNo },
+      meta: { studentNo: student.studentNo },
       ip: getClientIp(req),
     })
 
-    return ok({ id: student.id, studentNo }, 201)
+    return ok({ id: student.id, studentNo: student.studentNo }, 201)
   })
 }

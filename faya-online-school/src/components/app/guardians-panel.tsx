@@ -25,6 +25,9 @@ export interface GuardianRow {
   occupation: string | null
 }
 
+// Guardian relationship enum -> existing dictionary keys (students.father/mother/other).
+const RELATIONSHIP_KEYS = { FATHER: "father", MOTHER: "mother", OTHER: "other" } as const
+
 export function GuardiansPanel({ studentId, guardians }: { studentId: string; guardians: GuardianRow[] }) {
   const t = useT()
   const [rows, setRows] = useState(guardians)
@@ -74,7 +77,9 @@ export function GuardiansPanel({ studentId, guardians }: { studentId: string; gu
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm font-medium">{g.fullNameAr ?? g.fullName}</span>
-                <Badge variant="outline">{t.students[`st${g.relationship.charAt(0)}${g.relationship.slice(1).toLowerCase()}` as keyof typeof t.students] ?? g.relationship}</Badge>
+                <Badge variant="outline">
+                  {t.students[RELATIONSHIP_KEYS[g.relationship as keyof typeof RELATIONSHIP_KEYS] ?? "other"]}
+                </Badge>
                 {g.isPrimary && <Badge variant="success">{t.students.primary}</Badge>}
               </div>
               <div className="text-muted-foreground text-xs" dir="ltr">

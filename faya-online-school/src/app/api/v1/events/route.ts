@@ -3,13 +3,14 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { isoDateTime } from "@/lib/validation"
 
 const createSchema = z.object({
   title: z.string().trim().min(2).max(160),
   titleAr: z.string().trim().max(160).optional().or(z.literal("")),
   description: z.string().trim().max(1000).optional().or(z.literal("")),
   type: z.enum(["EXAM", "HOLIDAY", "MEETING", "ACTIVITY", "DEADLINE"]).default("ACTIVITY"),
-  startAt: z.string(),
+  startAt: isoDateTime,
   endAt: z.string().optional().or(z.literal("")),
   location: z.string().trim().max(120).optional().or(z.literal("")),
   audience: z.enum(["ALL", "TEACHERS", "STUDENTS", "PARENTS"]).default("ALL"),

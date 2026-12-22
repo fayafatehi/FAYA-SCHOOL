@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
-import type { AdmissionStatus } from "@/lib/admissions-state"
+import { admissionStatusLabelKey, type AdmissionStatus } from "@/lib/admissions-state"
 
 interface GradeLevelOption {
   id: string
@@ -116,7 +116,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
   }
 
   const statusLabel = (s: AdmissionStatus) =>
-    adm[`status${s.charAt(0)}${s.slice(1).toLowerCase()}` as keyof typeof adm] as string
+    adm[admissionStatusLabelKey(s) as keyof typeof adm] as string
 
   if (result) {
     return (
@@ -143,7 +143,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1fr_320px]">
       <Card>
         <CardHeader>
-          <CardTitle className="font-display text-xl">{a.title}</CardTitle>
+          <h1 className="font-display text-xl font-semibold leading-none">{a.title}</h1>
           <CardDescription>{a.subtitle}</CardDescription>
         </CardHeader>
         <CardContent>

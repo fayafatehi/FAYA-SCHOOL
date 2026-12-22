@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { nextReference } from "@/lib/seq"
 
 const enrollSchema = z.object({
   classRoomId: z.string().optional().or(z.literal("")),
@@ -30,10 +31,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return fail("ALREADY_ENROLLED", "Application already converted to a student", 409)
     }
 
-    // Sequential student number continues after existing students.
-    const count = await db.student.count()
-    const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
-
     const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
 
     const classRoomId: string | null = body.classRoomId || null
@@ -42,36 +39,42 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!cls) return fail("VALIDATION_ERROR", "Selected class not found", 422)
     }
 
-    const student = await db.student.create({
-      data: {
-        schoolId: application.schoolId,
-        studentNo,
-        fullName: application.fullName,
-        fullNameAr: application.fullNameAr,
-        gender: application.gender,
-        dateOfBirth: application.dateOfBirth,
-        nationality: application.nationality,
-        address: null,
-        previousSchool: application.previousSchool,
-        status: "ACTIVE",
-        enrolledAt: new Date(),
-        currentClassRoomId: classRoomId,
-        guardians: {
-          create: {
-            isPrimary: true,
-            custody: body.custody,
-            isEmergency: true,
-            guardian: {
-              create: {
-                fullName: application.parentName,
-                relationship: body.guardianRelationship,
-                phone: application.parentPhone,
-                email: application.parentEmail,
+    const student = await nextReference(async () => {
+      // Sequential student number continues after existing students,
+      // regenerated on each retry.
+      const count = await db.student.count()
+      const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+      return db.student.create({
+        data: {
+          schoolId: application.schoolId,
+          studentNo,
+          fullName: application.fullName,
+          fullNameAr: application.fullNameAr,
+          gender: application.gender,
+          dateOfBirth: application.dateOfBirth,
+          nationality: application.nationality,
+          address: null,
+          previousSchool: application.previousSchool,
+          status: "ACTIVE",
+          enrolledAt: new Date(),
+          currentClassRoomId: classRoomId,
+          guardians: {
+            create: {
+              isPrimary: true,
+              custody: body.custody,
+              isEmergency: true,
+              guardian: {
+                create: {
+                  fullName: application.parentName,
+                  relationship: body.guardianRelationship,
+                  phone: application.parentPhone,
+                  email: application.parentEmail,
+                },
               },
             },
           },
         },
-      },
+      })
     })
 
     if (classRoomId && activeYear) {
@@ -90,10 +93,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       action: "ENROLL",
       entity: "AdmissionApplication",
       entityId: id,
-      meta: { studentId: student.id, studentNo, applicationNo: application.applicationNo },
+      meta: { studentId: student.id, studentNo: student.studentNo, applicationNo: application.applicationNo },
       ip: getClientIp(req),
     })
 
-    return ok({ studentId: student.id, studentNo }, 201)
+    return ok({ studentId: student.id, studentNo: student.studentNo }, 201)
   })
 }

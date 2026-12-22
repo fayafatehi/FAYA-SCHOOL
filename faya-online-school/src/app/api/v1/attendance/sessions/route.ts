@@ -94,6 +94,28 @@ export async function POST(req: Request) {
 
     const takenBy = await db.employee.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
 
+    // Duplicate studentIds within one request are invalid.
+    const seen = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const r of body.records) {
+      if (seen.has(r.studentId)) duplicates.add(r.studentId)
+      seen.add(r.studentId)
+    }
+    if (duplicates.size > 0) {
+      return fail("VALIDATION_ERROR", "Duplicate studentId in records", 422, { studentIds: [...duplicates] })
+    }
+
+    // Every record's studentId must belong to the class roster (ACTIVE enrollment).
+    const roster = await db.enrollment.findMany({
+      where: { classRoomId: body.classRoomId, status: "ACTIVE" },
+      select: { studentId: true },
+    })
+    const enrolledIds = new Set(roster.map((e) => e.studentId))
+    const notEnrolled = [...new Set(body.records.map((r) => r.studentId).filter((id) => !enrolledIds.has(id)))]
+    if (notEnrolled.length > 0) {
+      return fail("VALIDATION_ERROR", "Some students are not enrolled in this class", 422, { studentIds: notEnrolled })
+    }
+
     let session = await db.attendanceSession.findFirst({
       where: { classRoomId: body.classRoomId, date, subjectId: null },
     })

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import Link from "next/link"
 import { QrCode } from "lucide-react"
-import { useT, type Dictionary } from "@/components/app/locale-provider"
+import { type Dictionary } from "@/components/app/locale-provider"
 import { formatDate, formatMoney } from "@/lib/utils"
 import { SCHOOL_DAYS } from "@/lib/timetable"
 
@@ -70,7 +70,6 @@ export function PortalClient({
     announcements: { id: string; title: string; titleAr: string; body: string; bodyAr: string; pinned: boolean }[]
   }
 }) {
-  const t = useT()
   const p = dict.portal
 
   return (

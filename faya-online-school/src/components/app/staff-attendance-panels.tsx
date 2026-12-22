@@ -166,7 +166,7 @@ export function StaffAttendancePanel({ canManage }: { canManage: boolean }) {
                             d?.status === s ? STATUS_STYLES[s] : "hover:bg-accent border-input text-muted-foreground"
                           )}
                         >
-                          {sa[s.charAt(0) + s.slice(1).toLowerCase() as keyof typeof sa]}
+                          {sa[s.toLowerCase() as keyof typeof sa]}
                         </button>
                       ))}
                       <Input
@@ -189,7 +189,7 @@ export function StaffAttendancePanel({ canManage }: { canManage: boolean }) {
                       />
                     </div>
                   ) : (
-                    d?.status && <Badge variant="secondary">{sa[d.status.charAt(0) + d.status.slice(1).toLowerCase() as keyof typeof sa]}</Badge>
+                    d?.status && <Badge variant="secondary">{sa[d.status.toLowerCase() as keyof typeof sa]}</Badge>
                   )}
                 </div>
               )

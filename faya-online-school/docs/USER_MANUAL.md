@@ -4,15 +4,19 @@
 |---|---|
 | Document | USER_MANUAL.md |
 | Project | FAYA-Online-School — Bilingual (Arabic RTL / English LTR) School Management System + LMS |
-| Version | 0.1.0 |
+| Version | 0.2.0 |
 | Last updated | 2026-12-22 (Asia/Aden) |
 | Audience | School staff, administrators, teachers, accountants, IT support, and portal users |
 
-This manual covers everything delivered in version 0.1.0 (dashboard, students, guardians,
+This manual covers everything delivered in version 0.2.0 (dashboard, students, guardians,
 staff, academic setup, attendance, users and roles, announcements, finance basics, reports,
-settings, audit log, student and parent portal foundations, and the public website). Learning
-management (assignments, lessons) and examinations are planned for later releases and are not
-described here as available features.
+settings, audit log, student and parent portal foundations, the public website, and the Phase 4
+additions: online admissions with status tracking, the admissions pipeline, the weekly
+timetable, QR check-in attendance, absence approvals, monthly attendance summaries, staff
+attendance and leave requests, student documents, discipline records, promotion, transfer and
+withdrawal, and the academic calendar). Learning management (assignments, lessons) and
+examinations remain planned for later releases and are not described here as available
+features.
 
 ---
 
@@ -270,7 +274,8 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 ### 4.13 Student Portal (بوابة الطالب) — Foundation
 
 - Purpose: a simple personal area for students.
-- Content in this release: own profile, attendance summary, and school announcements.
+- Content in this release: own profile, attendance summary, school announcements, and the
+  weekly timetable and school events (read-only).
 - Planned later: courses, lessons, homework, examinations, and results (LMS phases).
 - Access: only the student's own data; no other student can be reached, even by changing the
   address in the browser.
@@ -279,7 +284,8 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 
 - Purpose: a follow-up area for guardians.
 - Content in this release: list of linked children (أبناء مرتبطون), each child's attendance
-  summary, announcements, and invoice/payment status for their children (read-only).
+  summary, announcements, each child's weekly timetable and school events (read-only), and
+  invoice/payment status for their children (read-only).
 - Access: strictly limited to children linked by the school (see Section 4.3).
 - Planned later: grades and report cards, teacher communication, and online payments.
 
@@ -290,6 +296,144 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   and contact information — all rendered in the visitor's chosen language with correct
   RTL/LTR direction.
 - Privacy: the public site shows no personal data of students or staff.
+
+### 4.16 Online Admission Application (التقديم الإلكتروني)
+
+- Purpose: lets parents and applicants apply to the school from a browser, without signing in.
+- How to apply: open **/apply** — the page opens in Arabic (RTL); use the language switcher
+  (مبدل اللغة) to switch to English, exactly as described in Section 2.2 → fill in the student
+  and guardian details → **Submit (إرسال)**. A valid submission returns a reference number in
+  the form `FAYA-ADM-YYYY-NNNN`; save it.
+- Tracking: enter the reference number and the parent phone in the status tracker on the same
+  page; the lookup is public but rate-limited, and both values must match.
+- Status meanings: **New (جديد)** received and not yet reviewed; **Under review (قيد
+  المراجعة)** an admissions officer is reviewing it; **Interview (مقابلة)** an interview step
+  is in progress; **Approved (مقبول)** accepted and awaiting enrollment; **Rejected
+  (مرفوض)** not accepted; **Enrolled (تم التسجيل)** the applicant has become a student.
+- Roles: applying and tracking need no account; staff-side processing is Section 4.17.
+
+### 4.17 Admissions Pipeline (مسار القبول)
+
+- Purpose: the working area where applications move from New to Enrolled.
+- Steps: open **Admissions (القبول)** → filter the pipeline by status, grade, or search → open
+  an application → record interview, approval, or rejection notes → set the decision; the
+  status follows the workflow order shown on screen.
+- Enrolling: for an **Approved (مقبول)** applicant use **Enroll (تسجيل)** — the system creates
+  the student record, links the guardians, and creates the enrollment in one transaction, then
+  marks the application **Enrolled (تم التسجيل)**.
+- Roles: Admission Officer and School Administrator manage the pipeline; Principal views.
+
+### 4.18 Timetable (الجدول الدراسي)
+
+- Purpose: the weekly timetable, shown as a Sunday–Thursday grid per class.
+- Steps: open **Timetable (الجدول الدراسي)** → choose the class and academic year → add a slot
+  with day, period, subject, teacher, and room → save; delete a slot from its row when the
+  schedule changes.
+- Conflict warnings: the system checks teacher, class, and room clashes (a room booked twice
+  in the same period is also caught) before saving and shows a warning toast in your current
+  language; wording is provided in both Arabic and English. Change the day, period, teacher,
+  or room to resolve the clash.
+- Visibility: students and parents see the timetable read-only in their portals (Sections 4.13
+  and 4.14).
+- Roles: School Administrator and Academic Manager manage; teachers, students, and parents
+  view.
+
+### 4.19 Staff Attendance (حضور الموظفين)
+
+- Purpose: the daily attendance roster for teachers and staff.
+- Steps: open **Staff Attendance (حضور الموظفين)** → pick the date → set each staff member's
+  status — **Present (حاضر)**, **Absent (غائب)**, **Late (متأخر)**, **Leave (إجازة)**, or
+  **Remote (عن بعد)** — enter check-in and check-out times where they apply → save.
+- Roles: School Administrator and HR Manager record; Principal and Academic Manager view.
+
+### 4.20 Leave Requests (طلبات الإجازة)
+
+- Submitting (staff): open **Leave Requests (طلبات الإجازة)** → enter the dates and the reason
+  → submit; the request starts as pending.
+- Deciding (admin): open the pending list → **Approve (اعتماد)** or **Reject (رفض)**, adding a
+  note where useful; the requester sees the decision in their own list.
+- Roles: all staff submit; School Administrator and HR Manager decide.
+
+### 4.21 QR Attendance and Check-in (الحضور برمز QR)
+
+- Purpose: session attendance in which students check themselves in by scanning a code.
+- Steps: create an attendance session for the class and period → the system generates a signed
+  QR code and link → display it at the door or share the link → students open **/check-in** on
+  their phones (the page follows the Arabic/English toggle described in Section 2.2) and
+  confirm the check-in.
+- Validation: every scan is checked against the session token and the student's session;
+  expired, reused, or forged tokens are rejected with a clear message.
+- Late marking: a check-in after the session's late threshold records the student as
+  **Late (متأخر)** rather than present.
+- Roles: Teachers and Administrators run sessions; students check in from their own devices.
+
+### 4.22 Absence Approvals (اعتماد الغياب)
+
+- Purpose: reviewing the absence reasons submitted for students and deciding each case.
+- Steps: open **Absences (الغياب)** → read the submitted reason → **Approve (اعتماد)** or
+  **Reject (رفض)** → the decision is recorded against the student and the date.
+- Informing parents: the decision is visible to the parent in the parent portal for the linked
+  child (Section 4.14); no email or SMS notification is sent in this release.
+- Effect: an approved absence is excluded from the attendance percentages (Section 4.23). If
+  the student checks in to a session anyway, the approval state is reset.
+- Roles: School Administrator, Academic Manager, and Principal decide.
+
+### 4.23 Monthly Attendance Summary (ملخص الحضور الشهري)
+
+- Purpose: monthly attendance percentages per student and per class.
+- Reading the numbers: the percentage is computed over the month's records with excused
+  absences excluded — an approved excuse neither counts against the student nor inflates the
+  total; unapproved absences lower the percentage.
+- Consistency: the student and parent portal percentages use the same excused-exclusion
+  formula as the admin summaries, so the numbers always agree.
+- Roles: staff view reports; students and parents see their own summary only.
+
+### 4.24 Student Promotion (ترحيل الطلاب)
+
+- Purpose: the end-of-year rollover that moves students between grades and academic years.
+- Steps: open **Promotion (الترحيل)** → choose the source year and the target year → review
+  the suggested grade mappings → set each student's decision — **Promote (ترقية)**, **Hold
+  back (إعادة)**, or **Graduate (تخرج)** → check the preview → commit the rollover.
+- Retained students: a held-back student is re-enrolled automatically in the target academic
+  year at the same grade; no manual re-enrollment is needed.
+- Roles: School Administrator and Academic Manager run the rollover.
+
+### 4.25 Transfer and Withdrawal (النقل والانسحاب)
+
+- Purpose: recording that a student has left the school — transferred to another school or
+  withdrawn by the family.
+- Steps: open the student profile → change the status to **Transferred (منقول)** or
+  **Withdrawn (منسحب)** with the effective date → save.
+- What happens to the records: records are retained, not erased; the student leaves the active
+  lists and attendance, and the status remains visible on the profile.
+- Roles: School Administrator records the change; other staff see the status on the profile.
+
+### 4.26 Student Documents (مستندات الطالب)
+
+- Purpose: attaching documents such as certificates and forms to the student's file.
+- Steps: open the student profile → **Documents (المستندات)** → upload the file → classify it
+  by choosing the document type → after review, **Verify (اعتماد)** or **Reject (رفض)** it.
+- Downloading: file download is permission-gated — a role without the permission can see that
+  the document exists but cannot open or download the file.
+- Roles: School Administrator and authorized staff manage; access to file contents follows the
+  document permissions.
+
+### 4.27 Discipline Records (السجل التأديبي)
+
+- Purpose: recording behavioral incidents and their follow-up.
+- Steps: open the student profile → **Discipline (السجل التأديبي)** → record the incident with
+  its **category (التصنيف)** and the **action (الإجراء)** taken → add a follow-up and track it
+  until it is closed.
+- Roles: School Administrator and Principal manage; authorized staff view.
+
+### 4.28 Academic Calendar (التقويم الدراسي)
+
+- Purpose: school-wide events such as term start, holidays, and activity days.
+- Steps: open **Calendar (التقويم)** → add an event with the title in Arabic and English, the
+  date, and the type → save.
+- Visibility: events appear in the student and parent portal calendars (Sections 4.13 and
+  4.14) next to the timetable.
+- Roles: Academic Manager and School Administrator manage; portal users view read-only.
 
 ---
 
@@ -326,6 +470,30 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 2. Use **Unlock (فتح القفل)** for a locked account, or **Reset Password (إعادة تعيين كلمة
    المرور)**; the user sets a new password at next sign-in.
 3. Both actions are written to the audit log.
+
+### 5.6 Enroll an Approved Applicant
+
+1. **Admissions (القبول)** — filter the pipeline to **Approved (مقبول)**.
+2. Open the application, check the notes, and use **Enroll (تسجيل)**.
+3. The system creates the student, guardian links, and enrollment in one step; confirm the new
+   student under **Students (الطلاب)**.
+
+### 5.7 Run a QR Check-in Session
+
+1. **Attendance → New Session (حصة جديدة)** — choose the class and period; the QR code and
+   link appear.
+2. Display the QR code at the door or share the link; students open **/check-in** on their
+   phones.
+3. Check-ins are recorded as students scan; arrivals after the late threshold are marked
+   **Late (متأخر)**.
+
+### 5.8 Close the Year with Promotion
+
+1. **Promotion (الترحيل)** — choose the source and target years; review the suggested grade
+   mappings.
+2. Set each student's decision (promote, hold back, graduate) and check the preview.
+3. Commit the rollover; held-back students are re-enrolled in the same grade in the target
+   year automatically.
 
 ---
 

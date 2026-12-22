@@ -119,7 +119,9 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       setMappings([])
       return
     }
-    const gradeLevels = sourceClasses.map((c) => c.gradeLevel)
+    // Union of source-year and target-year grade levels (deduplicated by id) so
+    // grades that exist only in the target year are still matched by level.
+    const gradeLevels = [...new Map([...sourceClasses, ...targetClasses].map((c) => [c.gradeLevel.id, c.gradeLevel])).values()]
     setMappings(suggestMappings(sourceClasses, gradeLevels, targetClasses))
   }, [sourceClasses, targetClasses])
 
@@ -131,7 +133,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
 
   const reasonLabel = (r: string | null) => {
     if (!r) return ""
-    if (r === "NO_TARGET_CLASS") return p.rNoTarget
+    if (r === "NO_TARGET_CLASS" || r === "NO_RETENTION_CLASS") return p.rNoTarget
     if (r === "NO_CLASS") return p.rNoClass
     if (r.startsWith("ATTENDANCE_BELOW")) return p.rAttendance
     if (r.startsWith("STATUS_")) return p.rStatus

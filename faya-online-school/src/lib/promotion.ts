@@ -96,3 +96,38 @@ export function suggestMappings(
   }
   return mappings
 }
+
+export interface ClassGradeRef {
+  id: string
+  gradeLevelId: string
+}
+
+/**
+ * Plans grade-retention placement for HELD_BACK decisions: a held-back student
+ * repeats the same grade level, so they are placed in the target-year class
+ * whose gradeLevelId matches their source class. When no such class exists,
+ * toClassId becomes null and the decision reason is set to NO_RETENTION_CLASS.
+ * Non HELD_BACK decisions are returned untouched.
+ */
+export function planRetention(
+  decisions: PromotionDecision[],
+  sourceClasses: ClassGradeRef[],
+  targetClasses: ClassGradeRef[]
+): PromotionDecision[] {
+  const gradeLevelBySourceClass = new Map(sourceClasses.map((c) => [c.id, c.gradeLevelId]))
+  const retentionClassByGrade = new Map<string, string>()
+  for (const cls of targetClasses) {
+    if (!retentionClassByGrade.has(cls.gradeLevelId)) {
+      retentionClassByGrade.set(cls.gradeLevelId, cls.id)
+    }
+  }
+  return decisions.map((d) => {
+    if (d.decision !== "HELD_BACK") return d
+    const gradeLevelId = d.fromClassId ? gradeLevelBySourceClass.get(d.fromClassId) : undefined
+    const toClassId = gradeLevelId ? (retentionClassByGrade.get(gradeLevelId) ?? null) : null
+    if (!toClassId) {
+      return { ...d, toClassId: null, reason: "NO_RETENTION_CLASS" }
+    }
+    return { ...d, toClassId }
+  })
+}

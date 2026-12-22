@@ -14,7 +14,7 @@ const updateSchema = z.object({
   address: z.string().trim().max(200).optional().or(z.literal("")),
   bloodType: z.string().trim().max(5).optional().or(z.literal("")),
   medicalNotes: z.string().trim().max(500).optional().or(z.literal("")),
-  status: z.enum(["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN"]).optional(),
+  status: z.enum(["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN", "TRANSFERRED"]).optional(),
   classRoomId: z.string().optional().or(z.literal("")),
 })
 

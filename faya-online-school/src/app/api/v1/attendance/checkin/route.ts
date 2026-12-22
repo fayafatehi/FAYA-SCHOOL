@@ -85,6 +85,7 @@ export async function POST(req: Request) {
         status,
         checkInAt: now,
         minutesLate,
+        approvalStatus: "NOT_REQUIRED",
       },
     })
 

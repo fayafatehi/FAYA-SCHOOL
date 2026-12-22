@@ -211,7 +211,7 @@ export function AttendanceClient({
                           {s === "ABSENT" && <XCircle className="size-3.5" />}
                           {s === "LATE" && <Clock className="size-3.5" />}
                           {s === "EXCUSED" && <FileQuestion className="size-3.5" />}
-                          {a[s.charAt(0) + s.slice(1).toLowerCase() as keyof typeof a]}
+                          {a[s.toLowerCase() as keyof typeof a]}
                         </button>
                       ))}
                     </div>

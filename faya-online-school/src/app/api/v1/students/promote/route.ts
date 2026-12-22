@@ -3,7 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { evaluatePromotions, type PromotionStudentInput } from "@/lib/promotion"
+import { evaluatePromotions, planRetention, type PromotionStudentInput } from "@/lib/promotion"
 
 const promoteSchema = z.object({
   sourceYearId: z.string(),
@@ -19,8 +19,9 @@ const promoteSchema = z.object({
 /**
  * POST /api/v1/students/promote
  * dryRun=true  -> evaluation preview (no writes)
- * dryRun=false -> commits: closes source enrollments, creates target enrollments,
- *                 updates the students' current class.
+ * dryRun=false -> commits: closes source enrollments, creates target enrollments
+ *                 (promoted students in the mapped class, held-back students in
+ *                 a same-grade target class), updates the students' current class.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -54,6 +55,12 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "No valid class mappings between the selected years", 422)
     }
 
+    // All target-year classes (for grade-retention placement of held-back students).
+    const allTargetClasses = await db.classRoom.findMany({
+      where: { academicYearId: targetYear.id },
+      select: { id: true, gradeLevelId: true },
+    })
+
     // Students enrolled in the source classes for the source year.
     const enrollments = await db.enrollment.findMany({
       where: { classRoomId: { in: [...validFromIds] }, academicYearId: sourceYear.id, status: "ACTIVE" },
@@ -83,17 +90,23 @@ export async function POST(req: Request) {
       })
     }
 
-    const decisions = evaluatePromotions(studentsForEval, {
-      mappings: cleanMappings,
-      minAttendancePct: body.minAttendancePct,
-    })
+    const decisions = planRetention(
+      evaluatePromotions(studentsForEval, {
+        mappings: cleanMappings,
+        minAttendancePct: body.minAttendancePct,
+      }),
+      sourceClasses.map((c) => ({ id: c.id, gradeLevelId: c.gradeLevelId })),
+      allTargetClasses
+    )
 
     if (body.dryRun) {
       return ok({ dryRun: true, decisions, counts: summarize(decisions) })
     }
 
     const promoted = decisions.filter((d) => d.decision === "PROMOTE")
+    const heldBack = decisions.filter((d) => d.decision === "HELD_BACK")
     let done = 0
+    let retained = 0
     for (const d of promoted) {
       await db.$transaction(async (tx) => {
         await tx.enrollment.updateMany({
@@ -110,6 +123,28 @@ export async function POST(req: Request) {
       done++
     }
 
+    // Held-back students repeat the grade: close the source-year enrollment and
+    // enroll them in the target-year class of the same grade level. When no such
+    // class exists the enrollment is skipped and the decision carries the
+    // NO_RETENTION_CLASS reason.
+    for (const d of heldBack) {
+      const retentionClassId = d.toClassId
+      if (!retentionClassId) continue
+      await db.$transaction(async (tx) => {
+        await tx.enrollment.updateMany({
+          where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
+          data: { status: "COMPLETED" },
+        })
+        await tx.enrollment.upsert({
+          where: { studentId_academicYearId: { studentId: d.studentId, academicYearId: targetYear.id } },
+          create: { studentId: d.studentId, classRoomId: retentionClassId, academicYearId: targetYear.id },
+          update: { classRoomId: retentionClassId, status: "ACTIVE" },
+        })
+        await tx.student.update({ where: { id: d.studentId }, data: { currentClassRoomId: retentionClassId } })
+      })
+      retained++
+    }
+
     await logAudit({
       userId: g.session.sub,
       action: "PROMOTE",
@@ -118,12 +153,13 @@ export async function POST(req: Request) {
         sourceYearId: sourceYear.id,
         targetYearId: targetYear.id,
         promoted: done,
+        retained,
         heldBack: decisions.filter((d) => d.decision === "HELD_BACK").length,
       },
       ip: getClientIp(req),
     })
 
-    return ok({ dryRun: false, promoted: done, decisions, counts: summarize(decisions) })
+    return ok({ dryRun: false, promoted: done, retained, decisions, counts: summarize(decisions) })
   })
 }
 

@@ -130,7 +130,15 @@ export function TimetableClient({
       load()
     } catch (err) {
       const msg = err instanceof Error ? err.message : t.common.errorGeneric
-      toast.error(/teacher/i.test(msg) ? tt.conflictTeacher : /class/i.test(msg) ? tt.conflictClass : msg)
+      toast.error(
+        /teacher/i.test(msg)
+          ? tt.conflictTeacher
+          : /class/i.test(msg)
+            ? tt.conflictClass
+            : /room/i.test(msg)
+              ? tt.conflictRoom
+              : msg
+      )
     } finally {
       setSaving(false)
     }

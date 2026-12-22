@@ -4,13 +4,15 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { rateLimit } from "@/lib/rate-limit"
+import { nextReference } from "@/lib/seq"
+import { dateString } from "@/lib/validation"
 
 // Public application submission needs no auth; admin listing needs admissions:read.
 const publicCreateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]),
-  dateOfBirth: z.string().min(8),
+  dateOfBirth: dateString,
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
   targetGradeLevelId: z.string().optional().or(z.literal("")),
   previousSchool: z.string().trim().max(120).optional().or(z.literal("")),
@@ -97,37 +99,38 @@ export async function POST(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
 
-    // Sequential application number FAYA-ADM-0001
-    const count = await db.admissionApplication.count()
-    const applicationNo = `FAYA-ADM-${String(count + 1).padStart(4, "0")}`
-
-    const application = await db.admissionApplication.create({
-      data: {
-        schoolId: school.id,
-        applicationNo,
-        fullName: body.fullName,
-        fullNameAr: body.fullNameAr || null,
-        gender: body.gender,
-        dateOfBirth: new Date(body.dateOfBirth),
-        nationality: body.nationality || null,
-        targetGradeLevelId: body.targetGradeLevelId || null,
-        previousSchool: body.previousSchool || null,
-        parentName: body.parentName,
-        parentPhone: body.parentPhone,
-        parentEmail: body.parentEmail || null,
-        notes: body.notes || null,
-        status: "NEW",
-      },
+    const application = await nextReference(async () => {
+      // Sequential application number FAYA-ADM-0001, regenerated on each retry.
+      const count = await db.admissionApplication.count()
+      const applicationNo = `FAYA-ADM-${String(count + 1).padStart(4, "0")}`
+      return db.admissionApplication.create({
+        data: {
+          schoolId: school.id,
+          applicationNo,
+          fullName: body.fullName,
+          fullNameAr: body.fullNameAr || null,
+          gender: body.gender,
+          dateOfBirth: new Date(body.dateOfBirth),
+          nationality: body.nationality || null,
+          targetGradeLevelId: body.targetGradeLevelId || null,
+          previousSchool: body.previousSchool || null,
+          parentName: body.parentName,
+          parentPhone: body.parentPhone,
+          parentEmail: body.parentEmail || null,
+          notes: body.notes || null,
+          status: "NEW",
+        },
+      })
     })
 
     await logAudit({
       action: "CREATE",
       entity: "AdmissionApplication",
       entityId: application.id,
-      meta: { applicationNo, source: "public-form" },
+      meta: { applicationNo: application.applicationNo, source: "public-form" },
       ip,
     })
 
-    return ok({ id: application.id, applicationNo }, 201)
+    return ok({ id: application.id, applicationNo: application.applicationNo }, 201)
   })
 }

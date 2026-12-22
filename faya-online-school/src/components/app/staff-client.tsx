@@ -214,7 +214,14 @@ export function StaffClient({
               {
                 key: "status",
                 header: t.common.status,
-                render: (r) => <Badge variant={r.status === "ACTIVE" ? "success" : r.status === "ON_LEAVE" ? "warning" : "destructive"}>{r.status}</Badge>,
+                render: (r) => {
+                  const key = `st${r.status.charAt(0)}${r.status.slice(1).toLowerCase()}` as keyof typeof t.staff
+                  return (
+                    <Badge variant={r.status === "ACTIVE" ? "success" : r.status === "ON_LEAVE" ? "warning" : "destructive"}>
+                      {t.staff[key]}
+                    </Badge>
+                  )
+                },
               },
               {
                 key: "actions",

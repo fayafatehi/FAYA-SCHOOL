@@ -18,7 +18,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
-import { allowedNextStatuses, type AdmissionStatus } from "@/lib/admissions-state"
+import { allowedNextStatuses, admissionStatusLabelKey, type AdmissionStatus } from "@/lib/admissions-state"
 
 interface ApplicationRow {
   id: string
@@ -148,7 +148,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
     }
   }
 
-  const statusLabel = (s: AdmissionStatus) => a[`status${s.charAt(0)}${s.slice(1).toLowerCase()}` as keyof typeof a] as string
+  const statusLabel = (s: AdmissionStatus) => a[admissionStatusLabelKey(s) as keyof typeof a] as string
 
   return (
     <div className="space-y-6">
@@ -271,7 +271,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
                       <td className="p-2">
                         {canManage && app.status !== "ENROLLED" && (
                           <div className="flex items-center gap-1">
-                            {app.status !== "APPROVED" && (
+                            {allowedNextStatuses(app.status).length > 0 && (
                               <Button size="sm" variant="outline" onClick={() => openReview(app)}>
                                 {a.review}
                               </Button>

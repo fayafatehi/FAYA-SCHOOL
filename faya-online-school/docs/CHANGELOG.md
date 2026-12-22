@@ -8,6 +8,88 @@ timezone.
 
 ---
 
+## [0.2.0] — 2026-12-22
+
+Phase 4 delivery: Student and Academic Management (online admissions, student records,
+timetable, attendance, staff time tracking, calendar, and portal expansions). Later phases
+remain listed as planned below.
+
+### Added
+
+#### Admissions
+- Public admission application page `/apply` (Arabic-first RTL, English toggle) with validated
+  submit, reference number issuance (`FAYA-ADM-YYYY-NNNN`), and an inline application-status
+  tracker backed by a public rate-limited lookup endpoint (`POST /api/v1/admissions/lookup`,
+  reference + phone match).
+- Admissions pipeline management: filterable pipeline views, review workflow with state machine
+  (`src/lib/admissions-state.ts`), interview/approve/reject notes, and enrollment conversion
+  (`POST /api/v1/admissions/[id]/enroll`) creating the student, guardian links, and enrollment
+  in one transaction.
+
+#### Student records
+- Guardian management with relationship types, custody and emergency-contact fields
+  (`/api/v1/students/[id]/guardians`).
+- Student document upload, classification and verification workflow with permission-gated file
+  download (`/api/v1/documents/[id]/file`).
+- Disciplinary records with category, action and follow-up tracking.
+- Student promotion engine with grade-mapping suggestions, preview, bulk processing and grade
+  retention (held-back students are re-enrolled in the target year at the same grade)
+  (`POST /api/v1/students/promote`).
+- Transfer-out and withdrawal workflow with record retention
+  (`PATCH /api/v1/students/[id]/status`).
+- Permission-gated medical information surfaces on student profiles.
+
+#### Timetable
+- Weekly timetable editor with class/teacher/room conflict detection (`src/lib/timetable.ts`,
+  `/api/v1/timetable`), admin page `/admin/timetable` (Sun–Thu grid, conflict toasts in both
+  languages).
+
+#### Attendance
+- Attendance sessions with QR check-in: HMAC token generation (`src/lib/qr.ts`), public
+  `/check-in` page for students, token+role validated check-in endpoint.
+- Absence workflow with reasons and approve/reject decisions (`/api/v1/attendance/absences`).
+- Monthly attendance summaries with percentages excluding excused absences
+  (`/api/v1/attendance/summary`).
+
+#### Staff and HR
+- Daily staff attendance roster recording (`/api/v1/staff-attendance`).
+- Leave request submission and approve/reject workflow (`/api/v1/leave-requests`).
+
+#### Calendar and portal
+- Academic calendar events (`/api/v1/events`, admin `/admin/calendar`).
+- Portal expansion: students and parents see read-only timetable and events.
+
+#### Tests
+- 4 new Jest suites (admissions state machine, promotion engine, QR tokens, timetable
+  conflicts) bringing unit tests to 8 suites / 54 tests; 5 new Playwright E2E scenarios
+  covering the public apply flow (EN+RTL), application tracking, check-in token validation,
+  admin timetable render, and lookup rejection.
+
+### Changed
+- Removed `cacheComponents` from `next.config.ts`: every route resolves session/locale from
+  cookies, so all routes render dynamically (fixes the `/_not-found` prerender failure).
+- ESLint config disables the `react-hooks/set-state-in-effect` heuristic for this app's
+  intentional fetch-on-mount `load()` pattern.
+
+### Fixed
+- Attendance and staff-attendance status buttons rendered without labels because dynamically
+  built i18n keys used capitalized cases; keys now resolve the lowercase dictionary entries.
+- Admission status labels (e.g. "Under review") resolve correctly in the pipeline, filters,
+  badges and the public tracker.
+- Added missing "Transferred" student-status label; guardian relationship labels use existing
+  dictionary keys instead of raw enums.
+- Promotion now enrolls retained (held-back) students into the target academic year.
+- Attendance submissions validate student IDs against the class roster; duplicate submissions
+  are rejected.
+- Timetable conflict detection now includes room double-booking.
+- Check-in after an approved absence resets the approval state.
+- Editing a transferred student no longer fails validation.
+- Portal attendance percentage now uses the same excused-exclusion formula as admin summaries.
+- Public admission/student create endpoints validate dates strictly (422 instead of 500 on
+  malformed input) and sequential reference generation retries on unique-constraint collisions.
+
+---
+
 ## [0.1.0] — 2026-12-22
 
 Initial delivery: Phases 1–3 (architecture and documentation package, database,
@@ -92,7 +174,7 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
-## [Planned] — 0.2.0 (LMS and Assignments)
+## [Planned] — 0.3.0 (LMS and Assignments)
 
 Nothing below is implemented; all items are planned for future releases.
 
@@ -100,13 +182,13 @@ Nothing below is implemented; all items are planned for future releases.
 - Assignments, student submissions, and due dates.
 - Teacher portal deepening; student portal expansion (courses, lessons, homework).
 
-## [Planned] — 0.3.0 (Examinations and Report Cards)
+## [Planned] — 0.4.0 (Examinations and Report Cards)
 
 - Examination management: schedules, question banks, and online examinations.
 - Grades and assessment records with weighted evaluation schemes.
 - Bilingual report cards (PDF generation) published to parents.
 
-## [Planned] — 0.4.0 (Finance and HR Deepening)
+## [Planned] — 0.5.0 (Finance and HR Deepening)
 
 - Expenses, budgets, expanded financial reporting, and a payment reversal workflow.
 - Payroll, salaries, and leave management (HR module).

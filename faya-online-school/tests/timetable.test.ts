@@ -1,12 +1,23 @@
 import { toMinutes, timeRangesOverlap, findConflict, isSchoolDay, SCHOOL_DAYS } from "@/lib/timetable"
 
-const slot = (over: Partial<{ id: string; dayOfWeek: number; startTime: string; endTime: string; classRoomId: string; teacherId: string | null }> = {}) => ({
+const slot = (
+  over: Partial<{
+    id: string
+    dayOfWeek: number
+    startTime: string
+    endTime: string
+    classRoomId: string
+    teacherId: string | null
+    room: string | null
+  }> = {}
+) => ({
   id: "s1",
   dayOfWeek: 0,
   startTime: "08:00",
   endTime: "08:45",
   classRoomId: "classA",
   teacherId: "teacher1",
+  room: null as string | null,
   ...over,
 })
 
@@ -58,6 +69,33 @@ describe("findConflict", () => {
   it("treats an invalid time range as a conflict for the caller to surface", () => {
     const candidate = { classRoomId: "classA", dayOfWeek: 0, startTime: "09:00", endTime: "08:00", teacherId: "teacher2" }
     expect(findConflict(candidate, []).conflict).toBe(true)
+  })
+
+  it("flags a room double-booking across different classes", () => {
+    const candidate = { classRoomId: "classB", dayOfWeek: 0, startTime: "08:30", endTime: "09:15", teacherId: "teacher2", room: "R1" }
+    const result = findConflict(candidate, [slot({ room: "R1" })])
+    expect(result.conflict).toBe(true)
+    expect(result.reason).toBe("ROOM")
+    expect(result.withSlotId).toBe("s1")
+  })
+
+  it("compares rooms case-insensitively ignoring surrounding whitespace", () => {
+    const candidate = { classRoomId: "classB", dayOfWeek: 0, startTime: "08:30", endTime: "09:15", teacherId: "teacher2", room: " r1 " }
+    expect(findConflict(candidate, [slot({ room: "R1" })]).reason).toBe("ROOM")
+  })
+
+  it("ignores rooms that differ, are empty, or on another day/time", () => {
+    const base = { classRoomId: "classB", dayOfWeek: 0, startTime: "08:30", endTime: "09:15", teacherId: "teacher2" }
+    expect(findConflict({ ...base, room: "R2" }, [slot({ room: "R1" })]).conflict).toBe(false)
+    expect(findConflict({ ...base, room: "R1" }, [slot({ room: null })]).conflict).toBe(false)
+    expect(findConflict({ ...base, room: undefined }, [slot({ room: "R1" })]).conflict).toBe(false)
+    expect(findConflict({ ...base, room: "R1", dayOfWeek: 1 }, [slot({ room: "R1" })]).conflict).toBe(false)
+    expect(findConflict({ ...base, room: "R1", startTime: "09:00", endTime: "09:45" }, [slot({ room: "R1" })]).conflict).toBe(false)
+  })
+
+  it("reports CLASS before ROOM when both apply", () => {
+    const candidate = { classRoomId: "classA", dayOfWeek: 0, startTime: "08:30", endTime: "09:15", teacherId: "teacher2", room: "R1" }
+    expect(findConflict(candidate, [slot({ room: "R1" })]).reason).toBe("CLASS")
   })
 })
 

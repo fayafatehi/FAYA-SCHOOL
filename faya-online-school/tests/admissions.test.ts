@@ -3,8 +3,10 @@ import {
   allowedNextStatuses,
   isAdmissionStatus,
   transitionError,
+  admissionStatusLabelKey,
   ADMISSION_STATUSES,
 } from "@/lib/admissions-state"
+import enDict from "@/lib/i18n/dictionaries/en"
 
 describe("admission lifecycle state machine", () => {
   it("exposes the six pipeline statuses", () => {
@@ -50,5 +52,17 @@ describe("admission lifecycle state machine", () => {
     expect(transitionError("NEW", "NEW")).toContain("already in this status")
     expect(transitionError("X", "APPROVED")).toContain("Unknown admission status")
     expect(transitionError("NEW", "UNDER_REVIEW")).toBeNull()
+  })
+
+  it("builds a dictionary label key for every status", () => {
+    expect(admissionStatusLabelKey("NEW")).toBe("statusNew")
+    expect(admissionStatusLabelKey("UNDER_REVIEW")).toBe("statusUnderReview")
+    expect(admissionStatusLabelKey("INTERVIEW")).toBe("statusInterview")
+    expect(admissionStatusLabelKey("APPROVED")).toBe("statusApproved")
+    expect(admissionStatusLabelKey("REJECTED")).toBe("statusRejected")
+    expect(admissionStatusLabelKey("ENROLLED")).toBe("statusEnrolled")
+    for (const s of ADMISSION_STATUSES) {
+      expect(enDict.admissions[admissionStatusLabelKey(s) as keyof typeof enDict.admissions]).toBeTruthy()
+    }
   })
 })
