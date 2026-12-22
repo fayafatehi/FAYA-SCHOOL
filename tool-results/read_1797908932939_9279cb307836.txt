@@ -1,0 +1,1182 @@
+     1→// =============================================================================
+     2→// FAYA-Online-School — Prisma Schema
+     3→// Multi-school, bilingual (nameEn/nameAr pattern), audit-logged.
+     4→//
+     5→// Preview environment uses SQLite for portability. The schema is written to be
+     6→// PostgreSQL-portable: swap provider = "sqlite" -> "postgresql" in production.
+     7→// Status "enums" are stored as String + application-level zod validation so the
+     8→// schema stays valid on both engines.
+     9→// =============================================================================
+    10→
+    11→generator client {
+    12→  provider = "prisma-client-js"
+    13→}
+    14→
+    15→datasource db {
+    16→  provider = "sqlite"
+    17→  url      = env("DATABASE_URL")
+    18→}
+    19→
+    20→// -----------------------------------------------------------------------------
+    21→// Domain: Organization (multi-school / multi-branch)
+    22→// -----------------------------------------------------------------------------
+    23→
+    24→model School {
+    25→  id            String   @id @default(cuid())
+    26→  name          String
+    27→  nameAr        String
+    28→  code          String   @unique
+    29→  logoUrl       String?
+    30→  timezone      String   @default("Asia/Aden")
+    31→  defaultLocale String   @default("en")
+    32→  address       String?
+    33→  addressAr     String?
+    34→  phone         String?
+    35→  email         String?
+    36→  createdAt     DateTime @default(now())
+    37→  updatedAt     DateTime @updatedAt
+    38→
+    39→  branches           Branch[]
+    40→  departments        Department[]
+    41→  academicYears      AcademicYear[]
+    42→  gradeLevels        GradeLevel[]
+    43→  classes            ClassRoom[]
+    44→  subjects           Subject[]
+    45→  students           Student[]
+    46→  employees          Employee[]
+    47→  feeTypes           FeeType[]
+    48→  invoices           Invoice[]
+    49→  expenses           Expense[]
+    50→  announcements      Announcement[]
+    51→  events             Event[]
+    52→  exams              Exam[]
+    53→  assignments        Assignment[]
+    54→  courses            Course[]
+    55→  books              Book[]
+    56→  vehicles           Vehicle[]
+    57→  routes             TransportRoute[]
+    58→  payrollRuns        PayrollRun[]
+    59→  questionBanks      QuestionBank[]
+    60→  admissions         AdmissionApplication[]
+    61→  disciplineRecords  DisciplineRecord[]
+    62→  employeeAttendance EmployeeAttendance[]
+    63→}
+    64→
+    65→model Branch {
+    66→  id       String  @id @default(cuid())
+    67→  schoolId String
+    68→  name     String
+    69→  nameAr   String
+    70→  code     String
+    71→  address  String?
+    72→  phone    String?
+    73→  isActive Boolean @default(true)
+    74→
+    75→  school    School      @relation(fields: [schoolId], references: [id])
+    76→  classes   ClassRoom[]
+    77→  employees Employee[]
+    78→
+    79→  @@unique([schoolId, code])
+    80→  @@index([schoolId])
+    81→}
+    82→
+    83→model Department {
+    84→  id          String  @id @default(cuid())
+    85→  schoolId    String
+    86→  name        String
+    87→  nameAr      String
+    88→  description String?
+    89→
+    90→  school    School     @relation(fields: [schoolId], references: [id])
+    91→  employees Employee[]
+    92→
+    93→  @@index([schoolId])
+    94→}
+    95→
+    96→// -----------------------------------------------------------------------------
+    97→// Domain: Identity, RBAC & Security
+    98→// -----------------------------------------------------------------------------
+    99→
+   100→model User {
+   101→  id             String    @id @default(cuid())
+   102→  email          String    @unique
+   103→  passwordHash   String
+   104→  fullName       String
+   105→  fullNameAr     String?
+   106→  phone          String?
+   107→  avatarUrl      String?
+   108→  locale         String    @default("en")
+   109→  theme          String    @default("system")
+   110→  mfaSecret      String?
+   111→  mfaEnabled     Boolean   @default(false)
+   112→  isActive       Boolean   @default(true)
+   113→  failedAttempts Int       @default(0)
+   114→  lockedUntil    DateTime?
+   115→  lastLoginAt    DateTime?
+   116→  createdAt      DateTime  @default(now())
+   117→  updatedAt      DateTime  @updatedAt
+   118→
+   119→  roles         UserRole[]
+   120→  auditLogs     AuditLog[]
+   121→  loginAttempts LoginAttempt[]
+   122→  notifications Notification[]
+   123→  sentMessages  Message[]      @relation("MessageSender")
+   124→  recvMessages  Message[]      @relation("MessageRecipient")
+   125→  employee      Employee?
+   126→  student       Student?
+   127→  guardian      Guardian?
+   128→
+   129→  admissionReviews    AdmissionApplication[] @relation("AdmissionReviewer")
+   130→  verifiedDocuments   StudentDocument[]      @relation("DocumentVerifier")
+   131→  uploadedDocuments   StudentDocument[]      @relation("DocumentUploader")
+   132→  disciplineReports   DisciplineRecord[]     @relation("DisciplineReporter")
+   133→  attendanceApprovals AttendanceRecord[]     @relation("AttendanceApprovals")
+   134→}
+   135→
+   136→model Role {
+   137→  id          String  @id @default(cuid())
+   138→  key         String  @unique
+   139→  name        String
+   140→  nameAr      String
+   141→  description String?
+   142→  isSystem    Boolean @default(false)
+   143→
+   144→  users       UserRole[]
+   145→  permissions RolePermission[]
+   146→}
+   147→
+   148→model Permission {
+   149→  id       String @id @default(cuid())
+   150→  key      String @unique
+   151→  name     String
+   152→  nameAr   String
+   153→  category String
+   154→
+   155→  roles RolePermission[]
+   156→}
+   157→
+   158→model UserRole {
+   159→  id     String @id @default(cuid())
+   160→  userId String
+   161→  roleId String
+   162→
+   163→  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+   164→  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+   165→
+   166→  @@unique([userId, roleId])
+   167→  @@index([userId])
+   168→}
+   169→
+   170→model RolePermission {
+   171→  id           String @id @default(cuid())
+   172→  roleId       String
+   173→  permissionId String
+   174→
+   175→  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+   176→  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+   177→
+   178→  @@unique([roleId, permissionId])
+   179→}
+   180→
+   181→model LoginAttempt {
+   182→  id        String   @id @default(cuid())
+   183→  email     String
+   184→  userId    String?
+   185→  success   Boolean
+   186→  ip        String?
+   187→  userAgent String?
+   188→  createdAt DateTime @default(now())
+   189→
+   190→  user User? @relation(fields: [userId], references: [id])
+   191→
+   192→  @@index([email])
+   193→  @@index([createdAt])
+   194→}
+   195→
+   196→model AuditLog {
+   197→  id        String   @id @default(cuid())
+   198→  userId    String?
+   199→  action    String
+   200→  entity    String
+   201→  entityId  String?
+   202→  meta      String?
+   203→  ip        String?
+   204→  userAgent String?
+   205→  createdAt DateTime @default(now())
+   206→
+   207→  user User? @relation(fields: [userId], references: [id])
+   208→
+   209→  @@index([entity])
+   210→  @@index([createdAt])
+   211→  @@index([userId])
+   212→}
+   213→
+   214→// -----------------------------------------------------------------------------
+   215→// Domain: Academic structure
+   216→// -----------------------------------------------------------------------------
+   217→
+   218→model AcademicYear {
+   219→  id        String   @id @default(cuid())
+   220→  schoolId  String
+   221→  name      String
+   222→  nameAr    String
+   223→  startDate DateTime
+   224→  endDate   DateTime
+   225→  isActive  Boolean  @default(false)
+   226→
+   227→  school      School       @relation(fields: [schoolId], references: [id])
+   228→  terms       Term[]
+   229→  classes     ClassRoom[]
+   230→  enrollments Enrollment[]
+   231→
+   232→  @@index([schoolId])
+   233→}
+   234→
+   235→model Term {
+   236→  id             String   @id @default(cuid())
+   237→  academicYearId String
+   238→  name           String
+   239→  nameAr         String
+   240→  startDate      DateTime
+   241→  endDate        DateTime
+   242→  isActive       Boolean  @default(false)
+   243→
+   244→  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id])
+   245→  exams        Exam[]
+   246→  gradeRecords GradeRecord[]
+   247→  reportCards  ReportCard[]
+   248→
+   249→  @@index([academicYearId])
+   250→}
+   251→
+   252→model GradeLevel {
+   253→  id       String @id @default(cuid())
+   254→  schoolId String
+   255→  name     String
+   256→  nameAr   String
+   257→  level    Int
+   258→  stage    String @default("PRIMARY")
+   259→
+   260→  school   School      @relation(fields: [schoolId], references: [id])
+   261→  classes  ClassRoom[]
+   262→  subjects Subject[]
+   263→
+   264→  admissionTargets AdmissionApplication[]
+   265→
+   266→  @@unique([schoolId, level])
+   267→  @@index([schoolId])
+   268→}
+   269→
+   270→model ClassRoom {
+   271→  id                String  @id @default(cuid())
+   272→  schoolId          String
+   273→  branchId          String?
+   274→  academicYearId    String
+   275→  gradeLevelId      String
+   276→  name              String
+   277→  nameAr            String
+   278→  section           String?
+   279→  capacity          Int     @default(30)
+   280→  homeroomTeacherId String?
+   281→  isActive          Boolean @default(true)
+   282→
+   283→  school          School       @relation(fields: [schoolId], references: [id])
+   284→  branch          Branch?      @relation(fields: [branchId], references: [id])
+   285→  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id])
+   286→  gradeLevel      GradeLevel   @relation(fields: [gradeLevelId], references: [id])
+   287→  homeroomTeacher Employee?    @relation("ClassHomeroom", fields: [homeroomTeacherId], references: [id])
+   288→  currentStudents Student[]    @relation("StudentCurrentClass")
+   289→
+   290→  enrollments        Enrollment[]
+   291→  classSubjects      ClassSubject[]
+   292→  timetable          TimetableSlot[]
+   293→  attendanceSessions AttendanceSession[]
+   294→  assignments        Assignment[]
+   295→  exams              Exam[]
+   296→  courses            Course[]
+   297→
+   298→  @@index([schoolId])
+   299→  @@index([academicYearId])
+   300→  @@index([gradeLevelId])
+   301→}
+   302→
+   303→model Subject {
+   304→  id           String  @id @default(cuid())
+   305→  schoolId     String
+   306→  code         String
+   307→  name         String
+   308→  nameAr       String
+   309→  gradeLevelId String?
+   310→  weeklyHours  Int     @default(2)
+   311→  isActive     Boolean @default(true)
+   312→
+   313→  school             School              @relation(fields: [schoolId], references: [id])
+   314→  gradeLevel         GradeLevel?         @relation(fields: [gradeLevelId], references: [id])
+   315→  classSubjects      ClassSubject[]
+   316→  exams              Exam[]
+   317→  assignments        Assignment[]
+   318→  courses            Course[]
+   319→  questionBanks      QuestionBank[]
+   320→  attendanceSessions AttendanceSession[]
+   321→
+   322→  @@unique([schoolId, code])
+   323→  @@index([schoolId])
+   324→}
+   325→
+   326→model ClassSubject {
+   327→  id          String  @id @default(cuid())
+   328→  classRoomId String
+   329→  subjectId   String
+   330→  teacherId   String?
+   331→
+   332→  classRoom    ClassRoom       @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
+   333→  subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+   334→  teacher      Employee?       @relation("ClassSubjectTeacher", fields: [teacherId], references: [id])
+   335→  timetable    TimetableSlot[]
+   336→  gradeRecords GradeRecord[]
+   337→
+   338→  @@unique([classRoomId, subjectId])
+   339→  @@index([teacherId])
+   340→}
+   341→
+   342→model TimetableSlot {
+   343→  id             String  @id @default(cuid())
+   344→  classRoomId    String
+   345→  classSubjectId String
+   346→  dayOfWeek      Int
+   347→  startTime      String
+   348→  endTime        String
+   349→  room           String?
+   350→
+   351→  classRoom    ClassRoom    @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
+   352→  classSubject ClassSubject @relation(fields: [classSubjectId], references: [id], onDelete: Cascade)
+   353→
+   354→  @@index([classRoomId, dayOfWeek])
+   355→}
+   356→
+   357→// -----------------------------------------------------------------------------
+   358→// Domain: People — students, guardians, employees
+   359→// -----------------------------------------------------------------------------
+   360→
+   361→model Student {
+   362→  id                 String    @id @default(cuid())
+   363→  schoolId           String
+   364→  studentNo          String    @unique
+   365→  userId             String?   @unique
+   366→  fullName           String
+   367→  fullNameAr         String?
+   368→  gender             String
+   369→  dateOfBirth        DateTime
+   370→  nationality        String?
+   371→  address            String?
+   372→  photoUrl           String?
+   373→  bloodType          String?
+   374→  medicalNotes       String?
+   375→  status             String    @default("ACTIVE")
+   376→  enrolledAt         DateTime?
+   377→  currentClassRoomId String?
+   378→  previousSchool     String?
+   379→  previousGrade      String?
+   380→  leavingReason      String?
+   381→  leavingNote        String?
+   382→  leftAt             DateTime?
+   383→  notes              String?
+   384→  createdAt          DateTime  @default(now())
+   385→  updatedAt          DateTime  @updatedAt
+   386→
+   387→  school       School     @relation(fields: [schoolId], references: [id])
+   388→  user         User?      @relation(fields: [userId], references: [id])
+   389→  currentClass ClassRoom? @relation("StudentCurrentClass", fields: [currentClassRoomId], references: [id])
+   390→
+   391→  enrollments          Enrollment[]
+   392→  guardians            StudentGuardian[]
+   393→  attendanceRecords    AttendanceRecord[]
+   394→  submissions          Submission[]
+   395→  examResults          ExamResult[]
+   396→  gradeRecords         GradeRecord[]
+   397→  reportCards          ReportCard[]
+   398→  invoices             Invoice[]
+   399→  scholarships         Scholarship[]
+   400→  transports           StudentTransport[]
+   401→  bookLoans            BookLoan[]
+   402→  documents            StudentDocument[]
+   403→  disciplineRecords    DisciplineRecord[]
+   404→  admissionApplication AdmissionApplication?
+   405→
+   406→  @@index([schoolId])
+   407→  @@index([status])
+   408→  @@index([currentClassRoomId])
+   409→}
+   410→
+   411→model Guardian {
+   412→  id           String  @id @default(cuid())
+   413→  userId       String? @unique
+   414→  fullName     String
+   415→  fullNameAr   String?
+   416→  relationship String  @default("FATHER")
+   417→  phone        String
+   418→  email        String?
+   419→  occupation   String?
+   420→
+   421→  user     User?             @relation(fields: [userId], references: [id])
+   422→  students StudentGuardian[]
+   423→
+   424→  @@index([userId])
+   425→}
+   426→
+   427→model StudentGuardian {
+   428→  id          String  @id @default(cuid())
+   429→  studentId   String
+   430→  guardianId  String
+   431→  isPrimary   Boolean @default(false)
+   432→  custody     String  @default("NONE") // SOLE | JOINT | NONE
+   433→  isEmergency Boolean @default(false)
+   434→
+   435→  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+   436→  guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+   437→
+   438→  @@unique([studentId, guardianId])
+   439→  @@index([guardianId])
+   440→}
+   441→
+   442→model Employee {
+   443→  id             String    @id @default(cuid())
+   444→  schoolId       String
+   445→  branchId       String?
+   446→  userId         String?   @unique
+   447→  employeeNo     String    @unique
+   448→  fullName       String
+   449→  fullNameAr     String?
+   450→  gender         String?
+   451→  dateOfBirth    DateTime?
+   452→  position       String
+   453→  departmentId   String?
+   454→  qualification  String?
+   455→  specialization String?
+   456→  hireDate       DateTime
+   457→  phone          String?
+   458→  email          String?
+   459→  photoUrl       String?
+   460→  status         String    @default("ACTIVE")
+   461→  isTeacher      Boolean   @default(false)
+   462→  createdAt      DateTime  @default(now())
+   463→  updatedAt      DateTime  @updatedAt
+   464→
+   465→  school     School      @relation(fields: [schoolId], references: [id])
+   466→  branch     Branch?     @relation(fields: [branchId], references: [id])
+   467→  user       User?       @relation(fields: [userId], references: [id])
+   468→  department Department? @relation(fields: [departmentId], references: [id])
+   469→
+   470→  homeroomClasses    ClassRoom[]          @relation("ClassHomeroom")
+   471→  classSubjects      ClassSubject[]       @relation("ClassSubjectTeacher")
+   472→  attendanceTaken    AttendanceSession[]
+   473→  assignments        Assignment[]
+   474→  courses            Course[]
+   475→  payslips           Payslip[]
+   476→  leaveRequests      LeaveRequest[]
+   477→  employeeAttendance EmployeeAttendance[]
+   478→
+   479→  @@index([schoolId])
+   480→  @@index([isTeacher])
+   481→}
+   482→
+   483→model Enrollment {
+   484→  id             String   @id @default(cuid())
+   485→  studentId      String
+   486→  classRoomId    String
+   487→  academicYearId String
+   488→  status         String   @default("ACTIVE")
+   489→  enrolledAt     DateTime @default(now())
+   490→
+   491→  student      Student      @relation(fields: [studentId], references: [id])
+   492→  classRoom    ClassRoom    @relation(fields: [classRoomId], references: [id])
+   493→  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+   494→
+   495→  @@unique([studentId, academicYearId])
+   496→  @@index([classRoomId])
+   497→}
+   498→
+   499→// -----------------------------------------------------------------------------
+   500→// Domain: Admissions (public application -> review -> enrollment)
+   501→// -----------------------------------------------------------------------------
+   502→
+   503→model AdmissionApplication {
+   504→  id                 String    @id @default(cuid())
+   505→  schoolId           String
+   506→  applicationNo      String    @unique
+   507→  fullName           String
+   508→  fullNameAr         String?
+   509→  gender             String
+   510→  dateOfBirth        DateTime
+   511→  nationality        String?
+   512→  targetGradeLevelId String?
+   513→  previousSchool     String?
+   514→  parentName         String
+   515→  parentPhone        String
+   516→  parentEmail        String?
+   517→  notes              String?
+   518→  status             String    @default("NEW") // NEW | UNDER_REVIEW | INTERVIEW | APPROVED | REJECTED | ENROLLED
+   519→  reviewNotes        String?
+   520→  reviewedById       String?
+   521→  reviewedAt         DateTime?
+   522→  decidedAt          DateTime?
+   523→  studentId          String?   @unique
+   524→  createdAt          DateTime  @default(now())
+   525→  updatedAt          DateTime  @updatedAt
+   526→
+   527→  school           School      @relation(fields: [schoolId], references: [id])
+   528→  targetGradeLevel GradeLevel? @relation(fields: [targetGradeLevelId], references: [id])
+   529→  reviewedBy       User?       @relation("AdmissionReviewer", fields: [reviewedById], references: [id])
+   530→  student          Student?    @relation(fields: [studentId], references: [id])
+   531→
+   532→  @@index([schoolId])
+   533→  @@index([status])
+   534→  @@index([createdAt])
+   535→}
+   536→
+   537→// -----------------------------------------------------------------------------
+   538→// Domain: Student documents and discipline
+   539→// -----------------------------------------------------------------------------
+   540→
+   541→model StudentDocument {
+   542→  id           String    @id @default(cuid())
+   543→  studentId    String
+   544→  type         String    @default("OTHER")
+   545→  title        String
+   546→  fileUrl      String
+   547→  fileMime     String?
+   548→  fileSize     Int?
+   549→  notes        String?
+   550→  verifyStatus String    @default("PENDING") // PENDING | VERIFIED | REJECTED
+   551→  verifiedById String?
+   552→  verifiedAt   DateTime?
+   553→  uploadedById String?
+   554→  createdAt    DateTime  @default(now())
+   555→  updatedAt    DateTime  @updatedAt
+   556→
+   557→  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+   558→  verifiedBy User?   @relation("DocumentVerifier", fields: [verifiedById], references: [id])
+   559→  uploadedBy User?   @relation("DocumentUploader", fields: [uploadedById], references: [id])
+   560→
+   561→  @@index([studentId])
+   562→  @@index([verifyStatus])
+   563→}
+   564→
+   565→model DisciplineRecord {
+   566→  id             String   @id @default(cuid())
+   567→  schoolId       String
+   568→  studentId      String
+   569→  date           DateTime
+   570→  severity       String   @default("MINOR") // MINOR | MODERATE | SEVERE
+   571→  category       String   @default("OTHER") // DISRUPTION | UNIFORM | ABSENCE | FIGHTING | LATE | ACADEMIC | OTHER
+   572→  description    String
+   573→  action         String?
+   574→  parentNotified Boolean  @default(false)
+   575→  reportedById   String?
+   576→  createdAt      DateTime @default(now())
+   577→  updatedAt      DateTime @updatedAt
+   578→
+   579→  school     School  @relation(fields: [schoolId], references: [id])
+   580→  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+   581→  reportedBy User?   @relation("DisciplineReporter", fields: [reportedById], references: [id])
+   582→
+   583→  @@index([studentId])
+   584→  @@index([schoolId])
+   585→  @@index([date])
+   586→}
+   587→
+   588→// -----------------------------------------------------------------------------
+   589→// Domain: Attendance
+   590→// -----------------------------------------------------------------------------
+   591→
+   592→model AttendanceSession {
+   593→  id          String   @id @default(cuid())
+   594→  schoolId    String
+   595→  classRoomId String
+   596→  subjectId   String?
+   597→  date        DateTime
+   598→  takenById   String?
+   599→  status      String   @default("SUBMITTED")
+   600→  note        String?
+   601→  createdAt   DateTime @default(now())
+   602→
+   603→  classRoom ClassRoom          @relation(fields: [classRoomId], references: [id])
+   604→  subject   Subject?           @relation(fields: [subjectId], references: [id])
+   605→  takenBy   Employee?          @relation(fields: [takenById], references: [id])
+   606→  records   AttendanceRecord[]
+   607→
+   608→  @@unique([classRoomId, date, subjectId])
+   609→  @@index([date])
+   610→}
+   611→
+   612→model AttendanceRecord {
+   613→  id             String    @id @default(cuid())
+   614→  sessionId      String
+   615→  studentId      String
+   616→  status         String    @default("PRESENT")
+   617→  note           String?
+   618→  checkInAt      DateTime?
+   619→  checkOutAt     DateTime?
+   620→  minutesLate    Int?
+   621→  absenceReason  String?
+   622→  approvalStatus String    @default("NOT_REQUIRED") // NOT_REQUIRED | PENDING | APPROVED | REJECTED
+   623→  approvedById   String?
+   624→
+   625→  session    AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+   626→  student    Student           @relation(fields: [studentId], references: [id])
+   627→  approvedBy User?             @relation("AttendanceApprovals", fields: [approvedById], references: [id])
+   628→
+   629→  @@unique([sessionId, studentId])
+   630→  @@index([studentId])
+   631→  @@index([status])
+   632→  @@index([approvalStatus])
+   633→}
+   634→
+   635→// -----------------------------------------------------------------------------
+   636→// Domain: Learning / LMS (schema ready; UI ships in Phases 5-6)
+   637→// -----------------------------------------------------------------------------
+   638→
+   639→model Course {
+   640→  id          String  @id @default(cuid())
+   641→  schoolId    String
+   642→  classRoomId String?
+   643→  subjectId   String
+   644→  teacherId   String?
+   645→  title       String
+   646→  titleAr     String?
+   647→  description String?
+   648→  status      String  @default("DRAFT")
+   649→
+   650→  school    School     @relation(fields: [schoolId], references: [id])
+   651→  classRoom ClassRoom? @relation(fields: [classRoomId], references: [id])
+   652→  subject   Subject    @relation(fields: [subjectId], references: [id])
+   653→  teacher   Employee?  @relation(fields: [teacherId], references: [id])
+   654→  lessons   Lesson[]
+   655→
+   656→  @@index([schoolId])
+   657→}
+   658→
+   659→model Lesson {
+   660→  id          String  @id @default(cuid())
+   661→  courseId    String
+   662→  title       String
+   663→  titleAr     String?
+   664→  content     String?
+   665→  videoUrl    String?
+   666→  materialUrl String?
+   667→  orderIndex  Int     @default(0)
+   668→
+   669→  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+   670→
+   671→  @@index([courseId])
+   672→}
+   673→
+   674→model Assignment {
+   675→  id          String    @id @default(cuid())
+   676→  schoolId    String
+   677→  classRoomId String
+   678→  subjectId   String
+   679→  teacherId   String?
+   680→  title       String
+   681→  titleAr     String?
+   682→  description String?
+   683→  dueDate     DateTime?
+   684→  maxScore    Int       @default(100)
+   685→  status      String    @default("PUBLISHED")
+   686→
+   687→  school      School       @relation(fields: [schoolId], references: [id])
+   688→  classRoom   ClassRoom    @relation(fields: [classRoomId], references: [id])
+   689→  subject     Subject      @relation(fields: [subjectId], references: [id])
+   690→  teacher     Employee?    @relation(fields: [teacherId], references: [id])
+   691→  submissions Submission[]
+   692→
+   693→  @@index([classRoomId])
+   694→  @@index([dueDate])
+   695→}
+   696→
+   697→model Submission {
+   698→  id           String    @id @default(cuid())
+   699→  assignmentId String
+   700→  studentId    String
+   701→  content      String?
+   702→  fileUrl      String?
+   703→  submittedAt  DateTime?
+   704→  score        Float?
+   705→  feedback     String?
+   706→  status       String    @default("PENDING")
+   707→
+   708→  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+   709→  student    Student    @relation(fields: [studentId], references: [id])
+   710→
+   711→  @@unique([assignmentId, studentId])
+   712→  @@index([studentId])
+   713→}
+   714→
+   715→// -----------------------------------------------------------------------------
+   716→// Domain: Examinations (schema ready; engine ships in Phase 6)
+   717→// -----------------------------------------------------------------------------
+   718→
+   719→model QuestionBank {
+   720→  id            String  @id @default(cuid())
+   721→  schoolId      String
+   722→  subjectId     String?
+   723→  type          String  @default("MCQ")
+   724→  text          String
+   725→  textAr        String?
+   726→  options       String?
+   727→  correctAnswer String?
+   728→  points        Int     @default(1)
+   729→  difficulty    String?
+   730→
+   731→  school        School         @relation(fields: [schoolId], references: [id])
+   732→  subject       Subject?       @relation(fields: [subjectId], references: [id])
+   733→  examQuestions ExamQuestion[]
+   734→
+   735→  @@index([schoolId])
+   736→  @@index([subjectId])
+   737→}
+   738→
+   739→model Exam {
+   740→  id          String   @id @default(cuid())
+   741→  schoolId    String
+   742→  termId      String
+   743→  classRoomId String
+   744→  subjectId   String
+   745→  title       String
+   746→  titleAr     String?
+   747→  type        String   @default("QUIZ")
+   748→  examDate    DateTime
+   749→  durationMin Int      @default(60)
+   750→  totalScore  Int      @default(100)
+   751→  status      String   @default("SCHEDULED")
+   752→  createdById String?
+   753→
+   754→  school    School         @relation(fields: [schoolId], references: [id])
+   755→  term      Term           @relation(fields: [termId], references: [id])
+   756→  classRoom ClassRoom      @relation(fields: [classRoomId], references: [id])
+   757→  subject   Subject        @relation(fields: [subjectId], references: [id])
+   758→  questions ExamQuestion[]
+   759→  results   ExamResult[]
+   760→
+   761→  @@index([termId])
+   762→  @@index([examDate])
+   763→}
+   764→
+   765→model ExamQuestion {
+   766→  id             String  @id @default(cuid())
+   767→  examId         String
+   768→  questionBankId String?
+   769→  orderIndex     Int     @default(0)
+   770→  points         Int     @default(1)
+   771→
+   772→  exam         Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+   773→  questionBank QuestionBank? @relation(fields: [questionBankId], references: [id])
+   774→
+   775→  @@index([examId])
+   776→}
+   777→
+   778→model ExamResult {
+   779→  id        String  @id @default(cuid())
+   780→  examId    String
+   781→  studentId String
+   782→  score     Float?
+   783→  grade     String?
+   784→  published Boolean @default(false)
+   785→
+   786→  exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+   787→  student Student @relation(fields: [studentId], references: [id])
+   788→
+   789→  @@unique([examId, studentId])
+   790→  @@index([studentId])
+   791→}
+   792→
+   793→// -----------------------------------------------------------------------------
+   794→// Domain: Grades & report cards
+   795→// -----------------------------------------------------------------------------
+   796→
+   797→model GradeRecord {
+   798→  id             String   @id @default(cuid())
+   799→  termId         String
+   800→  studentId      String
+   801→  classSubjectId String
+   802→  type           String   @default("QUIZ")
+   803→  score          Float
+   804→  maxScore       Float    @default(100)
+   805→  enteredById    String?
+   806→  note           String?
+   807→  createdAt      DateTime @default(now())
+   808→
+   809→  term         Term         @relation(fields: [termId], references: [id])
+   810→  student      Student      @relation(fields: [studentId], references: [id])
+   811→  classSubject ClassSubject @relation(fields: [classSubjectId], references: [id])
+   812→
+   813→  @@index([studentId])
+   814→  @@index([termId])
+   815→  @@index([classSubjectId])
+   816→}
+   817→
+   818→model ReportCard {
+   819→  id            String    @id @default(cuid())
+   820→  termId        String
+   821→  studentId     String
+   822→  totalScore    Float?
+   823→  average       Float?
+   824→  rank          Int?
+   825→  comment       String?
+   826→  publishedAt   DateTime?
+   827→  generatedById String?
+   828→
+   829→  term    Term    @relation(fields: [termId], references: [id])
+   830→  student Student @relation(fields: [studentId], references: [id])
+   831→
+   832→  @@unique([termId, studentId])
+   833→  @@index([studentId])
+   834→}
+   835→
+   836→// -----------------------------------------------------------------------------
+   837→// Domain: Finance
+   838→// -----------------------------------------------------------------------------
+   839→
+   840→model FeeType {
+   841→  id        String  @id @default(cuid())
+   842→  schoolId  String
+   843→  code      String
+   844→  name      String
+   845→  nameAr    String
+   846→  amount    Float
+   847→  frequency String  @default("ANNUAL")
+   848→  isActive  Boolean @default(true)
+   849→
+   850→  school       School        @relation(fields: [schoolId], references: [id])
+   851→  invoiceItems InvoiceItem[]
+   852→
+   853→  @@unique([schoolId, code])
+   854→}
+   855→
+   856→model Invoice {
+   857→  id          String    @id @default(cuid())
+   858→  schoolId    String
+   859→  studentId   String
+   860→  invoiceNo   String    @unique
+   861→  issueDate   DateTime  @default(now())
+   862→  dueDate     DateTime?
+   863→  status      String    @default("ISSUED")
+   864→  subtotal    Float     @default(0)
+   865→  discount    Float     @default(0)
+   866→  total       Float     @default(0)
+   867→  paid        Float     @default(0)
+   868→  notes       String?
+   869→  createdById String?
+   870→  createdAt   DateTime  @default(now())
+   871→
+   872→  school   School        @relation(fields: [schoolId], references: [id])
+   873→  student  Student       @relation(fields: [studentId], references: [id])
+   874→  items    InvoiceItem[]
+   875→  payments Payment[]
+   876→
+   877→  @@index([studentId])
+   878→  @@index([status])
+   879→}
+   880→
+   881→model InvoiceItem {
+   882→  id          String  @id @default(cuid())
+   883→  invoiceId   String
+   884→  feeTypeId   String?
+   885→  description String
+   886→  quantity    Int     @default(1)
+   887→  unitAmount  Float   @default(0)
+   888→  amount      Float   @default(0)
+   889→
+   890→  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+   891→  feeType FeeType? @relation(fields: [feeTypeId], references: [id])
+   892→
+   893→  @@index([invoiceId])
+   894→}
+   895→
+   896→model Payment {
+   897→  id           String   @id @default(cuid())
+   898→  invoiceId    String
+   899→  receiptNo    String   @unique
+   900→  amount       Float
+   901→  method       String   @default("CASH")
+   902→  reference    String?
+   903→  paidAt       DateTime @default(now())
+   904→  receivedById String?
+   905→  note         String?
+   906→
+   907→  invoice Invoice @relation(fields: [invoiceId], references: [id])
+   908→
+   909→  @@index([invoiceId])
+   910→  @@index([paidAt])
+   911→}
+   912→
+   913→model Expense {
+   914→  id           String   @id @default(cuid())
+   915→  schoolId     String
+   916→  category     String
+   917→  description  String
+   918→  amount       Float
+   919→  spentAt      DateTime @default(now())
+   920→  approvedById String?
+   921→
+   922→  school School @relation(fields: [schoolId], references: [id])
+   923→
+   924→  @@index([schoolId])
+   925→  @@index([category])
+   926→}
+   927→
+   928→model Scholarship {
+   929→  id        String    @id @default(cuid())
+   930→  schoolId  String
+   931→  studentId String
+   932→  name      String
+   933→  nameAr    String?
+   934→  type      String    @default("PERCENT")
+   935→  value     Float
+   936→  startDate DateTime?
+   937→  endDate   DateTime?
+   938→  isActive  Boolean   @default(true)
+   939→
+   940→  student Student @relation(fields: [studentId], references: [id])
+   941→
+   942→  @@index([studentId])
+   943→}
+   944→
+   945→// -----------------------------------------------------------------------------
+   946→// Domain: Communication
+   947→// -----------------------------------------------------------------------------
+   948→
+   949→model Announcement {
+   950→  id          String    @id @default(cuid())
+   951→  schoolId    String
+   952→  title       String
+   953→  titleAr     String
+   954→  body        String
+   955→  bodyAr      String
+   956→  audience    String    @default("ALL")
+   957→  pinned      Boolean   @default(false)
+   958→  publishAt   DateTime  @default(now())
+   959→  expiresAt   DateTime?
+   960→  createdById String?
+   961→
+   962→  school School @relation(fields: [schoolId], references: [id])
+   963→
+   964→  @@index([publishAt])
+   965→}
+   966→
+   967→model Notification {
+   968→  id        String    @id @default(cuid())
+   969→  userId    String
+   970→  title     String
+   971→  titleAr   String?
+   972→  body      String
+   973→  bodyAr    String?
+   974→  type      String    @default("INFO")
+   975→  link      String?
+   976→  readAt    DateTime?
+   977→  createdAt DateTime  @default(now())
+   978→
+   979→  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+   980→
+   981→  @@index([userId])
+   982→  @@index([readAt])
+   983→}
+   984→
+   985→model Message {
+   986→  id          String    @id @default(cuid())
+   987→  senderId    String
+   988→  recipientId String
+   989→  subject     String
+   990→  body        String
+   991→  readAt      DateTime?
+   992→  createdAt   DateTime  @default(now())
+   993→
+   994→  sender    User @relation("MessageSender", fields: [senderId], references: [id])
+   995→  recipient User @relation("MessageRecipient", fields: [recipientId], references: [id])
+   996→
+   997→  @@index([senderId])
+   998→  @@index([recipientId])
+   999→}
+  1000→
+  1001→model Event {
+  1002→  id          String    @id @default(cuid())
+  1003→  schoolId    String
+  1004→  title       String
+  1005→  titleAr     String?
+  1006→  description String?
+  1007→  type        String    @default("ACTIVITY")
+  1008→  startAt     DateTime
+  1009→  endAt       DateTime?
+  1010→  location    String?
+  1011→  audience    String?
+  1012→
+  1013→  school School @relation(fields: [schoolId], references: [id])
+  1014→
+  1015→  @@index([startAt])
+  1016→}
+  1017→
+  1018→// -----------------------------------------------------------------------------
+  1019→// Domain: Library (schema ready; UI in Phase 7)
+  1020→// -----------------------------------------------------------------------------
+  1021→
+  1022→model Book {
+  1023→  id              String  @id @default(cuid())
+  1024→  schoolId        String
+  1025→  isbn            String?
+  1026→  title           String
+  1027→  titleAr         String?
+  1028→  author          String?
+  1029→  category        String?
+  1030→  copiesTotal     Int     @default(1)
+  1031→  copiesAvailable Int     @default(1)
+  1032→
+  1033→  school School     @relation(fields: [schoolId], references: [id])
+  1034→  loans  BookLoan[]
+  1035→
+  1036→  @@index([schoolId])
+  1037→}
+  1038→
+  1039→model BookLoan {
+  1040→  id         String    @id @default(cuid())
+  1041→  bookId     String
+  1042→  studentId  String?
+  1043→  employeeId String?
+  1044→  borrowedAt DateTime  @default(now())
+  1045→  dueAt      DateTime
+  1046→  returnedAt DateTime?
+  1047→  fine       Float     @default(0)
+  1048→
+  1049→  book    Book     @relation(fields: [bookId], references: [id])
+  1050→  student Student? @relation(fields: [studentId], references: [id])
+  1051→
+  1052→  @@index([bookId])
+  1053→}
+  1054→
+  1055→// -----------------------------------------------------------------------------
+  1056→// Domain: Transportation (schema ready; UI in Phase 7)
+  1057→// -----------------------------------------------------------------------------
+  1058→
+  1059→model Vehicle {
+  1060→  id          String  @id @default(cuid())
+  1061→  schoolId    String
+  1062→  plateNo     String  @unique
+  1063→  model       String?
+  1064→  capacity    Int     @default(30)
+  1065→  driverName  String?
+  1066→  driverPhone String?
+  1067→  isActive    Boolean @default(true)
+  1068→
+  1069→  school School           @relation(fields: [schoolId], references: [id])
+  1070→  routes TransportRoute[]
+  1071→
+  1072→  @@index([schoolId])
+  1073→}
+  1074→
+  1075→model TransportRoute {
+  1076→  id        String  @id @default(cuid())
+  1077→  schoolId  String
+  1078→  vehicleId String?
+  1079→  name      String
+  1080→  nameAr    String?
+  1081→  stops     String?
+  1082→
+  1083→  school   School             @relation(fields: [schoolId], references: [id])
+  1084→  vehicle  Vehicle?           @relation(fields: [vehicleId], references: [id])
+  1085→  students StudentTransport[]
+  1086→
+  1087→  @@index([schoolId])
+  1088→}
+  1089→
+  1090→model StudentTransport {
+  1091→  id        String  @id @default(cuid())
+  1092→  studentId String
+  1093→  routeId   String
+  1094→  stopName  String?
+  1095→  feeAmount Float   @default(0)
+  1096→
+  1097→  student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  1098→  route   TransportRoute @relation(fields: [routeId], references: [id])
+  1099→
+  1100→  @@unique([studentId])
+  1101→}
+  1102→
+  1103→// -----------------------------------------------------------------------------
+  1104→// Domain: HR & Payroll (schema ready; UI in Phase 7)
+  1105→// -----------------------------------------------------------------------------
+  1106→
+  1107→model PayrollRun {
+  1108→  id            String  @id @default(cuid())
+  1109→  schoolId      String
+  1110→  month         String
+  1111→  status        String  @default("DRAFT")
+  1112→  totalGross    Float   @default(0)
+  1113→  totalNet      Float   @default(0)
+  1114→  processedById String?
+  1115→
+  1116→  school   School    @relation(fields: [schoolId], references: [id])
+  1117→  payslips Payslip[]
+  1118→
+  1119→  @@unique([schoolId, month])
+  1120→}
+  1121→
+  1122→model Payslip {
+  1123→  id           String @id @default(cuid())
+  1124→  payrollRunId String
+  1125→  employeeId   String
+  1126→  basic        Float  @default(0)
+  1127→  allowances   Float  @default(0)
+  1128→  deductions   Float  @default(0)
+  1129→  net          Float  @default(0)
+  1130→
+  1131→  payrollRun PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  1132→  employee   Employee   @relation(fields: [employeeId], references: [id])
+  1133→
+  1134→  @@unique([payrollRunId, employeeId])
+  1135→}
+  1136→
+  1137→model EmployeeAttendance {
+  1138→  id         String    @id @default(cuid())
+  1139→  schoolId   String
+  1140→  employeeId String
+  1141→  date       DateTime
+  1142→  status     String    @default("PRESENT") // PRESENT | ABSENT | LATE | LEAVE | REMOTE
+  1143→  checkInAt  DateTime?
+  1144→  checkOutAt DateTime?
+  1145→  note       String?
+  1146→  createdAt  DateTime  @default(now())
+  1147→  updatedAt  DateTime  @updatedAt
+  1148→
+  1149→  school   School   @relation(fields: [schoolId], references: [id])
+  1150→  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  1151→
+  1152→  @@unique([employeeId, date])
+  1153→  @@index([date])
+  1154→}
+  1155→
+  1156→model LeaveRequest {
+  1157→  id         String   @id @default(cuid())
+  1158→  employeeId String
+  1159→  type       String   @default("ANNUAL")
+  1160→  startDate  DateTime
+  1161→  endDate    DateTime
+  1162→  reason     String?
+  1163→  status     String   @default("PENDING")
+  1164→
+  1165→  employee Employee @relation(fields: [employeeId], references: [id])
+  1166→
+  1167→  @@index([employeeId])
+  1168→}
+  1169→
+  1170→// -----------------------------------------------------------------------------
+  1171→// Domain: Configuration
+  1172→// -----------------------------------------------------------------------------
+  1173→
+  1174→model Setting {
+  1175→  id       String  @id @default(cuid())
+  1176→  schoolId String?
+  1177→  key      String  @unique
+  1178→  value    String
+  1179→
+  1180→  @@index([schoolId])
+  1181→}
+  1182→
