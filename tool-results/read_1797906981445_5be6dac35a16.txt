@@ -1,0 +1,848 @@
+     1→/**
+     2→ * FAYA-Online-School seed script.
+     3→ * Creates the multi-school structure, RBAC catalog, demo users for every role,
+     4→ * academic structure, people, attendance history, grades, finance and
+     5→ * communication data. Deterministic (seeded RNG) so re-runs are comparable.
+     6→ *
+     7→ * Run: npx tsx prisma/seed.ts
+     8→ */
+     9→import { PrismaClient } from "@prisma/client"
+    10→import bcrypt from "bcryptjs"
+    11→
+    12→const db = new PrismaClient()
+    13→
+    14→// ---------------------------------------------------------------- utilities
+    15→function mulberry32(seed: number) {
+    16→  return function () {
+    17→    let t = (seed += 0x6d2b79f5)
+    18→    t = Math.imul(t ^ (t >>> 15), t | 1)
+    19→    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    20→    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    21→  }
+    22→}
+    23→const rand = mulberry32(20261222)
+    24→const pick = <T,>(arr: T[]) => arr[Math.floor(rand() * arr.length)]
+    25→const weighted = () => {
+    26→  const r = rand()
+    27→  if (r < 0.85) return "PRESENT"
+    28→  if (r < 0.93) return "LATE"
+    29→  if (r < 0.98) return "ABSENT"
+    30→  return "EXCUSED"
+    31→}
+    32→const daysAgo = (n: number) => {
+    33→  const d = new Date()
+    34→  d.setDate(d.getDate() - n)
+    35→  d.setHours(8, 0, 0, 0)
+    36→  return d
+    37→}
+    38→const daysAhead = (n: number, h = 9) => {
+    39→  const d = new Date()
+    40→  d.setDate(d.getDate() + n)
+    41→  d.setHours(h, 0, 0, 0)
+    42→  return d
+    43→}
+    44→
+    45→const DEMO_PASSWORD = "Faya@2026"
+    46→
+    47→// ---------------------------------------------------------------- wipe (FK order)
+    48→async function wipe() {
+    49→  const tables = [
+    50→    "payslip", "payrollRun", "leaveRequest",
+    51→    "bookLoan", "book", "studentTransport", "transportRoute", "vehicle",
+    52→    "examResult", "examQuestion", "exam", "questionBank",
+    53→    "reportCard", "gradeRecord",
+    54→    "submission", "assignment", "lesson", "course",
+    55→    "attendanceRecord", "attendanceSession",
+    56→    "payment", "invoiceItem", "invoice", "expense", "scholarship", "feeType",
+    57→    "message", "notification", "announcement", "event",
+    58→    "timetableSlot", "classSubject",
+    59→    "enrollment", "studentGuardian", "student",
+    60→    "employee", "guardian",
+    61→    "classRoom", "subject", "gradeLevel", "term", "academicYear",
+    62→    "loginAttempt", "auditLog",
+    63→    "userRole", "rolePermission", "user", "role", "permission",
+    64→    "setting", "department", "branch", "school",
+    65→  ] as const
+    66→  for (const t of tables) {
+    67→    // @ts-expect-error dynamic model delegate access
+    68→    await db[t].deleteMany()
+    69→  }
+    70→}
+    71→
+    72→// ---------------------------------------------------------------- catalog data
+    73→const PERMISSIONS = [
+    74→  ["dashboard:read", "View dashboard", "عرض لوحة التحكم", "dashboard"],
+    75→  ["students:read", "View students", "عرض الطلاب", "students"],
+    76→  ["students:create", "Create students", "إضافة طلاب", "students"],
+    77→  ["students:update", "Edit students", "تعديل الطلاب", "students"],
+    78→  ["students:delete", "Delete students", "حذف الطلاب", "students"],
+    79→  ["students:export", "Export students", "تصدير الطلاب", "students"],
+    80→  ["guardians:read", "View guardians", "عرض أولياء الأمور", "students"],
+    81→  ["guardians:manage", "Manage guardians", "إدارة أولياء الأمور", "students"],
+    82→  ["staff:read", "View staff", "عرض الموظفين", "staff"],
+    83→  ["staff:create", "Create staff", "إضافة موظفين", "staff"],
+    84→  ["staff:update", "Edit staff", "تعديل الموظفين", "staff"],
+    85→  ["staff:delete", "Delete staff", "حذف الموظفين", "staff"],
+    86→  ["hr:read", "View HR", "عرض الموارد البشرية", "staff"],
+    87→  ["hr:manage", "Manage HR", "إدارة الموارد البشرية", "staff"],
+    88→  ["academic:read", "View academic setup", "عرض الإعداد الأكاديمي", "academics"],
+    89→  ["academic:manage", "Manage academic setup", "إدارة الإعداد الأكاديمي", "academics"],
+    90→  ["classes:read", "View classes", "عرض الصفوف", "academics"],
+    91→  ["classes:manage", "Manage classes", "إدارة الصفوف", "academics"],
+    92→  ["subjects:read", "View subjects", "عرض المواد", "academics"],
+    93→  ["subjects:manage", "Manage subjects", "إدارة المواد", "academics"],
+    94→  ["timetable:read", "View timetable", "عرض الجدول", "academics"],
+    95→  ["timetable:manage", "Manage timetable", "إدارة الجدول", "academics"],
+    96→  ["exams:read", "View exams", "عرض الاختبارات", "academics"],
+    97→  ["exams:manage", "Manage exams", "إدارة الاختبارات", "academics"],
+    98→  ["exams:grade", "Grade exams", "رصد درجات الاختبارات", "academics"],
+    99→  ["grades:read", "View grades", "عرض الدرجات", "academics"],
+   100→  ["grades:manage", "Manage grades", "إدارة الدرجات", "academics"],
+   101→  ["attendance:read", "View attendance", "عرض الحضور", "attendance"],
+   102→  ["attendance:mark", "Mark attendance", "رصد الحضور", "attendance"],
+   103→  ["attendance:export", "Export attendance", "تصدير الحضور", "attendance"],
+   104→  ["assignments:read", "View assignments", "عرض الواجبات", "learning"],
+   105→  ["assignments:manage", "Manage assignments", "إدارة الواجبات", "learning"],
+   106→  ["assignments:grade", "Grade assignments", "تصحيح الواجبات", "learning"],
+   107→  ["lms:read", "View courses", "عرض المقررات", "learning"],
+   108→  ["lms:manage", "Manage courses", "إدارة المقررات", "learning"],
+   109→  ["finance:read", "View finance", "عرض المالية", "finance"],
+   110→  ["finance:manage", "Manage finance", "إدارة المالية", "finance"],
+   111→  ["finance:export", "Export finance", "تصدير المالية", "finance"],
+   112→  ["announcements:read", "View announcements", "عرض الإعلانات", "communication"],
+   113→  ["announcements:manage", "Manage announcements", "إدارة الإعلانات", "communication"],
+   114→  ["calendar:read", "View calendar", "عرض التقويم", "communication"],
+   115→  ["calendar:manage", "Manage calendar", "إدارة التقويم", "communication"],
+   116→  ["reports:read", "View reports", "عرض التقارير", "administration"],
+   117→  ["users:read", "View users", "عرض المستخدمين", "administration"],
+   118→  ["users:create", "Create users", "إضافة مستخدمين", "administration"],
+   119→  ["users:update", "Edit users", "تعديل المستخدمين", "administration"],
+   120→  ["users:delete", "Delete users", "حذف المستخدمين", "administration"],
+   121→  ["roles:read", "View roles", "عرض الأدوار", "administration"],
+   122→  ["roles:manage", "Manage roles", "إدارة الأدوار", "administration"],
+   123→  ["settings:read", "View settings", "عرض الإعدادات", "administration"],
+   124→  ["settings:manage", "Manage settings", "إدارة الإعدادات", "administration"],
+   125→  ["audit:read", "View audit log", "عرض سجل التدقيق", "administration"],
+   126→] as const
+   127→
+   128→const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
+   129→  SUPER_ADMIN: "*",
+   130→  SCHOOL_ADMIN: [
+   131→    "dashboard:read",
+   132→    "students:read", "students:create", "students:update", "students:delete", "students:export",
+   133→    "guardians:read", "guardians:manage",
+   134→    "staff:read", "staff:create", "staff:update", "staff:delete",
+   135→    "academic:read", "academic:manage", "classes:read", "classes:manage",
+   136→    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
+   137→    "exams:read", "grades:read", "grades:manage",
+   138→    "attendance:read", "attendance:mark", "attendance:export",
+   139→    "finance:read", "finance:manage", "finance:export",
+   140→    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
+   141→    "reports:read", "users:read", "users:create", "users:update", "users:delete",
+   142→    "roles:read", "settings:read", "settings:manage", "audit:read",
+   143→  ],
+   144→  PRINCIPAL: [
+   145→    "dashboard:read", "students:read", "students:export", "guardians:read", "staff:read",
+   146→    "academic:read", "classes:read", "subjects:read", "timetable:read",
+   147→    "exams:read", "grades:read", "attendance:read", "attendance:export",
+   148→    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
+   149→    "reports:read", "audit:read",
+   150→  ],
+   151→  ACADEMIC_MANAGER: [
+   152→    "dashboard:read", "students:read", "guardians:read", "staff:read",
+   153→    "academic:read", "academic:manage", "classes:read", "classes:manage",
+   154→    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
+   155→    "exams:read", "exams:manage", "grades:read", "grades:manage",
+   156→    "assignments:read", "assignments:manage",
+   157→    "attendance:read", "attendance:export",
+   158→    "announcements:read", "calendar:read", "calendar:manage", "reports:read",
+   159→  ],
+   160→  TEACHER: [
+   161→    "dashboard:read", "students:read", "guardians:read", "classes:read", "timetable:read",
+   162→    "attendance:read", "attendance:mark",
+   163→    "assignments:read", "assignments:manage", "assignments:grade",
+   164→    "exams:read", "exams:grade", "grades:read", "grades:manage",
+   165→    "lms:read", "lms:manage",
+   166→    "announcements:read", "calendar:read",
+   167→  ],
+   168→  STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
+   169→  PARENT: ["dashboard:read", "students:read", "attendance:read", "grades:read", "finance:read", "announcements:read", "calendar:read"],
+   170→  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "reports:read"],
+   171→  ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "reports:read", "announcements:read"],
+   172→  HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "reports:read", "announcements:read"],
+   173→  LIBRARIAN: ["dashboard:read", "students:read", "reports:read", "announcements:read"],
+   174→  IT_SUPPORT: ["dashboard:read", "users:read", "users:create", "users:update", "users:delete", "roles:read", "settings:read", "audit:read", "announcements:read"],
+   175→}
+   176→
+   177→const ROLES: [string, string, string, string?][] = [
+   178→  ["SUPER_ADMIN", "Super Administrator", "مدير النظام", "Full platform control"],
+   179→  ["SCHOOL_ADMIN", "School Administrator", "مدير المدرسة", "School configuration and operations"],
+   180→  ["PRINCIPAL", "Principal", "مدير المدرسة التنفيذي", "Academic and administrative supervision"],
+   181→  ["ACADEMIC_MANAGER", "Academic Manager", "المدير الأكاديمي", "Curriculum and academic management"],
+   182→  ["TEACHER", "Teacher", "معلم", "Classes, lessons, attendance, grading"],
+   183→  ["STUDENT", "Student", "طالب", "Courses, homework, exams, results"],
+   184→  ["PARENT", "Parent / Guardian", "ولي أمر", "Children progress, attendance, payments"],
+   185→  ["ACCOUNTANT", "Accountant", "محاسب", "Fees, invoices, expenses, financial reports"],
+   186→  ["ADMISSION_OFFICER", "Admission Officer", "مسؤول القبول", "Applications and enrollment"],
+   187→  ["HR_MANAGER", "HR Manager", "مدير الموارد البشرية", "Staff and payroll"],
+   188→  ["LIBRARIAN", "Librarian", "أمين المكتبة", "Books and library operations"],
+   189→  ["IT_SUPPORT", "IT Support", "الدعم الفني", "Users, permissions, monitoring"],
+   190→]
+   191→
+   192→const USERS: [string, string, string, string, string][] = [
+   193→  ["superadmin@faya.school", "Platform Owner", "مالك المنصة", "SUPER_ADMIN", "it"],
+   194→  ["admin@faya.school", "School Administrator", "مدير المدرسة", "SCHOOL_ADMIN", "admin"],
+   195→  ["principal@faya.school", "Ahmed Al-Sabri", "أحمد الصبري", "PRINCIPAL", "principal"],
+   196→  ["academic@faya.school", "Nadia Al-Hamdani", "نادية الهمداني", "ACADEMIC_MANAGER", "academic"],
+   197→  ["teacher@faya.school", "Sara Ahmed", "سارة أحمد", "TEACHER", "teacher"],
+   198→  ["student@faya.school", "Omar Ali", "عمر علي", "STUDENT", "student"],
+   199→  ["parent@faya.school", "Khalid Mohammed", "خالد محمد", "PARENT", "parent"],
+   200→  ["accountant@faya.school", "Fuad Nasser", "فؤاد ناصر", "ACCOUNTANT", "accountant"],
+   201→  ["admission@faya.school", "Hana Qassem", "هناء قاسم", "ADMISSION_OFFICER", "admission"],
+   202→  ["hr@faya.school", "Maha Saleh", "مها صالح", "HR_MANAGER", "hr"],
+   203→  ["librarian@faya.school", "Yusuf Ali", "يوسف علي", "LIBRARIAN", "librarian"],
+   204→  ["itsupport@faya.school", "Tariq Idris", "طارق إدريس", "IT_SUPPORT", "it"],
+   205→]
+   206→
+   207→const TEACHERS: [string, string, string][] = [
+   208→  ["Sara Ahmed", "سارة أحمد", "English"],
+   209→  ["Ahmed Al-Maqtri", "أحمد المقطري", "Arabic"],
+   210→  ["Samia Al-Ariqi", "سامية العريقي", "Mathematics"],
+   211→  ["Abdullah Al-Shami", "عبدالله الشامي", "Science"],
+   212→  ["Reem Al-Hakimi", "ريم الحكيمي", "Islamic Studies"],
+   213→  ["Layla Al-Junaid", "ليلى الجنيد", "Social Studies"],
+   214→  ["Mohammed Al-Sharabi", "محمد الشرعبي", "Computer Science"],
+   215→  ["Iman Al-Bakri", "إيمان البكري", "Art"],
+   216→]
+   217→
+   218→const SUBJECTS: [string, string, string, number][] = [
+   219→  ["AR", "Arabic", "اللغة العربية", 6],
+   220→  ["EN", "English", "اللغة الإنجليزية", 5],
+   221→  ["MA", "Mathematics", "الرياضيات", 5],
+   222→  ["SC", "Science", "العلوم", 4],
+   223→  ["IS", "Islamic Studies", "الدراسات الإسلامية", 3],
+   224→  ["SO", "Social Studies", "الدراسات الاجتماعية", 3],
+   225→  ["CS", "Computer Science", "علوم الحاسب", 2],
+   226→  ["AR", "Art", "الفنون", 2],
+   227→  ["PE", "Physical Education", "التربية البدنية", 2],
+   228→]
+   229→
+   230→const STUDENT_NAMES: [string, string, "MALE" | "FEMALE"][] = [
+   231→  ["Omar Ali", "عمر علي", "MALE"],
+   232→  ["Yasmin Khalid", "ياسمين خالد", "FEMALE"],
+   233→  ["Yousef Mohammed", "يوسف محمد", "MALE"],
+   234→  ["Mariam Ahmed", "مريم أحمد", "FEMALE"],
+   235→  ["Adam Saleh", "آدم صالح", "MALE"],
+   236→  ["Salma Nasser", "سلمى ناصر", "FEMALE"],
+   237→  ["Zaid Fadl", "زيد فضل", "MALE"],
+   238→  ["Huda Abbas", "هدى عباس", "FEMALE"],
+   239→  ["Karrar Hassan", "كرار حسن", "MALE"],
+   240→  ["Rahaf Ammar", "رهف عمار", "FEMALE"],
+   241→  ["Anas Zaid", "أنس زايد", "MALE"],
+   242→  ["Lujain Tariq", "لجين طارق", "FEMALE"],
+   243→  ["Basel Omar", "باسل عمر", "MALE"],
+   244→  ["Shaima Adel", "شيماء عادل", "FEMALE"],
+   245→  ["Hamza Fares", "حمزة فارس", "MALE"],
+   246→  ["Rania Sameer", "رانيا سمير", "FEMALE"],
+   247→  ["Waleed Munir", "وليد منير", "MALE"],
+   248→  ["Aya Waseem", "آيا وسيم", "FEMALE"],
+   249→  ["Turki Hazem", "تركي حازم", "MALE"],
+   250→  ["Noor Saif", "نور سيف", "FEMALE"],
+   251→  ["Marwan Hazaa", "مروان حظاء", "MALE"],
+   252→  ["Donia Rashid", "دنيا راشد", "FEMALE"],
+   253→  ["Sadiq Jamal", "صادق جمال", "MALE"],
+   254→  ["Rehab Ghassan", "رجح غسان", "FEMALE"],
+   255→  ["Amjad Nabil", "أمجد نبيل", "MALE"],
+   256→  ["Tasnim Sabri", "تسنيم صبري", "FEMALE"],
+   257→  ["Fahad Ayman", "فهد أيمن", "MALE"],
+   258→  ["Mai Shukri", "مي شكري", "FEMALE"],
+   259→  ["Riyadh Fathi", "رياض فتحي", "MALE"],
+   260→  ["Bushra Salem", "بشرى سالم", "FEMALE"],
+   261→  ["Hassan Muneer", "حسن منير", "MALE"],
+   262→  ["Alaa Mutahar", "علاء مطهر", "MALE"],
+   263→  ["Eman Qaed", "إيمان قائد", "FEMALE"],
+   264→  ["Loai Kamal", "لؤي كمال", "MALE"],
+   265→  ["Saba Ali", "صبا علي", "FEMALE"],
+   266→  ["Mazen Jalal", "مازن جلال", "MALE"],
+   267→  ["Tala Wajdi", "تلا وجدي", "FEMALE"],
+   268→  ["Rami Fouad", "رامي فؤاد", "MALE"],
+   269→  ["Wafa Abdulrahman", "وفاء عبدالرحمن", "FEMALE"],
+   270→  ["Sufyan Basem", "سفيان باسم", "MALE"],
+   271→]
+   272→
+   273→async function main() {
+   274→  console.log("Seeding FAYA-Online-School ...")
+   275→  await wipe()
+   276→
+   277→  // ---------------------------------------------------------- school & org
+   278→  const school = await db.school.create({
+   279→    data: {
+   280→      name: "FAYA Online School",
+   281→      nameAr: "مدرسة فاية الإلكترونية",
+   282→      code: "FAYA-HQ",
+   283→      timezone: "Asia/Aden",
+   284→      defaultLocale: "en",
+   285→      email: "info@faya.school",
+   286→      phone: "+967-1-234567",
+   287→      address: "Hadda St., Sana'a, Yemen",
+   288→      addressAr: "شارع حدة، صنعاء، اليمن",
+   289→    },
+   290→  })
+   291→
+   292→  const [mainBranch, adenBranch] = await Promise.all([
+   293→    db.branch.create({ data: { schoolId: school.id, name: "Main Campus", nameAr: "الحرم الرئيسي", code: "MAIN", address: "Hadda St., Sana'a", phone: "+967-1-234567" } }),
+   294→    db.branch.create({ data: { schoolId: school.id, name: "Aden Branch", nameAr: "فرع عدن", code: "ADEN", address: "Khor Maksar, Aden", phone: "+967-2-765432" } }),
+   295→  ])
+   296→
+   297→  const departments = await Promise.all(
+   298→    (
+   299→      [
+   300→        ["Academic Affairs", "الشؤون الأكاديمية"],
+   301→        ["Administration", "الإدارة"],
+   302→        ["Finance", "الشؤون المالية"],
+   303→        ["IT", "تقنية المعلومات"],
+   304→        ["Library", "المكتبة"],
+   305→      ] as const
+   306→    ).map(([name, nameAr]) => db.department.create({ data: { schoolId: school.id, name, nameAr } }))
+   307→  )
+   308→  const deptByName = Object.fromEntries(departments.map((d) => [d.name, d.id]))
+   309→
+   310→  // ---------------------------------------------------------- RBAC
+   311→  const permRecords = await Promise.all(
+   312→    PERMISSIONS.map(([key, name, nameAr, category]) =>
+   313→      db.permission.create({ data: { key, name, nameAr, category } })
+   314→    )
+   315→  )
+   316→  const permByKey = Object.fromEntries(permRecords.map((p) => [p.key, p.id]))
+   317→
+   318→  const roleRecords = await Promise.all(
+   319→    ROLES.map(([key, name, nameAr, description]) =>
+   320→      db.role.create({ data: { key, name, nameAr, description, isSystem: true } })
+   321→    )
+   322→  )
+   323→  const roleByKey = Object.fromEntries(roleRecords.map((r) => [r.key, r.id]))
+   324→
+   325→  const rolePermData: { roleId: string; permissionId: string }[] = []
+   326→  for (const [roleKey, perms] of Object.entries(ROLE_PERMISSIONS)) {
+   327→    if (perms === "*") continue
+   328→    for (const pk of perms) {
+   329→      if (permByKey[pk]) rolePermData.push({ roleId: roleByKey[roleKey], permissionId: permByKey[pk] })
+   330→    }
+   331→  }
+   332→  await db.rolePermission.createMany({ data: rolePermData })
+   333→
+   334→  // ---------------------------------------------------------- users
+   335→  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
+   336→  const userRecords = await Promise.all(
+   337→    USERS.map(([email, fullName, fullNameAr, roleKey, tag]) =>
+   338→      db.user.create({
+   339→        data: {
+   340→          email,
+   341→          passwordHash,
+   342→          fullName,
+   343→          fullNameAr,
+   344→          locale: tag === "teacher" || tag === "parent" ? "ar" : "en",
+   345→          roles: { create: { roleId: roleByKey[roleKey] } },
+   346→        },
+   347→      })
+   348→    )
+   349→  )
+   350→  const userByEmail = Object.fromEntries(userRecords.map((u) => [u.email, u]))
+   351→
+   352→  // ---------------------------------------------------------- academic year
+   353→  const thisYear = new Date().getFullYear()
+   354→  const ayStart = new Date(thisYear, 7, 30) // Aug 30
+   355→  const ayEnd = new Date(thisYear + 1, 5, 30) // Jun 30
+   356→  const activeYear = await db.academicYear.create({
+   357→    data: { schoolId: school.id, name: `${thisYear}-${thisYear + 1}`, nameAr: `${thisYear}-${thisYear + 1}`, startDate: ayStart, endDate: ayEnd, isActive: true },
+   358→  })
+   359→  const term1 = await db.term.create({
+   360→    data: { academicYearId: activeYear.id, name: "Term 1", nameAr: "الدور الأول", startDate: new Date(thisYear, 7, 30), endDate: new Date(thisYear, 11, 15), isActive: true },
+   361→  })
+   362→  await db.term.create({
+   363→    data: { academicYearId: activeYear.id, name: "Term 2", nameAr: "الدور الثاني", startDate: new Date(thisYear + 1, 0, 10), endDate: new Date(thisYear + 1, 5, 30), isActive: false },
+   364→  })
+   365→
+   366→  // ---------------------------------------------------------- grade levels
+   367→  const gradeLevels = await Promise.all(
+   368→    Array.from({ length: 12 }, (_, i) => i + 1).map((level) =>
+   369→      db.gradeLevel.create({
+   370→        data: {
+   371→          schoolId: school.id,
+   372→          name: `Grade ${level}`,
+   373→          nameAr: `الصف ${level}`,
+   374→          level,
+   375→          stage: level <= 6 ? "PRIMARY" : level <= 9 ? "MIDDLE" : "SECONDARY",
+   376→        },
+   377→      })
+   378→    )
+   379→  )
+   380→  const levelByNum = Object.fromEntries(gradeLevels.map((g) => [g.level, g.id]))
+   381→
+   382→  // ---------------------------------------------------------- subjects
+   383→  // code AR duplicated for Arabic-language/Art -> use unique codes
+   384→  const subjectDefs = [
+   385→    ["AR", "Arabic", "اللغة العربية", 6],
+   386→    ["EN", "English", "اللغة الإنجليزية", 5],
+   387→    ["MA", "Mathematics", "الرياضيات", 5],
+   388→    ["SC", "Science", "العلوم", 4],
+   389→    ["IS", "Islamic Studies", "الدراسات الإسلامية", 3],
+   390→    ["SO", "Social Studies", "الدراسات الاجتماعية", 3],
+   391→    ["CS", "Computer Science", "علوم الحاسب", 2],
+   392→    ["ART", "Art", "الفنون", 2],
+   393→    ["PE", "Physical Education", "التربية البدنية", 2],
+   394→  ] as const
+   395→  const subjects = await Promise.all(
+   396→    subjectDefs.map(([code, name, nameAr, weeklyHours]) =>
+   397→      db.subject.create({ data: { schoolId: school.id, code, name, nameAr, weeklyHours } })
+   398→    )
+   399→  )
+   400→  const subjByCode = Object.fromEntries(subjects.map((s) => [s.code, s]))
+   401→
+   402→  // ---------------------------------------------------------- employees
+   403→  const staffDefs: [string, string, string, string, string, boolean, string][] = [
+   404→    ["FAYA-EMP-0001", "Ahmed Al-Sabri", "أحمد الصبري", "Principal", "Administration", false, "principal@faya.school"],
+   405→    ["FAYA-EMP-0002", "Nadia Al-Hamdani", "نادية الهمداني", "Academic Manager", "Academic Affairs", false, "academic@faya.school"],
+   406→    ["FAYA-EMP-0003", "Sara Ahmed", "سارة أحمد", "Teacher", "Academic Affairs", true, "teacher@faya.school"],
+   407→    ["FAYA-EMP-0004", "Ahmed Al-Maqtri", "أحمد المقطري", "Teacher", "Academic Affairs", true, ""],
+   408→    ["FAYA-EMP-0005", "Samia Al-Ariqi", "سامية العريقي", "Teacher", "Academic Affairs", true, ""],
+   409→    ["FAYA-EMP-0006", "Abdullah Al-Shami", "عبدالله الشامي", "Teacher", "Academic Affairs", true, ""],
+   410→    ["FAYA-EMP-0007", "Reem Al-Hakimi", "ريم الحكيمي", "Teacher", "Academic Affairs", true, ""],
+   411→    ["FAYA-EMP-0008", "Layla Al-Junaid", "ليلى الجنيد", "Teacher", "Academic Affairs", true, ""],
+   412→    ["FAYA-EMP-0009", "Mohammed Al-Sharabi", "محمد الشرعبي", "Teacher", "Academic Affairs", true, ""],
+   413→    ["FAYA-EMP-0010", "Iman Al-Bakri", "إيمان البكري", "Teacher", "Academic Affairs", true, ""],
+   414→    ["FAYA-EMP-0011", "Fuad Nasser", "فؤاد ناصر", "Accountant", "Finance", false, "accountant@faya.school"],
+   415→    ["FAYA-EMP-0012", "Hana Qassem", "هناء قاسم", "Admission Officer", "Administration", false, "admission@faya.school"],
+   416→    ["FAYA-EMP-0013", "Maha Saleh", "مها صالح", "HR Manager", "Administration", false, "hr@faya.school"],
+   417→    ["FAYA-EMP-0014", "Yusuf Ali", "يوسف علي", "Librarian", "Library", false, "librarian@faya.school"],
+   418→    ["FAYA-EMP-0015", "Tariq Idris", "طارق إدريس", "IT Technician", "IT", false, "itsupport@faya.school"],
+   419→  ]
+   420→
+   421→  const employees = [] as { id: string; fullName: string; specialization: string; isTeacher: boolean }[]
+   422→  let empIdx = 0
+   423→  for (const [employeeNo, fullName, fullNameAr, position, department, isTeacher, email] of staffDefs) {
+   424→    const userId = email ? userByEmail[email]?.id : null
+   425→    const emp = await db.employee.create({
+   426→      data: {
+   427→        schoolId: school.id,
+   428→        branchId: mainBranch.id,
+   429→        userId,
+   430→        employeeNo,
+   431→        fullName,
+   432→        fullNameAr,
+   433→        position,
+   434→        departmentId: deptByName[department],
+   435→        qualification: isTeacher ? "Bachelor of Education" : "Bachelor Degree",
+   436→        specialization: isTeacher ? TEACHERS[empIdx - 2]?.[2] ?? "General" : null,
+   437→        hireDate: daysAgo(400 + empIdx * 30),
+   438→        email: email || null,
+   439→        phone: `+9677${String(11000000 + empIdx * 13579).slice(0, 8)}`,
+   440→        gender: ["Reem", "Samia", "Layla", "Iman", "Nadia", "Maha", "Hana", "Sara"].some((n) => fullName.includes(n)) ? "FEMALE" : "MALE",
+   441→        isTeacher,
+   442→      },
+   443→    })
+   444→    employees.push({ id: emp.id, fullName, specialization: emp.specialization ?? "", isTeacher })
+   445→    empIdx++
+   446→  }
+   447→  const teachers = employees.filter((e) => e.isTeacher)
+   448→  const principal = employees[0]
+   449→
+   450→  // ---------------------------------------------------------- classes
+   451→  const classDefs: [number, string, string][] = [
+   452→    [1, "A", "أ"],
+   453→    [1, "B", "ب"],
+   454→    [2, "A", "أ"],
+   455→    [3, "A", "أ"],
+   456→    [4, "A", "أ"],
+   457→    [5, "A", "أ"],
+   458→    [7, "A", "أ"],
+   459→    [10, "A", "أ"],
+   460→  ]
+   461→  const classes: { id: string; level: number; name: string; nameAr: string; section: string }[] = []
+   462→  for (const [level, section, sectionAr] of classDefs) {
+   463→    const gl = gradeLevels.find((g) => g.level === level)!
+   464→    const cls = await db.classRoom.create({
+   465→      data: {
+   466→        schoolId: school.id,
+   467→        branchId: mainBranch.id,
+   468→        academicYearId: activeYear.id,
+   469→        gradeLevelId: gl.id,
+   470→        name: `Grade ${level} - ${section}`,
+   471→        nameAr: `الصف ${level} - ${sectionAr}`,
+   472→        section,
+   473→        capacity: 30,
+   474→        homeroomTeacherId: teachers[(level + section.charCodeAt(0)) % teachers.length].id,
+   475→      },
+   476→    })
+   477→    classes.push({ id: cls.id, level, name: cls.name, nameAr: cls.nameAr, section })
+   478→  }
+   479→
+   480→  // class subjects + timetable (light)
+   481→  const coreSubjects = ["AR", "EN", "MA", "SC", "IS", "SO", "CS"]
+   482→  for (const cls of classes) {
+   483→    const assigned = coreSubjects.slice(0, cls.level >= 7 ? 7 : 6)
+   484→    for (const code of assigned) {
+   485→      const teacher = teachers.find((t) => t.specialization === code) ?? pick(teachers)
+   486→      const cs = await db.classSubject.create({
+   487→        data: { classRoomId: cls.id, subjectId: subjByCode[code].id, teacherId: teacher.id },
+   488→      })
+   489→      await db.timetableSlot.create({
+   490→        data: { classRoomId: cls.id, classSubjectId: cs.id, dayOfWeek: 1 + Math.floor(rand() * 5), startTime: "08:00", endTime: "09:30", room: `R-${cls.level}${cls.section}` },
+   491→      })
+   492→    }
+   493→  }
+   494→
+   495→  // ---------------------------------------------------------- students & guardians
+   496→  const guardianNames: [string, string][] = [
+   497→    ["Khalid Mohammed", "خالد محمد"],
+   498→    ["Sami Abdullah", "سامي عبدالله"],
+   499→    ["Faisal Nagi", "فيصل ناجي"],
+   500→    ["Nabil Haitham", "نبيل هيثم"],
+   501→    ["Waseem Gamal", "وسيم جمال"],
+   502→    ["Ossama Yahya", "أسامة يحيى"],
+   503→    ["Adnan Sharaf", "عدنان شرف"],
+   504→    ["Jamal Ezziddin", "جمال عز الدين"],
+   505→    ["Marwan Qasem", "مروان قاسم"],
+   506→    ["Ziyad Hatem", "زياد حاتم"],
+   507→  ]
+   508→  const guardians = await Promise.all(
+   509→    guardianNames.map(([fullName, fullNameAr], i) =>
+   510→      db.guardian.create({
+   511→        data: {
+   512→          userId: i === 0 ? userByEmail["parent@faya.school"].id : null,
+   513→          fullName,
+   514→          fullNameAr,
+   515→          relationship: "FATHER",
+   516→          phone: `+9677${String(71000000 + i * 987654).slice(0, 8)}`,
+   517→          email: i === 0 ? "parent@faya.school" : null,
+   518→          occupation: pick(["Engineer", "Teacher", "Trader", "Doctor", "Accountant"]),
+   519→        },
+   520→      })
+   521→    )
+   522→  )
+   523→
+   524→  const students = []
+   525→  for (let i = 0; i < STUDENT_NAMES.length; i++) {
+   526→    const [fullName, fullNameAr, gender] = STUDENT_NAMES[i]
+   527→    const cls = classes[i % classes.length]
+   528→    const studentNo = `FAYA-STU-${String(i + 1).padStart(4, "0")}`
+   529→    const userId = i === 0 ? userByEmail["student@faya.school"].id : null
+   530→    const status = i >= STUDENT_NAMES.length - 2 ? "APPLICANT" : "ACTIVE"
+   531→    const st = await db.student.create({
+   532→      data: {
+   533→        schoolId: school.id,
+   534→        studentNo,
+   535→        userId,
+   536→        fullName,
+   537→        fullNameAr,
+   538→        gender,
+   539→        dateOfBirth: new Date(thisYear - (cls.level + 6), (i % 12) + 1, ((i * 7) % 27) + 1),
+   540→        nationality: "Yemeni",
+   541→        address: "Sana'a",
+   542→        bloodType: pick(["A+", "B+", "O+", "AB+", "A-"]),
+   543→        status,
+   544→        enrolledAt: daysAgo(120),
+   545→        currentClassRoomId: status === "ACTIVE" ? cls.id : null,
+   546→        guardians: {
+   547→          create: [
+   548→            { guardianId: guardians[i % guardians.length].id, isPrimary: true },
+   549→          ],
+   550→        },
+   551→      },
+   552→    })
+   553→    if (status === "ACTIVE") {
+   554→      await db.enrollment.create({
+   555→        data: { studentId: st.id, classRoomId: cls.id, academicYearId: activeYear.id, status: "ACTIVE", enrolledAt: daysAgo(120) },
+   556→      })
+   557→    }
+   558→    students.push({ id: st.id, classRoomId: cls.id, fullName, status })
+   559→  }
+   560→  // link sibling to parent user as well (second child)
+   561→  await db.studentGuardian.create({ data: { studentId: students[8].id, guardianId: guardians[0].id, isPrimary: false } })
+   562→
+   563→  // ---------------------------------------------------------- attendance (past 14 days, school week Sun-Thu)
+   564→  const activeStudents = students.filter((s) => s.status === "ACTIVE")
+   565→  let sessionCount = 0
+   566→  for (let d = 13; d >= 0; d--) {
+   567→    const date = daysAgo(d)
+   568→    const dow = date.getDay() // 5=Fri 6=Sat
+   569→    if (dow === 5 || dow === 6) continue
+   570→    for (const cls of classes) {
+   571→      const clsStudents = activeStudents.filter((s) => s.classRoomId === cls.id)
+   572→      if (clsStudents.length === 0) continue
+   573→      const session = await db.attendanceSession.create({
+   574→        data: {
+   575→          schoolId: school.id,
+   576→          classRoomId: cls.id,
+   577→          date,
+   578→          takenById: teachers[sessionCount % teachers.length].id,
+   579→          status: "SUBMITTED",
+   580→        },
+   581→      })
+   582→      await db.attendanceRecord.createMany({
+   583→        data: clsStudents.map((s) => ({ sessionId: session.id, studentId: s.id, status: weighted() })),
+   584→      })
+   585→      sessionCount++
+   586→    }
+   587→  }
+   588→
+   589→  // ---------------------------------------------------------- grades (term 1 quizzes)
+   590→  for (const cls of classes) {
+   591→    const css = await db.classSubject.findMany({ where: { classRoomId: cls.id } })
+   592→    const clsStudents = activeStudents.filter((s) => s.classRoomId === cls.id)
+   593→    for (const cs of css.slice(0, 4)) {
+   594→      for (const s of clsStudents) {
+   595→        await db.gradeRecord.create({
+   596→          data: {
+   597→            termId: term1.id,
+   598→            studentId: s.id,
+   599→            classSubjectId: cs.id,
+   600→            type: pick(["QUIZ", "ASSIGNMENT", "MIDTERM", "PARTICIPATION"]),
+   601→            score: Math.round(55 + rand() * 44),
+   602→            maxScore: 100,
+   603→            enteredById: teachers[0].id,
+   604→          },
+   605→        })
+   606→      }
+   607→    }
+   608→  }
+   609→
+   610→  // ---------------------------------------------------------- assignments & submissions (portal demo)
+   611→  for (const cls of classes.slice(0, 4)) {
+   612→    const css = await db.classSubject.findMany({ where: { classRoomId: cls.id }, include: { subject: true } })
+   613→    for (const cs of css.slice(0, 2)) {
+   614→      const a = await db.assignment.create({
+   615→        data: {
+   616→          schoolId: school.id,
+   617→          classRoomId: cls.id,
+   618→          subjectId: cs.subjectId,
+   619→          teacherId: cs.teacherId,
+   620→          title: `${cs.subject.name} worksheet ${1 + Math.floor(rand() * 5)}`,
+   621→          titleAr: `ورقة عمل ${cs.subject.nameAr}`,
+   622→          description: "Complete the exercises and submit before the due date.",
+   623→          dueDate: daysAhead(2 + Math.floor(rand() * 10)),
+   624→          maxScore: 100,
+   625→          status: "PUBLISHED",
+   626→        },
+   627→      })
+   628→      const clsStudents = activeStudents.filter((s) => s.classRoomId === cls.id)
+   629→      for (const s of clsStudents.slice(0, Math.ceil(clsStudents.length / 2))) {
+   630→        const submitted = rand() > 0.3
+   631→        await db.submission.create({
+   632→          data: {
+   633→            assignmentId: a.id,
+   634→            studentId: s.id,
+   635→            submittedAt: submitted ? daysAgo(1) : null,
+   636→            status: submitted ? (rand() > 0.5 ? "GRADED" : "SUBMITTED") : "PENDING",
+   637→            score: submitted && rand() > 0.5 ? Math.round(60 + rand() * 40) : null,
+   638→            feedback: submitted && rand() > 0.5 ? "Good work, review question 3." : null,
+   639→          },
+   640→        })
+   641→      }
+   642→    }
+   643→  }
+   644→
+   645→  // ---------------------------------------------------------- exams (upcoming + one graded quiz)
+   646→  for (const cls of classes.slice(0, 6)) {
+   647→    const css = await db.classSubject.findMany({ where: { classRoomId: cls.id }, include: { subject: true } })
+   648→    if (css.length === 0) continue
+   649→    const cs = css[0]
+   650→    const exam = await db.exam.create({
+   651→      data: {
+   652→        schoolId: school.id,
+   653→        termId: term1.id,
+   654→        classRoomId: cls.id,
+   655→        subjectId: cs.subjectId,
+   656→        title: `${cs.subject.name} Quiz 2`,
+   657→        titleAr: `اختبار ${cs.subject.nameAr} ٢`,
+   658→        type: "QUIZ",
+   659→        examDate: daysAhead(3 + Math.floor(rand() * 7), 9),
+   660→        durationMin: 45,
+   661→        totalScore: 100,
+   662→        status: "SCHEDULED",
+   663→      },
+   664→    })
+   665→    void exam
+   666→  }
+   667→
+   668→  // ---------------------------------------------------------- finance
+   669→  const feeTypes = await Promise.all(
+   670→    (
+   671→      [
+   672→        ["TUI", "Tuition Fee", "الرسوم الدراسية", 350000, "ANNUAL"],
+   673→        ["REG", "Registration Fee", "رسوم التسجيل", 25000, "ONE_TIME"],
+   674→        ["TRA", "Transportation Fee", "رسوم النقل", 120000, "TERM"],
+   675→        ["BKS", "Books & Supplies", "الكتب والمستلزمات", 45000, "ANNUAL"],
+   676→      ] as const
+   677→    ).map(([code, name, nameAr, amount, frequency]) =>
+   678→      db.feeType.create({ data: { schoolId: school.id, code, name, nameAr, amount, frequency } })
+   679→    )
+   680→  )
+   681→
+   682→  let invoiceCounter = 0
+   683→  let receiptCounter = 0
+   684→  const financeEmployeeId = employees.find((e) => e.fullName === "Fuad Nasser")!.id
+   685→  for (const s of activeStudents) {
+   686→    invoiceCounter++
+   687→    const tuition = feeTypes[0]
+   688→    const books = feeTypes[3]
+   689→    const subtotal = tuition.amount + books.amount
+   690→    const discount = rand() > 0.85 ? 20000 : 0
+   691→    const total = subtotal - discount
+   692→    const roll = rand()
+   693→    let status: string = "ISSUED"
+   694→    let paid = 0
+   695→    if (roll < 0.5) {
+   696→      status = "PAID"
+   697→      paid = total
+   698→    } else if (roll < 0.8) {
+   699→      status = "PARTIALLY_PAID"
+   700→      paid = Math.round(total * (0.3 + rand() * 0.4))
+   701→    } else if (roll < 0.92) {
+   702→      status = "ISSUED"
+   703→    } else {
+   704→      status = "OVERDUE"
+   705→    }
+   706→    const issueDate = daysAgo(90)
+   707→    const dueDate = daysAgo(30)
+   708→    const invoice = await db.invoice.create({
+   709→      data: {
+   710→        schoolId: school.id,
+   711→        studentId: s.id,
+   712→        invoiceNo: `INV-${thisYear}-${String(invoiceCounter).padStart(4, "0")}`,
+   713→        issueDate,
+   714→        dueDate,
+   715→        status,
+   716→        subtotal,
+   717→        discount,
+   718→        total,
+   719→        paid,
+   720→        createdById: financeEmployeeId,
+   721→        items: {
+   722→          create: [
+   723→            { feeTypeId: tuition.id, description: "Annual tuition", quantity: 1, unitAmount: tuition.amount, amount: tuition.amount },
+   724→            { feeTypeId: books.id, description: "Books & supplies", quantity: 1, unitAmount: books.amount, amount: books.amount },
+   725→          ],
+   726→        },
+   727→      },
+   728→    })
+   729→    if (paid > 0) {
+   730→      receiptCounter++
+   731→      await db.payment.create({
+   732→        data: {
+   733→          invoiceId: invoice.id,
+   734→          receiptNo: `RCP-${thisYear}-${String(receiptCounter).padStart(4, "0")}`,
+   735→          amount: paid,
+   736→          method: pick(["CASH", "BANK_TRANSFER", "CARD"]),
+   737→          paidAt: daysAgo(Math.floor(20 + rand() * 60)),
+   738→          receivedById: financeEmployeeId,
+   739→        },
+   740→      })
+   741→    }
+   742→  }
+   743→
+   744→  await Promise.all(
+   745→    (
+   746→      [
+   747→        ["SALARIES", "November staff salaries", "رواتب الموظفين - نوفمبر", 12000000, 35],
+   748→        ["UTILITIES", "Electricity & water", "الكهرباء والمياه", 180000, 12],
+   749→        ["SUPPLIES", "Classroom supplies", "مستلزمات الصفوف", 240000, 20],
+   750→        ["MAINTENANCE", "Bus maintenance", "صيانة الحافلات", 96000, 9],
+   751→        ["OTHER", "Field trip transport", "نقل الرحلة الميدانية", 65000, 4],
+   752→      ] as const
+   753→    ).map(([category, description, _ar, amount, days]) =>
+   754→      db.expense.create({
+   755→        data: { schoolId: school.id, category, description, amount, spentAt: daysAgo(days), approvedById: principal.id },
+   756→      })
+   757→    )
+   758→  )
+   759→
+   760→  // ---------------------------------------------------------- communication
+   761→  await Promise.all(
+   762→    (
+   763→      [
+   764→        ["Welcome to the 2026-2027 academic year", "أهلاً بكم في العام الدراسي 2026-2027", "Classes begin Sunday. Please review timetables and attendance policies.", "تبدأ الدراسة يوم الأحد. يرجى مراجعة الجداول وسياسات الحضور.", "ALL", true],
+   765→        ["Term 1 examinations schedule", "جدول اختبارات الدور الأول", "The examination schedule will be published next week on the calendar.", "سيتم نشر جدول الاختبارات الأسبوع القادم في التقويم.", "ALL", false],
+   766→        ["Parent-teacher meetings", "لقاءات أولياء الأمور والمعلمين", "Meetings will be held on Thursday from 9 AM to 1 PM at the main campus.", "عقد اللقاءات الخميس من 9 صباحاً إلى 1 ظهراً في الحرم الرئيسي.", "PARENTS", false],
+   767→        ["Library new arrivals", "وصلات جديدة للمكتبة", "50 new bilingual titles have been added to the library this month.", "أضيفت 50 عنواناً جديداً ثنائي اللغة إلى المكتبة هذا الشهر.", "STUDENTS", false],
+   768→        ["Fee payment reminder", "تذكير بسداد الرسوم", "Kindly settle outstanding tuition installments before the end of the month.", "نرجو سداد أقساط الرسوم المستحقة قبل نهاية الشهر.", "PARENTS", false],
+   769→      ] as const
+   770→    ).map(([title, titleAr, body, bodyAr, audience, pinned]) =>
+   771→      db.announcement.create({
+   772→        data: { schoolId: school.id, title, titleAr, body, bodyAr, audience, pinned, publishAt: daysAgo(Math.floor(rand() * 10)), createdById: userByEmail["admin@faya.school"].id },
+   773→      })
+   774→    )
+   775→  )
+   776→
+   777→  await Promise.all(
+   778→    (
+   779→      [
+   780→        ["Midterm examinations begin", "بدء اختبارات منتصف الفصل", "EXAM", 6],
+   781→        ["National holiday", "عطلة وطنية", "HOLIDAY", 15],
+   782→        ["Parent-teacher meeting", "لقاء أولياء الأمور", "MEETING", 8],
+   783→        ["Science fair", "معرض العلوم", "ACTIVITY", 20],
+   784→        ["Assignment submission deadline", "موعد تسليم الواجبات", "DEADLINE", 3],
+   785→        ["Staff development workshop", "ورشة تطوير الموظفين", "MEETING", 12],
+   786→      ] as const
+   787→    ).map(([title, titleAr, type, days]) =>
+   788→      db.event.create({
+   789→        data: { schoolId: school.id, title, titleAr, type, startAt: daysAhead(days, 8), audience: "ALL" },
+   790→      })
+   791→    )
+   792→  )
+   793→
+   794→  // notifications for teacher & parent demo users
+   795→  await Promise.all([
+   796→    db.notification.create({ data: { userId: userByEmail["teacher@faya.school"].id, title: "Attendance reminder", titleAr: "تذكير بالحضور", body: "Remember to submit today's attendance before 10 AM.", bodyAr: "تذكر برصد حضور اليوم قبل الساعة 10 صباحاً.", type: "INFO" } }),
+   797→    db.notification.create({ data: { userId: userByEmail["teacher@faya.school"].id, title: "New announcement", titleAr: "إعلان جديد", body: "Welcome to the 2026-2027 academic year.", bodyAr: "أهلاً بكم في العام الدراسي 2026-2027.", type: "INFO" } }),
+   798→    db.notification.create({ data: { userId: userByEmail["parent@faya.school"].id, title: "Invoice issued", titleAr: "إصدار فاتورة", body: "A new tuition invoice is available in the finance section.", bodyAr: "فاتورة رسوم جديدة متوفرة في قسم المالية.", type: "WARNING" } }),
+   799→    db.notification.create({ data: { userId: userByEmail["parent@faya.school"].id, title: "Absence notification", titleAr: "إشعار غياب", body: "Omar was marked late yesterday.", bodyAr: "تم تسجيل تأخر عمر بالأمس.", type: "INFO" } }),
+   800→  ])
+   801→
+   802→  // ---------------------------------------------------------- library & transport (schema demo rows)
+   803→  const books = await Promise.all(
+   804→    (
+   805→      [
+   806→        ["978-1-999-00001-1", "Bilingual Stories for Kids", "قصص ثنائية اللغة للأطفال", "Layla Ahmad", "Stories", 5],
+   807→        ["978-1-999-00002-2", "Introduction to Science", "مقدمة في العلوم", "R. Salim", "Science", 8],
+   808→        ["978-1-999-00003-3", "Arabic Grammar Basics", "أساسيات النحو العربي", "M. Al-Hibshi", "Arabic", 6],
+   809→      ] as const
+   810→    ).map(([isbn, title, titleAr, author, category, copiesTotal]) =>
+   811→      db.book.create({ data: { schoolId: school.id, isbn, title, titleAr, author, category, copiesTotal, copiesAvailable: copiesTotal } })
+   812→    )
+   813→  )
+   814→  await db.bookLoan.create({
+   815→    data: { bookId: books[0].id, studentId: students[0].id, borrowedAt: daysAgo(5), dueAt: daysAhead(9), returnedAt: null },
+   816→  })
+   817→
+   818→  const vehicle = await db.vehicle.create({
+   819→    data: { schoolId: school.id, plateNo: "SA-24-1188", model: "Toyota Coaster 2023", capacity: 28, driverName: "Ali Sanad", driverPhone: "+967771234500" },
+   820→  })
+   821→  const route = await db.transportRoute.create({
+   822→    data: { schoolId: school.id, vehicleId: vehicle.id, name: "Route 1 - Hadda", nameAr: "خط 1 - حدة", stops: JSON.stringify(["Main gate", "Hadda center", "North loop"]) },
+   823→  })
+   824→  await db.studentTransport.create({ data: { studentId: students[0].id, routeId: route.id, stopName: "Hadda center", feeAmount: 120000 } })
+   825→
+   826→  await db.setting.create({
+   827→    data: { schoolId: school.id, key: "platform", value: JSON.stringify({ launchedAt: new Date().toISOString(), version: "0.1.0", seeded: true }) },
+   828→  })
+   829→
+   830→  // ---------------------------------------------------------- audit seed
+   831→  await db.auditLog.create({
+   832→    data: { userId: userByEmail["admin@faya.school"].id, action: "SYSTEM_SEED", entity: "Platform", meta: JSON.stringify({ note: "Initial demo data" }) },
+   833→  })
+   834→
+   835→  console.log("Seed complete:")
+   836→  console.log(`  users: ${userRecords.length}, roles: ${roleRecords.length}, permissions: ${permRecords.length}`)
+   837→  console.log(`  classes: ${classes.length}, students: ${students.length} (${activeStudents.length} active), invoices: ${invoiceCounter}, payments: ${receiptCounter}`)
+   838→}
+   839→
+   840→main()
+   841→  .catch((e) => {
+   842→    console.error(e)
+   843→    process.exit(1)
+   844→  })
+   845→  .finally(async () => {
+   846→    await db.$disconnect()
+   847→  })
+   848→

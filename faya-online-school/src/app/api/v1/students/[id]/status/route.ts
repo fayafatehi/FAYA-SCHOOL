@@ -1,0 +1,72 @@
+import { z } from "zod"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+
+// External transfer / withdrawal / graduation / re-activation with record retention.
+const statusSchema = z.object({
+  status: z.enum(["ACTIVE", "SUSPENDED", "WITHDRAWN", "GRADUATED", "TRANSFERRED"]),
+  leavingReason: z.string().trim().max(200).optional().or(z.literal("")),
+  leavingNote: z.string().trim().max(500).optional().or(z.literal("")),
+})
+
+const ALLOWED = new Set(["ACTIVE", "SUSPENDED", "WITHDRAWN", "GRADUATED", "TRANSFERRED"])
+
+/** PATCH /api/v1/students/[id]/status — lifecycle changes that keep all records. */
+export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return handle(async () => {
+    const g = await guard(req, "students:update")
+    if (isGuardFailure(g)) return g.response
+    const { id } = await ctx.params
+    const body = statusSchema.parse(await req.json())
+
+    const student = await db.student.findUnique({ where: { id } })
+    if (!student) return fail("NOT_FOUND", "Student not found", 404)
+    if (!ALLOWED.has(student.status) || !ALLOWED.has(body.status)) {
+      return fail("VALIDATION_ERROR", "Unknown status", 422)
+    }
+    if (student.status === body.status) {
+      return fail("DUPLICATE", "Student is already in this status", 409)
+    }
+
+    const leaving = body.status !== "ACTIVE" && body.status !== "SUSPENDED"
+    const data: Record<string, unknown> = {
+      status: body.status,
+      leavingReason: body.leavingReason || (leaving ? student.leavingReason : null),
+      leavingNote: body.leavingNote || (leaving ? student.leavingNote : null),
+      leftAt: leaving ? new Date() : null,
+      // Retention: keep class history; only detach from the *current* roster.
+      currentClassRoomId: leaving ? null : student.currentClassRoomId,
+    }
+
+    if (leaving) {
+      await db.enrollment.updateMany({
+        where: { studentId: id, status: "ACTIVE" },
+        data: { status: body.status === "GRADUATED" ? "GRADUATED" : "WITHDRAWN" },
+      })
+    } else if (body.status === "ACTIVE" && student.currentClassRoomId) {
+      const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
+      if (activeYear) {
+        await db.enrollment.upsert({
+          where: { studentId_academicYearId: { studentId: id, academicYearId: activeYear.id } },
+          create: { studentId: id, classRoomId: student.currentClassRoomId, academicYearId: activeYear.id },
+          update: { status: "ACTIVE" },
+        })
+      }
+    }
+
+    await db.student.update({ where: { id }, data })
+
+    await logAudit({
+      userId: g.session.sub,
+      action: "STATUS_CHANGE",
+      entity: "Student",
+      entityId: id,
+      meta: { from: student.status, to: body.status, reason: body.leavingReason ?? null },
+      ip: getClientIp(req),
+    })
+
+    return ok({ id, status: body.status })
+  })
+}

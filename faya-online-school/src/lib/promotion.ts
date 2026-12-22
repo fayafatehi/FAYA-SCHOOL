@@ -1,0 +1,98 @@
+// Student promotion rule engine (pure functions; unit-tested in tests/promotion.test.ts).
+//
+// A student is promoted when:
+//  - their status is ACTIVE,
+//  - a target class mapping exists for their current class,
+//  - their attendance percentage in the source year meets the configured threshold.
+// Otherwise they are held back with a machine-readable reason.
+
+export interface PromotionStudentInput {
+  studentId: string
+  fullName: string
+  fullNameAr?: string | null
+  status: string
+  currentClassRoomId: string | null
+  attended: number // present + late count
+  excused: number
+  totalRecords: number
+}
+
+export interface PromotionMapping {
+  fromClassId: string
+  toClassId: string
+}
+
+export interface PromotionDecision {
+  studentId: string
+  fullName: string
+  fullNameAr?: string | null
+  fromClassId: string | null
+  toClassId: string | null
+  attendancePct: number | null
+  decision: "PROMOTE" | "HELD_BACK" | "SKIPPED"
+  reason: string | null
+}
+
+export interface PromotionRuleOptions {
+  mappings: PromotionMapping[]
+  minAttendancePct?: number // 0-100; default 75
+}
+
+export const DEFAULT_MIN_ATTENDANCE = 75
+
+export function attendancePercentage(attended: number, totalRecords: number, excused = 0): number | null {
+  const effective = totalRecords - excused
+  if (effective <= 0) return null
+  return Math.round((attended / effective) * 1000) / 10
+}
+
+export function evaluatePromotions(students: PromotionStudentInput[], opts: PromotionRuleOptions): PromotionDecision[] {
+  const minPct = opts.minAttendancePct ?? DEFAULT_MIN_ATTENDANCE
+  const map = new Map(opts.mappings.map((m) => [m.fromClassId, m.toClassId]))
+
+  return students.map((s) => {
+    const base = {
+      studentId: s.studentId,
+      fullName: s.fullName,
+      fullNameAr: s.fullNameAr ?? null,
+      fromClassId: s.currentClassRoomId,
+    }
+    if (s.status !== "ACTIVE") {
+      return { ...base, toClassId: null, attendancePct: null, decision: "SKIPPED" as const, reason: `STATUS_${s.status}` }
+    }
+    if (!s.currentClassRoomId) {
+      return { ...base, toClassId: null, attendancePct: null, decision: "SKIPPED" as const, reason: "NO_CLASS" }
+    }
+    const toClassId = map.get(s.currentClassRoomId) ?? null
+    if (!toClassId) {
+      return { ...base, toClassId: null, attendancePct: null, decision: "HELD_BACK" as const, reason: "NO_TARGET_CLASS" }
+    }
+    const pct = attendancePercentage(s.attended, s.totalRecords, s.excused)
+    if (pct !== null && pct < minPct) {
+      return { ...base, toClassId, attendancePct: pct, decision: "HELD_BACK" as const, reason: `ATTENDANCE_BELOW_${minPct}` }
+    }
+    return { ...base, toClassId, attendancePct: pct, decision: "PROMOTE" as const, reason: null }
+  })
+}
+
+/** Suggests target classes by matching the next grade level for each source class. */
+export function suggestMappings(
+  classes: { id: string; gradeLevelId: string }[],
+  gradeLevels: { id: string; level: number }[],
+  targetYearClassPool: { id: string; gradeLevelId: string }[]
+): PromotionMapping[] {
+  const levelById = new Map(gradeLevels.map((g) => [g.id, g.level]))
+  const byLevel = new Map<number, string>()
+  for (const cls of targetYearClassPool) {
+    if (!byLevel.has(levelById.get(cls.gradeLevelId) ?? -1)) {
+      byLevel.set(levelById.get(cls.gradeLevelId) ?? -1, cls.id)
+    }
+  }
+  const mappings: PromotionMapping[] = []
+  for (const cls of classes) {
+    const currentLevel = levelById.get(cls.gradeLevelId) ?? -1
+    const target = byLevel.get(currentLevel + 1)
+    if (target) mappings.push({ fromClassId: cls.id, toClassId: target })
+  }
+  return mappings
+}

@@ -1,0 +1,4 @@
+FAYA-Online-School sample document
+Type: PHOTO
+Title: Personal photo / صورة شخصية
+Uploaded by seed script.

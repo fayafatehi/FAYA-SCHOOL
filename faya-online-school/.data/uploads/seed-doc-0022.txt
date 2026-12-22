@@ -1,0 +1,4 @@
+FAYA-Online-School sample document
+Type: ID_CARD
+Title: Family ID card / بطاقة العائلة
+Uploaded by seed script.

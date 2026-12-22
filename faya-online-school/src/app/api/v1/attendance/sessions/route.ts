@@ -45,7 +45,19 @@ export async function GET(req: Request) {
 
     return ok({
       session: session
-        ? { id: session.id, status: session.status, note: session.note, records: session.records.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note })) }
+        ? {
+            id: session.id,
+            status: session.status,
+            note: session.note,
+            records: session.records.map((r) => ({
+              studentId: r.studentId,
+              status: r.status,
+              note: r.note,
+              checkInAt: r.checkInAt,
+              minutesLate: r.minutesLate,
+              approvalStatus: r.approvalStatus,
+            })),
+          }
         : null,
       roster: roster.map((e) => ({ id: e.student.id, studentNo: e.student.studentNo, fullName: e.student.fullName, fullNameAr: e.student.fullNameAr })),
     })
@@ -110,10 +122,23 @@ export async function POST(req: Request) {
       })
     }
 
-    // replace records on update
+    // replace records on update, but carry over QR check-in data so student
+    // self check-ins (checkInAt / minutesLate) survive the roster submission.
+    const prior = await db.attendanceRecord.findMany({ where: { sessionId: session.id } })
+    const priorByStudent = new Map(prior.map((r) => [r.studentId, r]))
     await db.attendanceRecord.deleteMany({ where: { sessionId: session.id } })
     await db.attendanceRecord.createMany({
-      data: body.records.map((r) => ({ sessionId: session.id, studentId: r.studentId, status: r.status, note: r.note || null })),
+      data: body.records.map((r) => {
+        const before = priorByStudent.get(r.studentId)
+        return {
+          sessionId: session.id,
+          studentId: r.studentId,
+          status: r.status,
+          note: r.note || null,
+          checkInAt: before?.checkInAt ?? null,
+          minutesLate: before?.minutesLate ?? null,
+        }
+      }),
     })
 
     await logAudit({

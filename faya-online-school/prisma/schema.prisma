@@ -36,45 +36,48 @@ model School {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  branches      Branch[]
-  departments   Department[]
-  academicYears AcademicYear[]
-  gradeLevels   GradeLevel[]
-  classes       ClassRoom[]
-  subjects      Subject[]
-  students      Student[]
-  employees     Employee[]
-  feeTypes      FeeType[]
-  invoices      Invoice[]
-  expenses      Expense[]
-  announcements Announcement[]
-  events        Event[]
-  exams         Exam[]
-  assignments   Assignment[]
-  courses       Course[]
-  books         Book[]
-  vehicles      Vehicle[]
-  routes        TransportRoute[]
-  payrollRuns   PayrollRun[]
-  questionBanks QuestionBank[]
+  branches           Branch[]
+  departments        Department[]
+  academicYears      AcademicYear[]
+  gradeLevels        GradeLevel[]
+  classes            ClassRoom[]
+  subjects           Subject[]
+  students           Student[]
+  employees          Employee[]
+  feeTypes           FeeType[]
+  invoices           Invoice[]
+  expenses           Expense[]
+  announcements      Announcement[]
+  events             Event[]
+  exams              Exam[]
+  assignments        Assignment[]
+  courses            Course[]
+  books              Book[]
+  vehicles           Vehicle[]
+  routes             TransportRoute[]
+  payrollRuns        PayrollRun[]
+  questionBanks      QuestionBank[]
+  admissions         AdmissionApplication[]
+  disciplineRecords  DisciplineRecord[]
+  employeeAttendance EmployeeAttendance[]
 }
 
 model Branch {
-  id        String   @id @default(cuid())
-  schoolId  String
-  name      String
-  nameAr    String
-  code      String
-  address   String?
-  phone     String?
-  isActive  Boolean  @default(true)
+  id       String  @id @default(cuid())
+  schoolId String
+  name     String
+  nameAr   String
+  code     String
+  address  String?
+  phone    String?
+  isActive Boolean @default(true)
 
-  school    School   @relation(fields: [schoolId], references: [id])
+  school    School      @relation(fields: [schoolId], references: [id])
   classes   ClassRoom[]
   employees Employee[]
 
-  @@index([schoolId])
   @@unique([schoolId, code])
+  @@index([schoolId])
 }
 
 model Department {
@@ -122,6 +125,12 @@ model User {
   employee      Employee?
   student       Student?
   guardian      Guardian?
+
+  admissionReviews    AdmissionApplication[] @relation("AdmissionReviewer")
+  verifiedDocuments   StudentDocument[]      @relation("DocumentVerifier")
+  uploadedDocuments   StudentDocument[]      @relation("DocumentUploader")
+  disciplineReports   DisciplineRecord[]     @relation("DisciplineReporter")
+  attendanceApprovals AttendanceRecord[]     @relation("AttendanceApprovals")
 }
 
 model Role {
@@ -215,7 +224,7 @@ model AcademicYear {
   endDate   DateTime
   isActive  Boolean  @default(false)
 
-  school      School      @relation(fields: [schoolId], references: [id])
+  school      School       @relation(fields: [schoolId], references: [id])
   terms       Term[]
   classes     ClassRoom[]
   enrollments Enrollment[]
@@ -252,6 +261,8 @@ model GradeLevel {
   classes  ClassRoom[]
   subjects Subject[]
 
+  admissionTargets AdmissionApplication[]
+
   @@unique([schoolId, level])
   @@index([schoolId])
 }
@@ -269,12 +280,12 @@ model ClassRoom {
   homeroomTeacherId String?
   isActive          Boolean @default(true)
 
-  school           School       @relation(fields: [schoolId], references: [id])
-  branch           Branch?      @relation(fields: [branchId], references: [id])
-  academicYear     AcademicYear @relation(fields: [academicYearId], references: [id])
-  gradeLevel       GradeLevel   @relation(fields: [gradeLevelId], references: [id])
-  homeroomTeacher  Employee?    @relation("ClassHomeroom", fields: [homeroomTeacherId], references: [id])
-  currentStudents  Student[]    @relation("StudentCurrentClass")
+  school          School       @relation(fields: [schoolId], references: [id])
+  branch          Branch?      @relation(fields: [branchId], references: [id])
+  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id])
+  gradeLevel      GradeLevel   @relation(fields: [gradeLevelId], references: [id])
+  homeroomTeacher Employee?    @relation("ClassHomeroom", fields: [homeroomTeacherId], references: [id])
+  currentStudents Student[]    @relation("StudentCurrentClass")
 
   enrollments        Enrollment[]
   classSubjects      ClassSubject[]
@@ -299,8 +310,8 @@ model Subject {
   weeklyHours  Int     @default(2)
   isActive     Boolean @default(true)
 
-  school             School      @relation(fields: [schoolId], references: [id])
-  gradeLevel         GradeLevel? @relation(fields: [gradeLevelId], references: [id])
+  school             School              @relation(fields: [schoolId], references: [id])
+  gradeLevel         GradeLevel?         @relation(fields: [gradeLevelId], references: [id])
   classSubjects      ClassSubject[]
   exams              Exam[]
   assignments        Assignment[]
@@ -318,9 +329,9 @@ model ClassSubject {
   subjectId   String
   teacherId   String?
 
-  classRoom    ClassRoom @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
-  subject      Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  teacher      Employee? @relation("ClassSubjectTeacher", fields: [teacherId], references: [id])
+  classRoom    ClassRoom       @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
+  subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher      Employee?       @relation("ClassSubjectTeacher", fields: [teacherId], references: [id])
   timetable    TimetableSlot[]
   gradeRecords GradeRecord[]
 
@@ -329,7 +340,7 @@ model ClassSubject {
 }
 
 model TimetableSlot {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   classRoomId    String
   classSubjectId String
   dayOfWeek      Int
@@ -364,25 +375,33 @@ model Student {
   status             String    @default("ACTIVE")
   enrolledAt         DateTime?
   currentClassRoomId String?
+  previousSchool     String?
+  previousGrade      String?
+  leavingReason      String?
+  leavingNote        String?
+  leftAt             DateTime?
   notes              String?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  school       School      @relation(fields: [schoolId], references: [id])
-  user         User?       @relation(fields: [userId], references: [id])
-  currentClass ClassRoom?  @relation("StudentCurrentClass", fields: [currentClassRoomId], references: [id])
+  school       School     @relation(fields: [schoolId], references: [id])
+  user         User?      @relation(fields: [userId], references: [id])
+  currentClass ClassRoom? @relation("StudentCurrentClass", fields: [currentClassRoomId], references: [id])
 
-  enrollments       Enrollment[]
-  guardians         StudentGuardian[]
-  attendanceRecords AttendanceRecord[]
-  submissions       Submission[]
-  examResults       ExamResult[]
-  gradeRecords      GradeRecord[]
-  reportCards       ReportCard[]
-  invoices          Invoice[]
-  scholarships      Scholarship[]
-  transports        StudentTransport[]
-  bookLoans         BookLoan[]
+  enrollments          Enrollment[]
+  guardians            StudentGuardian[]
+  attendanceRecords    AttendanceRecord[]
+  submissions          Submission[]
+  examResults          ExamResult[]
+  gradeRecords         GradeRecord[]
+  reportCards          ReportCard[]
+  invoices             Invoice[]
+  scholarships         Scholarship[]
+  transports           StudentTransport[]
+  bookLoans            BookLoan[]
+  documents            StudentDocument[]
+  disciplineRecords    DisciplineRecord[]
+  admissionApplication AdmissionApplication?
 
   @@index([schoolId])
   @@index([status])
@@ -406,10 +425,12 @@ model Guardian {
 }
 
 model StudentGuardian {
-  id         String  @id @default(cuid())
-  studentId  String
-  guardianId String
-  isPrimary  Boolean @default(false)
+  id          String  @id @default(cuid())
+  studentId   String
+  guardianId  String
+  isPrimary   Boolean @default(false)
+  custody     String  @default("NONE") // SOLE | JOINT | NONE
+  isEmergency Boolean @default(false)
 
   student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
@@ -446,13 +467,14 @@ model Employee {
   user       User?       @relation(fields: [userId], references: [id])
   department Department? @relation(fields: [departmentId], references: [id])
 
-  homeroomClasses ClassRoom[]     @relation("ClassHomeroom")
-  classSubjects   ClassSubject[]  @relation("ClassSubjectTeacher")
-  attendanceTaken AttendanceSession[]
-  assignments     Assignment[]
-  courses         Course[]
-  payslips        Payslip[]
-  leaveRequests   LeaveRequest[]
+  homeroomClasses    ClassRoom[]          @relation("ClassHomeroom")
+  classSubjects      ClassSubject[]       @relation("ClassSubjectTeacher")
+  attendanceTaken    AttendanceSession[]
+  assignments        Assignment[]
+  courses            Course[]
+  payslips           Payslip[]
+  leaveRequests      LeaveRequest[]
+  employeeAttendance EmployeeAttendance[]
 
   @@index([schoolId])
   @@index([isTeacher])
@@ -475,6 +497,95 @@ model Enrollment {
 }
 
 // -----------------------------------------------------------------------------
+// Domain: Admissions (public application -> review -> enrollment)
+// -----------------------------------------------------------------------------
+
+model AdmissionApplication {
+  id                 String    @id @default(cuid())
+  schoolId           String
+  applicationNo      String    @unique
+  fullName           String
+  fullNameAr         String?
+  gender             String
+  dateOfBirth        DateTime
+  nationality        String?
+  targetGradeLevelId String?
+  previousSchool     String?
+  parentName         String
+  parentPhone        String
+  parentEmail        String?
+  notes              String?
+  status             String    @default("NEW") // NEW | UNDER_REVIEW | INTERVIEW | APPROVED | REJECTED | ENROLLED
+  reviewNotes        String?
+  reviewedById       String?
+  reviewedAt         DateTime?
+  decidedAt          DateTime?
+  studentId          String?   @unique
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  school           School      @relation(fields: [schoolId], references: [id])
+  targetGradeLevel GradeLevel? @relation(fields: [targetGradeLevelId], references: [id])
+  reviewedBy       User?       @relation("AdmissionReviewer", fields: [reviewedById], references: [id])
+  student          Student?    @relation(fields: [studentId], references: [id])
+
+  @@index([schoolId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// Domain: Student documents and discipline
+// -----------------------------------------------------------------------------
+
+model StudentDocument {
+  id           String    @id @default(cuid())
+  studentId    String
+  type         String    @default("OTHER")
+  title        String
+  fileUrl      String
+  fileMime     String?
+  fileSize     Int?
+  notes        String?
+  verifyStatus String    @default("PENDING") // PENDING | VERIFIED | REJECTED
+  verifiedById String?
+  verifiedAt   DateTime?
+  uploadedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  verifiedBy User?   @relation("DocumentVerifier", fields: [verifiedById], references: [id])
+  uploadedBy User?   @relation("DocumentUploader", fields: [uploadedById], references: [id])
+
+  @@index([studentId])
+  @@index([verifyStatus])
+}
+
+model DisciplineRecord {
+  id             String   @id @default(cuid())
+  schoolId       String
+  studentId      String
+  date           DateTime
+  severity       String   @default("MINOR") // MINOR | MODERATE | SEVERE
+  category       String   @default("OTHER") // DISRUPTION | UNIFORM | ABSENCE | FIGHTING | LATE | ACADEMIC | OTHER
+  description    String
+  action         String?
+  parentNotified Boolean  @default(false)
+  reportedById   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  school     School  @relation(fields: [schoolId], references: [id])
+  student    Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  reportedBy User?   @relation("DisciplineReporter", fields: [reportedById], references: [id])
+
+  @@index([studentId])
+  @@index([schoolId])
+  @@index([date])
+}
+
+// -----------------------------------------------------------------------------
 // Domain: Attendance
 // -----------------------------------------------------------------------------
 
@@ -489,9 +600,9 @@ model AttendanceSession {
   note        String?
   createdAt   DateTime @default(now())
 
-  classRoom ClassRoom @relation(fields: [classRoomId], references: [id])
-  subject   Subject?  @relation(fields: [subjectId], references: [id])
-  takenBy   Employee? @relation(fields: [takenById], references: [id])
+  classRoom ClassRoom          @relation(fields: [classRoomId], references: [id])
+  subject   Subject?           @relation(fields: [subjectId], references: [id])
+  takenBy   Employee?          @relation(fields: [takenById], references: [id])
   records   AttendanceRecord[]
 
   @@unique([classRoomId, date, subjectId])
@@ -499,19 +610,26 @@ model AttendanceSession {
 }
 
 model AttendanceRecord {
-  id        String    @id @default(cuid())
-  sessionId String
-  studentId String
-  status    String    @default("PRESENT")
-  note      String?
-  checkInAt DateTime?
+  id             String    @id @default(cuid())
+  sessionId      String
+  studentId      String
+  status         String    @default("PRESENT")
+  note           String?
+  checkInAt      DateTime?
+  checkOutAt     DateTime?
+  minutesLate    Int?
+  absenceReason  String?
+  approvalStatus String    @default("NOT_REQUIRED") // NOT_REQUIRED | PENDING | APPROVED | REJECTED
+  approvedById   String?
 
-  session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  student Student           @relation(fields: [studentId], references: [id])
+  session    AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student    Student           @relation(fields: [studentId], references: [id])
+  approvedBy User?             @relation("AttendanceApprovals", fields: [approvedById], references: [id])
 
   @@unique([sessionId, studentId])
   @@index([studentId])
   @@index([status])
+  @@index([approvalStatus])
 }
 
 // -----------------------------------------------------------------------------
@@ -566,10 +684,10 @@ model Assignment {
   maxScore    Int       @default(100)
   status      String    @default("PUBLISHED")
 
-  school      School    @relation(fields: [schoolId], references: [id])
-  classRoom   ClassRoom @relation(fields: [classRoomId], references: [id])
-  subject     Subject   @relation(fields: [subjectId], references: [id])
-  teacher     Employee? @relation(fields: [teacherId], references: [id])
+  school      School       @relation(fields: [schoolId], references: [id])
+  classRoom   ClassRoom    @relation(fields: [classRoomId], references: [id])
+  subject     Subject      @relation(fields: [subjectId], references: [id])
+  teacher     Employee?    @relation(fields: [teacherId], references: [id])
   submissions Submission[]
 
   @@index([classRoomId])
@@ -610,8 +728,8 @@ model QuestionBank {
   points        Int     @default(1)
   difficulty    String?
 
-  school        School   @relation(fields: [schoolId], references: [id])
-  subject       Subject? @relation(fields: [subjectId], references: [id])
+  school        School         @relation(fields: [schoolId], references: [id])
+  subject       Subject?       @relation(fields: [subjectId], references: [id])
   examQuestions ExamQuestion[]
 
   @@index([schoolId])
@@ -633,10 +751,10 @@ model Exam {
   status      String   @default("SCHEDULED")
   createdById String?
 
-  school    School    @relation(fields: [schoolId], references: [id])
-  term      Term      @relation(fields: [termId], references: [id])
-  classRoom ClassRoom @relation(fields: [classRoomId], references: [id])
-  subject   Subject   @relation(fields: [subjectId], references: [id])
+  school    School         @relation(fields: [schoolId], references: [id])
+  term      Term           @relation(fields: [termId], references: [id])
+  classRoom ClassRoom      @relation(fields: [classRoomId], references: [id])
+  subject   Subject        @relation(fields: [subjectId], references: [id])
   questions ExamQuestion[]
   results   ExamResult[]
 
@@ -761,13 +879,13 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   invoiceId   String
   feeTypeId   String?
   description String
-  quantity    Int    @default(1)
-  unitAmount  Float  @default(0)
-  amount      Float  @default(0)
+  quantity    Int     @default(1)
+  unitAmount  Float   @default(0)
+  amount      Float   @default(0)
 
   invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   feeType FeeType? @relation(fields: [feeTypeId], references: [id])
@@ -1014,6 +1132,25 @@ model Payslip {
   employee   Employee   @relation(fields: [employeeId], references: [id])
 
   @@unique([payrollRunId, employeeId])
+}
+
+model EmployeeAttendance {
+  id         String    @id @default(cuid())
+  schoolId   String
+  employeeId String
+  date       DateTime
+  status     String    @default("PRESENT") // PRESENT | ABSENT | LATE | LEAVE | REMOTE
+  checkInAt  DateTime?
+  checkOutAt DateTime?
+  note       String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  school   School   @relation(fields: [schoolId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([date])
 }
 
 model LeaveRequest {

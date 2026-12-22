@@ -8,6 +8,8 @@ import {
   BriefcaseBusiness,
   BookOpenText,
   ClipboardCheck,
+  ClipboardList,
+  CalendarClock,
   Wallet,
   Megaphone,
   CalendarDays,
@@ -27,7 +29,7 @@ import { cn } from "@/lib/utils"
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "staff" | "academics" | "attendance" | "finance" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "finance" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon
   permission?: string
 }
@@ -46,6 +48,7 @@ export const NAV: NavGroup[] = [
     labelKey: "gPeople",
     items: [
       { href: "/admin/students", labelKey: "students", icon: Users, permission: "students:read" },
+      { href: "/admin/admissions", labelKey: "admissions", icon: ClipboardList, permission: "admissions:read" },
       { href: "/admin/staff", labelKey: "staff", icon: BriefcaseBusiness, permission: "staff:read" },
     ],
   },
@@ -53,6 +56,7 @@ export const NAV: NavGroup[] = [
     labelKey: "gAcademics",
     items: [
       { href: "/admin/academics", labelKey: "academics", icon: BookOpenText, permission: "academic:read" },
+      { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
       { href: "/admin/attendance", labelKey: "attendance", icon: ClipboardCheck, permission: "attendance:read" },
     ],
   },

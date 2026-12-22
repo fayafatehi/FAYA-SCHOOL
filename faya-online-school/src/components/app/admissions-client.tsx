@@ -1,0 +1,400 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
+import { FileInput, Search, Check, X, GraduationCap } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { Textarea } from "@/components/ui/textarea"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { StatCard } from "@/components/app/stat-card"
+import { PageHeader } from "@/components/app/page-header"
+import { useT, useLocale } from "@/components/app/locale-provider"
+import { apiRequest } from "@/components/app/api-client"
+import { formatDate } from "@/lib/utils"
+import { allowedNextStatuses, type AdmissionStatus } from "@/lib/admissions-state"
+
+interface ApplicationRow {
+  id: string
+  applicationNo: string
+  fullName: string
+  fullNameAr: string | null
+  gender: string
+  dateOfBirth: string
+  targetGradeLevel: { id: string; name: string; nameAr: string } | null
+  previousSchool: string | null
+  parentName: string
+  parentPhone: string
+  parentEmail: string | null
+  notes: string | null
+  status: AdmissionStatus
+  reviewNotes: string | null
+  decidedAt: string | null
+  createdAt: string
+  convertedStudent: { id: string; studentNo: string } | null
+}
+
+interface ClassOption {
+  id: string
+  name: string
+  nameAr: string
+}
+
+const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" | "success" | "warning" | "destructive"> = {
+  NEW: "info",
+  UNDER_REVIEW: "warning",
+  INTERVIEW: "warning",
+  APPROVED: "success",
+  REJECTED: "destructive",
+  ENROLLED: "default",
+}
+
+const PIPELINE: AdmissionStatus[] = ["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "ENROLLED", "REJECTED"]
+
+export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[]; canManage: boolean }) {
+  const t = useT()
+  const a = t.admissions
+  const { locale } = useLocale()
+
+  const [rows, setRows] = useState<ApplicationRow[]>([])
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("ALL")
+  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(1)
+  const [meta, setMeta] = useState<{ total: number } | null>(null)
+
+  const [reviewApp, setReviewApp] = useState<ApplicationRow | null>(null)
+  const [nextStatus, setNextStatus] = useState<string>("")
+  const [reviewNotes, setReviewNotes] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  const [enrollApp, setEnrollApp] = useState<ApplicationRow | null>(null)
+  const [enrollClass, setEnrollClass] = useState("")
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({ page: String(page), pageSize: "12" })
+      if (search) params.set("search", search)
+      if (statusFilter !== "ALL") params.set("status", statusFilter)
+      const data = await apiRequest<{ meta: { total: number; pages: number }; counts: Record<string, number>; items: ApplicationRow[] }>(
+        `/api/v1/admissions?${params.toString()}`
+      )
+      setRows(data.items)
+      setCounts(data.counts)
+      setPages(data.meta.pages)
+      setMeta(data.meta)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setLoading(false)
+    }
+  }, [page, search, statusFilter, t.common.errorGeneric])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  function openReview(app: ApplicationRow) {
+    setReviewApp(app)
+    const next = allowedNextStatuses(app.status)[0] ?? ""
+    setNextStatus(next)
+    setReviewNotes(app.reviewNotes ?? "")
+  }
+
+  async function submitReview(e: React.FormEvent) {
+    e.preventDefault()
+    if (!reviewApp || !nextStatus) return
+    setSaving(true)
+    try {
+      await apiRequest(`/api/v1/admissions/${reviewApp.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus, reviewNotes }),
+      })
+      toast.success(t.common.saved)
+      setReviewApp(null)
+      load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function submitEnroll(e: React.FormEvent) {
+    e.preventDefault()
+    if (!enrollApp) return
+    setSaving(true)
+    try {
+      const res = await apiRequest<{ studentId: string; studentNo: string }>(`/api/v1/admissions/${enrollApp.id}/enroll`, {
+        method: "POST",
+        body: JSON.stringify({ classRoomId: enrollClass }),
+      })
+      toast.success(`${a.enrolledAs}: ${res.studentNo}`)
+      setEnrollApp(null)
+      load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const statusLabel = (s: AdmissionStatus) => a[`status${s.charAt(0)}${s.slice(1).toLowerCase()}` as keyof typeof a] as string
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={a.title}
+        subtitle={a.subtitle}
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/apply">
+              <FileInput className="size-4" /> {a.applyCta}
+            </Link>
+          </Button>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        {PIPELINE.map((s) => (
+          <StatCard
+            key={s}
+            label={statusLabel(s)}
+            value={counts[s] ?? 0}
+            icon={s === "ENROLLED" ? GraduationCap : FileInput}
+            tone={s === "REJECTED" ? "danger" : s === "APPROVED" || s === "ENROLLED" ? "saffron" : "default"}
+          />
+        ))}
+      </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="text-muted-foreground absolute top-2.5 start-3 size-4" />
+              <Input
+                className="ps-9"
+                placeholder={t.common.search}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
+              />
+            </div>
+            <Select
+              value={statusFilter}
+              onValueChange={(v) => {
+                setStatusFilter(v)
+                setPage(1)
+              }}
+            >
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">{a.filterStatus}</SelectItem>
+                {PIPELINE.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {statusLabel(s)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-muted-foreground border-b text-start text-xs">
+                  <th className="p-2 text-start font-medium">{a.applicationNo}</th>
+                  <th className="p-2 text-start font-medium">{a.applicant}</th>
+                  <th className="p-2 text-start font-medium">{a.targetGrade}</th>
+                  <th className="p-2 text-start font-medium">{a.parent}</th>
+                  <th className="p-2 text-start font-medium">{t.common.date}</th>
+                  <th className="p-2 text-start font-medium">{t.common.status}</th>
+                  <th className="p-2 text-start font-medium">{t.common.actions}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading &&
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <tr key={i}>
+                      <td colSpan={7} className="text-muted-foreground p-4 text-center">
+                        {t.common.loading}
+                      </td>
+                    </tr>
+                  ))}
+                {!loading && rows.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="text-muted-foreground p-8 text-center text-sm">
+                      {t.common.noResults}
+                    </td>
+                  </tr>
+                )}
+                {!loading &&
+                  rows.map((app) => (
+                    <tr key={app.id} className="border-b last:border-0">
+                      <td className="p-2 font-mono text-xs" dir="ltr">
+                        {app.applicationNo}
+                      </td>
+                      <td className="p-2">
+                        <div className="font-medium">{locale === "ar" && app.fullNameAr ? app.fullNameAr : app.fullName}</div>
+                        {app.convertedStudent && (
+                          <Link href={`/admin/students/${app.convertedStudent.id}`} className="text-primary text-xs hover:underline">
+                            {a.enrolledAs}: {app.convertedStudent.studentNo}
+                          </Link>
+                        )}
+                      </td>
+                      <td className="p-2">
+                        {app.targetGradeLevel ? (locale === "ar" ? app.targetGradeLevel.nameAr : app.targetGradeLevel.name) : "—"}
+                      </td>
+                      <td className="p-2">
+                        <div>{app.parentName}</div>
+                        <div className="text-muted-foreground text-xs" dir="ltr">
+                          {app.parentPhone}
+                        </div>
+                      </td>
+                      <td className="text-muted-foreground p-2 text-xs">{formatDate(app.createdAt, locale)}</td>
+                      <td className="p-2">
+                        <Badge variant={STATUS_VARIANT[app.status] ?? "secondary"}>{statusLabel(app.status)}</Badge>
+                      </td>
+                      <td className="p-2">
+                        {canManage && app.status !== "ENROLLED" && (
+                          <div className="flex items-center gap-1">
+                            {app.status !== "APPROVED" && (
+                              <Button size="sm" variant="outline" onClick={() => openReview(app)}>
+                                {a.review}
+                              </Button>
+                            )}
+                            {app.status === "APPROVED" && (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  setEnrollApp(app)
+                                  setEnrollClass(classes[0]?.id ?? "")
+                                }}
+                              >
+                                <GraduationCap className="size-3.5" /> {a.enroll}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+
+          {pages > 1 && (
+            <div className="text-muted-foreground mt-4 flex items-center justify-between text-sm">
+              <span>
+                {t.common.showing} {meta?.total ?? 0} {t.common.of} {pages}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                  {t.common.previous}
+                </Button>
+                <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+                  {t.common.next}
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Review dialog */}
+      <Dialog open={!!reviewApp} onOpenChange={(o) => !o && setReviewApp(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {a.review} · {reviewApp?.applicationNo}
+            </DialogTitle>
+            <DialogDescription>
+              {reviewApp ? (locale === "ar" && reviewApp.fullNameAr ? reviewApp.fullNameAr : reviewApp.fullName) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitReview} className="grid gap-3">
+            {reviewApp && allowedNextStatuses(reviewApp.status).length > 0 && (
+              <div className="space-y-1.5">
+                <Label>{a.move}</Label>
+                <Select value={nextStatus} onValueChange={setNextStatus}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allowedNextStatuses(reviewApp.status).map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {statusLabel(s)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>{a.reviewNotes}</Label>
+              <Textarea rows={3} value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setReviewApp(null)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving || !nextStatus}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Enroll dialog */}
+      <Dialog open={!!enrollApp} onOpenChange={(o) => !o && setEnrollApp(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {a.enroll} · {enrollApp?.applicationNo}
+            </DialogTitle>
+            <DialogDescription>{a.enrollHint}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitEnroll} className="grid gap-3">
+            <div className="space-y-1.5">
+              <Label>{a.enrollClass}</Label>
+              <Select value={enrollClass} onValueChange={setEnrollClass}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {classes.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {locale === "ar" ? c.nameAr : c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEnrollApp(null)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving || !enrollClass}>
+                <Check className="size-4" /> {a.enroll}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

@@ -47,15 +47,17 @@ const DEMO_PASSWORD = "Faya@2026"
 // ---------------------------------------------------------------- wipe (FK order)
 async function wipe() {
   const tables = [
-    "payslip", "payrollRun", "leaveRequest",
+    "payslip", "payrollRun", "leaveRequest", "employeeAttendance",
     "bookLoan", "book", "studentTransport", "transportRoute", "vehicle",
     "examResult", "examQuestion", "exam", "questionBank",
     "reportCard", "gradeRecord",
     "submission", "assignment", "lesson", "course",
     "attendanceRecord", "attendanceSession",
+    "studentDocument", "disciplineRecord",
     "payment", "invoiceItem", "invoice", "expense", "scholarship", "feeType",
     "message", "notification", "announcement", "event",
     "timetableSlot", "classSubject",
+    "admissionApplication",
     "enrollment", "studentGuardian", "student",
     "employee", "guardian",
     "classRoom", "subject", "gradeLevel", "term", "academicYear",
@@ -79,6 +81,11 @@ const PERMISSIONS = [
   ["students:export", "Export students", "تصدير الطلاب", "students"],
   ["guardians:read", "View guardians", "عرض أولياء الأمور", "students"],
   ["guardians:manage", "Manage guardians", "إدارة أولياء الأمور", "students"],
+  ["admissions:read", "View admissions", "عرض الطلبات التسجيل", "students"],
+  ["admissions:manage", "Manage admissions", "إدارة الطلبات التسجيل", "students"],
+  ["documents:manage", "Manage student documents", "إدارة مستندات الطلاب", "students"],
+  ["discipline:read", "View discipline records", "عرض السجلات السلوكية", "students"],
+  ["discipline:manage", "Manage discipline records", "إدارة السجلات السلوكية", "students"],
   ["staff:read", "View staff", "عرض الموظفين", "staff"],
   ["staff:create", "Create staff", "إضافة موظفين", "staff"],
   ["staff:update", "Edit staff", "تعديل الموظفين", "staff"],
@@ -100,6 +107,7 @@ const PERMISSIONS = [
   ["grades:manage", "Manage grades", "إدارة الدرجات", "academics"],
   ["attendance:read", "View attendance", "عرض الحضور", "attendance"],
   ["attendance:mark", "Mark attendance", "رصد الحضور", "attendance"],
+  ["attendance:approve", "Approve absences", "اعتماد الإذن بالغياب", "attendance"],
   ["attendance:export", "Export attendance", "تصدير الحضور", "attendance"],
   ["assignments:read", "View assignments", "عرض الواجبات", "learning"],
   ["assignments:manage", "Manage assignments", "إدارة الواجبات", "learning"],
@@ -131,11 +139,13 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "dashboard:read",
     "students:read", "students:create", "students:update", "students:delete", "students:export",
     "guardians:read", "guardians:manage",
+    "admissions:read", "admissions:manage", "documents:manage",
+    "discipline:read", "discipline:manage",
     "staff:read", "staff:create", "staff:update", "staff:delete",
     "academic:read", "academic:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "grades:read", "grades:manage",
-    "attendance:read", "attendance:mark", "attendance:export",
+    "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
     "finance:read", "finance:manage", "finance:export",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
@@ -143,13 +153,15 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ],
   PRINCIPAL: [
     "dashboard:read", "students:read", "students:export", "guardians:read", "staff:read",
+    "admissions:read", "discipline:read", "discipline:manage",
     "academic:read", "classes:read", "subjects:read", "timetable:read",
-    "exams:read", "grades:read", "attendance:read", "attendance:export",
+    "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],
   ACADEMIC_MANAGER: [
     "dashboard:read", "students:read", "guardians:read", "staff:read",
+    "admissions:read", "discipline:read",
     "academic:read", "academic:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "exams:manage", "grades:read", "grades:manage",
@@ -159,6 +171,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ],
   TEACHER: [
     "dashboard:read", "students:read", "guardians:read", "classes:read", "timetable:read",
+    "discipline:read", "discipline:manage",
     "attendance:read", "attendance:mark",
     "assignments:read", "assignments:manage", "assignments:grade",
     "exams:read", "exams:grade", "grades:read", "grades:manage",
@@ -168,7 +181,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
   PARENT: ["dashboard:read", "students:read", "attendance:read", "grades:read", "finance:read", "announcements:read", "calendar:read"],
   ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "reports:read"],
-  ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "reports:read", "announcements:read"],
+  ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "admissions:read", "admissions:manage", "documents:manage", "reports:read", "announcements:read"],
   HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "reports:read", "announcements:read"],
   LIBRARIAN: ["dashboard:read", "students:read", "reports:read", "announcements:read"],
   IT_SUPPORT: ["dashboard:read", "users:read", "users:create", "users:update", "users:delete", "roles:read", "settings:read", "audit:read", "announcements:read"],
@@ -418,7 +431,7 @@ async function main() {
     ["FAYA-EMP-0015", "Tariq Idris", "طارق إدريس", "IT Technician", "IT", false, "itsupport@faya.school"],
   ]
 
-  const employees = [] as { id: string; fullName: string; specialization: string; isTeacher: boolean }[]
+  const employees = [] as { id: string; fullName: string; specialization: string; isTeacher: boolean; userId: string | null }[]
   let empIdx = 0
   for (const [employeeNo, fullName, fullNameAr, position, department, isTeacher, email] of staffDefs) {
     const userId = email ? userByEmail[email]?.id : null
@@ -441,7 +454,7 @@ async function main() {
         isTeacher,
       },
     })
-    employees.push({ id: emp.id, fullName, specialization: emp.specialization ?? "", isTeacher })
+    employees.push({ id: emp.id, fullName, specialization: emp.specialization ?? "", isTeacher, userId: userId ?? null })
     empIdx++
   }
   const teachers = employees.filter((e) => e.isTeacher)
@@ -585,6 +598,227 @@ async function main() {
       sessionCount++
     }
   }
+
+  // ------------------------------------------------- phase 4: absence approval samples
+  const pendingAbsences = await db.attendanceRecord.findMany({
+    where: { status: "ABSENT" },
+    include: { session: true },
+    take: 8,
+  })
+  for (const r of pendingAbsences.slice(0, 5)) {
+    await db.attendanceRecord.update({
+      where: { id: r.id },
+      data: { approvalStatus: "PENDING" },
+    })
+  }
+  const excusedRecords = await db.attendanceRecord.findMany({ where: { status: "EXCUSED" }, take: 6 })
+  for (const r of excusedRecords) {
+    await db.attendanceRecord.update({
+      where: { id: r.id },
+      data: {
+        absenceReason: pick(["Medical appointment", "Family emergency", "Travel with family", "Illness"]),
+        approvalStatus: "APPROVED",
+      },
+    })
+  }
+
+  // ------------------------------------------------- phase 4: admissions pipeline
+  const applicants: [string, string, string][] = [
+    ["Yousef Tariq", "يوسف طارق", "MALE"],
+    ["Lina Hatem", "لينا حاتم", "FEMALE"],
+    ["Mazen Fahmi", "مازن فهمي", "MALE"],
+    ["Huda Salim", "هدى سليم", "FEMALE"],
+    ["Tareq Anwar", "طارق أنور", "MALE"],
+    ["Rana Walid", "رنا وليد", "FEMALE"],
+    ["Bilal Osman", "بلال عثمان", "MALE"],
+    ["Sawsan Adel", "سوسن عادل", "FEMALE"],
+    ["Fadi Jamil", "فادي جميل", "MALE"],
+    ["Mona Zuhair", "منى زهير", "FEMALE"],
+    ["Kareem Sabri", "كريم صبري", "MALE"],
+    ["Dana Nasser", "دانا ناصر", "FEMALE"],
+  ]
+  const appStatuses = ["NEW", "NEW", "UNDER_REVIEW", "UNDER_REVIEW", "INTERVIEW", "INTERVIEW", "APPROVED", "APPROVED", "REJECTED", "REJECTED", "ENROLLED", "ENROLLED"]
+  const applicantStudents = students.filter((s) => s.status === "APPLICANT")
+  let admCounter = 0
+  for (let i = 0; i < applicants.length; i++) {
+    const [fullName, fullNameAr, gender] = applicants[i]
+    const status = appStatuses[i]
+    admCounter++
+    const gl = gradeLevels[Math.floor(rand() * gradeLevels.length)]
+    const created = await db.admissionApplication.create({
+      data: {
+        schoolId: school.id,
+        applicationNo: `FAYA-ADM-${String(admCounter).padStart(4, "0")}`,
+        fullName,
+        fullNameAr,
+        gender,
+        dateOfBirth: new Date(thisYear - gl.level - 6, (i % 12) + 1, ((i * 5) % 27) + 1),
+        nationality: "Yemeni",
+        targetGradeLevelId: gl.id,
+        previousSchool: rand() > 0.3 ? pick(["Al-Manar School", "Al-Hikma Academy", "Republic School", "Modern Sana'a School"]) : null,
+        parentName: pick(guardianNames)[0] ?? "Parent",
+        parentPhone: `+9677${String(73000000 + i * 134567).slice(0, 8)}`,
+        parentEmail: i % 2 === 0 ? `parent${i + 1}@example.com` : null,
+        notes: i % 3 === 0 ? "Sibling of current student" : null,
+        status,
+        reviewNotes: ["NEW", "NEW"].includes(status) ? null : pick(["Documents complete", "Interview scheduled", "Strong previous record", "Needs English placement test"]),
+        reviewedById: ["NEW"].includes(status) ? null : userByEmail["academic@faya.school"].id,
+        reviewedAt: ["NEW"].includes(status) ? null : daysAgo(5 + (i % 10)),
+        decidedAt: ["APPROVED", "REJECTED", "ENROLLED"].includes(status) ? daysAgo(2 + (i % 4)) : null,
+        createdAt: daysAgo(40 - i * 2),
+        ...(status === "ENROLLED" && applicantStudents[i % applicantStudents.length]
+          ? { studentId: applicantStudents[i % applicantStudents.length].id }
+          : {}),
+      },
+    })
+    if (status === "ENROLLED") {
+      const st = applicantStudents.find((s) => s.id === created.studentId)
+      if (st) {
+        const cls = classes[Math.floor(rand() * classes.length)]
+        await db.student.update({ where: { id: st.id }, data: { status: "ACTIVE", currentClassRoomId: cls.id, enrolledAt: daysAgo(3) } })
+        await db.enrollment.create({ data: { studentId: st.id, classRoomId: cls.id, academicYearId: activeYear.id, status: "ACTIVE", enrolledAt: daysAgo(3) } })
+      }
+    }
+  }
+
+  // ------------------------------------------------- phase 4: student documents (real files on disk)
+  const fs = await import("fs")
+  const path = await import("path")
+  const uploadDir = path.join(process.cwd(), ".data", "uploads")
+  fs.mkdirSync(uploadDir, { recursive: true })
+  const docTypes = ["BIRTH_CERT", "ID_CARD", "PHOTO", "PREV_REPORT", "VACCINATION"] as const
+  const docTitles: Record<(typeof docTypes)[number], [string, string]> = {
+    BIRTH_CERT: ["Birth certificate", "شهادة الميلاد"],
+    ID_CARD: ["Family ID card", "بطاقة العائلة"],
+    PHOTO: ["Personal photo", "صورة شخصية"],
+    PREV_REPORT: ["Previous school report", "تقرير المدرسة السابقة"],
+    VACCINATION: ["Vaccination record", "سجل التطعيمات"],
+  }
+  const docStudents = activeStudents.slice(0, 12)
+  let docCounter = 0
+  for (const s of docStudents) {
+    const n = 1 + Math.floor(rand() * 3)
+    for (let j = 0; j < n; j++) {
+      const type = docTypes[(docCounter + j) % docTypes.length]
+      const [title, titleAr] = docTitles[type]
+      docCounter++
+      const fileName = `seed-doc-${String(docCounter).padStart(4, "0")}.txt`
+      fs.writeFileSync(
+        path.join(uploadDir, fileName),
+        `FAYA-Online-School sample document\nType: ${type}\nTitle: ${title} / ${titleAr}\nUploaded by seed script.\n`
+      )
+      const verify = docCounter % 3 === 0 ? "PENDING" : docCounter % 7 === 0 ? "REJECTED" : "VERIFIED"
+      await db.studentDocument.create({
+        data: {
+          studentId: s.id,
+          type,
+          title,
+          fileUrl: path.join(".data", "uploads", fileName),
+          fileMime: "text/plain",
+          fileSize: 140,
+          notes: titleAr,
+          verifyStatus: verify,
+          uploadedById: userByEmail["admin@faya.school"].id,
+          verifiedById: verify === "PENDING" ? null : userByEmail["admin@faya.school"].id,
+          verifiedAt: verify === "PENDING" ? null : daysAgo(3),
+        },
+      })
+    }
+  }
+
+  // ------------------------------------------------- phase 4: discipline records
+  const disciplineSamples: [string, string, string, string][] = [
+    ["DISRUPTION", "MINOR", "Talking repeatedly during the lesson", "Verbal warning"],
+    ["LATE", "MINOR", "Arrived 20 minutes late without excuse", "Note to parents"],
+    ["UNIFORM", "MINOR", "Incomplete uniform", "Reminder notice"],
+    ["ABSENCE", "MODERATE", "Unexcused absence for two consecutive days", "Parent meeting scheduled"],
+    ["FIGHTING", "SEVERE", "Physical altercation during break", "Two-day suspension, parents notified"],
+    ["ACADEMIC", "MODERATE", "Repeated missing homework in Mathematics", "Study plan agreed with parents"],
+    ["DISRUPTION", "MODERATE", "Using mobile phone in class", "Phone kept until end of day"],
+    ["OTHER", "MINOR", "Littering in the corridor", "Cleaning duty"],
+  ]
+  for (let i = 0; i < disciplineSamples.length; i++) {
+    const [category, severity, description, action] = disciplineSamples[i]
+    const s = activeStudents[(i * 3) % activeStudents.length]
+    await db.disciplineRecord.create({
+      data: {
+        schoolId: school.id,
+        studentId: s.id,
+        date: daysAgo(20 - i * 2),
+        severity,
+        category,
+        description,
+        action,
+        parentNotified: severity !== "MINOR" || i % 2 === 0,
+        reportedById: i % 2 === 0 ? userByEmail["teacher@faya.school"].id : userByEmail["principal@faya.school"].id,
+      },
+    })
+  }
+
+  // ------------------------------------------------- phase 4: employee attendance and leave requests
+  const allEmployees = employees
+  for (let d = 13; d >= 0; d--) {
+    const date = daysAgo(d)
+    const dow = date.getDay()
+    if (dow === 5 || dow === 6) continue
+    for (const emp of allEmployees) {
+      const raw = weighted()
+      const status = raw === "EXCUSED" ? "LEAVE" : raw
+      const checkIn = status === "ABSENT" || status === "LEAVE" ? null : new Date(date.getTime() + (status === "LATE" ? 35 : 8) * 60000)
+      const checkOut = checkIn ? new Date(date.getTime() + 7 * 3600000) : null
+      await db.employeeAttendance.create({
+        data: {
+          schoolId: school.id,
+          employeeId: emp.id,
+          date,
+          status,
+          checkInAt: checkIn,
+          checkOutAt: checkOut,
+        },
+      })
+    }
+  }
+  const leaveSamples: [string, string, number, number, string, string][] = [
+    ["teacher@faya.school", "ANNUAL", 7, 9, "Family travel", "PENDING"],
+    ["teacher@faya.school", "SICK", -2, -1, "Flu", "APPROVED"],
+    ["academic@faya.school", "ANNUAL", 14, 16, "Personal matters", "PENDING"],
+    ["accountant@faya.school", "UNPAID", 21, 23, "Personal travel", "REJECTED"],
+  ]
+  for (const [email, type, from, to, reason, status] of leaveSamples) {
+    const emp = employees.find((e) => e.userId === userByEmail[email].id)
+    if (!emp) continue
+    await db.leaveRequest.create({
+      data: {
+        employeeId: emp.id,
+        type,
+        startDate: daysAgo(from),
+        endDate: daysAgo(to),
+        reason,
+        status,
+      },
+    })
+  }
+
+  // ------------------------------------------------- phase 4: guardian custody and emergency contacts
+  const allLinks = await db.studentGuardian.findMany()
+  for (const link of allLinks) {
+    await db.studentGuardian.update({
+      where: { id: link.id },
+      data: {
+        custody: link.isPrimary ? "SOLE" : "JOINT",
+        isEmergency: link.isPrimary,
+      },
+    })
+  }
+
+  // ------------------------------------------------- phase 4: attendance settings
+  await db.setting.create({
+    data: {
+      schoolId: school.id,
+      key: "attendance",
+      value: JSON.stringify({ dayStartTime: "07:45", lateAfterMinutes: 15, checkoutEnabled: true, minAttendanceForPromotion: 75 }),
+    },
+  })
 
   // ---------------------------------------------------------- grades (term 1 quizzes)
   for (const cls of classes) {

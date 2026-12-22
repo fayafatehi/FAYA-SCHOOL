@@ -30,6 +30,11 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "students:export", name: "Export students", nameAr: "تصدير الطلاب", category: "students" },
   { key: "guardians:read", name: "View guardians", nameAr: "عرض أولياء الأمور", category: "students" },
   { key: "guardians:manage", name: "Manage guardians", nameAr: "إدارة أولياء الأمور", category: "students" },
+  { key: "admissions:read", name: "View admissions", nameAr: "عرض الطلبات التسجيل", category: "students" },
+  { key: "admissions:manage", name: "Manage admissions", nameAr: "إدارة الطلبات التسجيل", category: "students" },
+  { key: "documents:manage", name: "Manage student documents", nameAr: "إدارة مستندات الطلاب", category: "students" },
+  { key: "discipline:read", name: "View discipline records", nameAr: "عرض السجلات السلوكية", category: "students" },
+  { key: "discipline:manage", name: "Manage discipline records", nameAr: "إدارة السجلات السلوكية", category: "students" },
 
   { key: "staff:read", name: "View staff", nameAr: "عرض الموظفين", category: "staff" },
   { key: "staff:create", name: "Create staff", nameAr: "إضافة موظفين", category: "staff" },
@@ -54,6 +59,7 @@ export const PERMISSIONS: PermissionDef[] = [
 
   { key: "attendance:read", name: "View attendance", nameAr: "عرض الحضور", category: "attendance" },
   { key: "attendance:mark", name: "Mark attendance", nameAr: "رصد الحضور", category: "attendance" },
+  { key: "attendance:approve", name: "Approve absences", nameAr: "اعتماد الإذن بالغياب", category: "attendance" },
   { key: "attendance:export", name: "Export attendance", nameAr: "تصدير الحضور", category: "attendance" },
 
   { key: "assignments:read", name: "View assignments", nameAr: "عرض الواجبات", category: "learning" },
@@ -92,11 +98,13 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "dashboard:read",
     "students:read", "students:create", "students:update", "students:delete", "students:export",
     "guardians:read", "guardians:manage",
+    "admissions:read", "admissions:manage", "documents:manage",
+    "discipline:read", "discipline:manage",
     "staff:read", "staff:create", "staff:update", "staff:delete",
     "academic:read", "academic:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "grades:read", "grades:manage",
-    "attendance:read", "attendance:mark", "attendance:export",
+    "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
     "finance:read", "finance:manage", "finance:export",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
@@ -105,14 +113,16 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   PRINCIPAL: [
     "dashboard:read",
     "students:read", "students:export", "guardians:read", "staff:read",
+    "admissions:read", "discipline:read", "discipline:manage",
     "academic:read", "classes:read", "subjects:read", "timetable:read",
-    "exams:read", "grades:read", "attendance:read", "attendance:export",
+    "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],
   ACADEMIC_MANAGER: [
     "dashboard:read",
     "students:read", "guardians:read", "staff:read",
+    "admissions:read", "discipline:read",
     "academic:read", "academic:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "exams:manage", "grades:read", "grades:manage",
@@ -123,6 +133,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   TEACHER: [
     "dashboard:read",
     "students:read", "guardians:read", "classes:read", "timetable:read",
+    "discipline:read", "discipline:manage",
     "attendance:read", "attendance:mark",
     "assignments:read", "assignments:manage", "assignments:grade",
     "exams:read", "exams:grade", "grades:read", "grades:manage",
@@ -146,7 +157,9 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ADMISSION_OFFICER: [
     "dashboard:read",
     "students:read", "students:create", "students:update",
-    "guardians:read", "guardians:manage", "reports:read", "announcements:read",
+    "guardians:read", "guardians:manage",
+    "admissions:read", "admissions:manage", "documents:manage",
+    "reports:read", "announcements:read",
   ],
   HR_MANAGER: [
     "dashboard:read",

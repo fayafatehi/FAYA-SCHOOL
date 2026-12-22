@@ -1,0 +1,4 @@
+FAYA-Online-School sample document
+Type: VACCINATION
+Title: Vaccination record / سجل التطعيمات
+Uploaded by seed script.

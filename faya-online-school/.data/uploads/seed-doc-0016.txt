@@ -1,0 +1,4 @@
+FAYA-Online-School sample document
+Type: BIRTH_CERT
+Title: Birth certificate / شهادة الميلاد
+Uploaded by seed script.

@@ -1,0 +1,73 @@
+import { z } from "zod"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+
+const patchSchema = z.object({
+  status: z.enum(["PRESENT", "ABSENT", "LATE", "EXCUSED"]).optional(),
+  checkOutAt: z.string().optional().or(z.literal("")), // "HH:mm"
+  minutesLate: z.number().int().min(0).max(600).nullable().optional(),
+  absenceReason: z.string().trim().max(200).optional().or(z.literal("")),
+  note: z.string().trim().max(200).optional().or(z.literal("")),
+})
+
+function atTime(sessionDate: Date, hhmm: string): Date | null {
+  const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10))
+  if (Number.isNaN(h) || Number.isNaN(m)) return null
+  const d = new Date(sessionDate)
+  d.setHours(h, m, 0, 0)
+  return d
+}
+
+/** PATCH /api/v1/attendance/records/[id] — checkout / late minutes / reason corrections. */
+export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return handle(async () => {
+    const g = await guard(req, "attendance:mark")
+    if (isGuardFailure(g)) return g.response
+    const { id } = await ctx.params
+    const body = patchSchema.parse(await req.json())
+
+    const record = await db.attendanceRecord.findUnique({
+      where: { id },
+      include: { session: true },
+    })
+    if (!record) return fail("NOT_FOUND", "Record not found", 404)
+
+    // Teachers may only edit records of sessions for their own classes.
+    if (g.session.roles.includes("TEACHER") && !g.session.roles.includes("SCHOOL_ADMIN")) {
+      const employee = await db.employee.findUnique({ where: { userId: g.session.sub } })
+      const allowed = employee
+        ? await db.classRoom.findFirst({
+            where: {
+              id: record.session.classRoomId,
+              OR: [{ homeroomTeacherId: employee.id }, { classSubjects: { some: { teacherId: employee.id } } }],
+            },
+          })
+        : null
+      if (!allowed) return fail("FORBIDDEN", "You can only edit attendance for your own classes", 403)
+    }
+
+    const data: Record<string, unknown> = {}
+    if (body.status !== undefined) data.status = body.status
+    if (body.minutesLate !== undefined) data.minutesLate = body.minutesLate
+    if (body.absenceReason !== undefined) data.absenceReason = body.absenceReason || null
+    if (body.note !== undefined) data.note = body.note || null
+    if (body.checkOutAt !== undefined) {
+      data.checkOutAt = body.checkOutAt ? atTime(record.session.date, body.checkOutAt) : null
+    }
+
+    await db.attendanceRecord.update({ where: { id }, data })
+
+    await logAudit({
+      userId: g.session.sub,
+      action: "UPDATE",
+      entity: "AttendanceRecord",
+      entityId: id,
+      meta: { fields: Object.keys(data), studentId: record.studentId },
+      ip: getClientIp(req),
+    })
+
+    return ok({ id })
+  })
+}
