@@ -62,6 +62,8 @@ model School {
   employeeAttendance EmployeeAttendance[]
 permissionRequests PermissionRequest[]
   appointments       Appointment[]
+  feeStructures      FeeStructure[]
+  refunds            Refund[]
 }
 
 model Branch {
@@ -138,6 +140,8 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   attendanceApprovals AttendanceRecord[]     @relation("AttendanceApprovals")
   discussionThreads   DiscussionThread[]     @relation("ThreadAuthor")
   discussionPosts     DiscussionPost[]       @relation("PostAuthor")
+  refundsRequested    Refund[]               @relation("RefundRequester")
+  refundsDecided      Refund[]               @relation("RefundDecider")
 }
 
 model Role {
@@ -231,10 +235,11 @@ model AcademicYear {
   endDate   DateTime
   isActive  Boolean  @default(false)
 
-  school      School       @relation(fields: [schoolId], references: [id])
-  terms       Term[]
-  classes     ClassRoom[]
-  enrollments Enrollment[]
+  school        School       @relation(fields: [schoolId], references: [id])
+  terms         Term[]
+  classes       ClassRoom[]
+  enrollments   Enrollment[]
+  feeStructures FeeStructure[]
 
   @@index([schoolId])
 }
@@ -264,9 +269,10 @@ model GradeLevel {
   level    Int
   stage    String @default("PRIMARY")
 
-  school   School      @relation(fields: [schoolId], references: [id])
+  school   School          @relation(fields: [schoolId], references: [id])
   classes  ClassRoom[]
   subjects Subject[]
+  feeStructures FeeStructure[]
 
   admissionTargets AdmissionApplication[]
 
@@ -470,6 +476,8 @@ model Employee {
   photoUrl       String?
   status         String    @default("ACTIVE")
   isTeacher      Boolean   @default(false)
+  basicSalary    Float?
+  contractType   String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -920,8 +928,9 @@ model FeeType {
   frequency String  @default("ANNUAL")
   isActive  Boolean @default(true)
 
-  school       School        @relation(fields: [schoolId], references: [id])
-  invoiceItems InvoiceItem[]
+  school        School        @relation(fields: [schoolId], references: [id])
+  invoiceItems  InvoiceItem[]
+  feeStructures FeeStructure[]
 
   @@unique([schoolId, code])
 }
@@ -977,7 +986,8 @@ model Payment {
   receivedById String?
   note         String?
 
-  invoice Invoice @relation(fields: [invoiceId], references: [id])
+  invoice Invoice  @relation(fields: [invoiceId], references: [id])
+  refunds Refund[]
 
   @@index([invoiceId])
   @@index([paidAt])
@@ -1086,6 +1096,49 @@ model Event {
   school School @relation(fields: [schoolId], references: [id])
 
   @@index([startAt])
+}
+
+// -----------------------------------------------------------------------------
+// Domain: Finance structures (Phase 7) — fee structures and refunds
+// -----------------------------------------------------------------------------
+
+model FeeStructure {
+  id             String  @id @default(cuid())
+  schoolId       String
+  academicYearId String
+  gradeLevelId   String
+  feeTypeId      String
+  amount         Float
+  isActive       Boolean @default(true)
+
+  school       School       @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  gradeLevel   GradeLevel   @relation(fields: [gradeLevelId], references: [id])
+  feeType      FeeType      @relation(fields: [feeTypeId], references: [id])
+
+  @@unique([academicYearId, gradeLevelId, feeTypeId])
+  @@index([schoolId])
+}
+
+model Refund {
+  id            String    @id @default(cuid())
+  schoolId      String
+  paymentId     String
+  amount        Float
+  reason        String
+  status        String    @default("PENDING")
+  requestedById String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  school     School   @relation(fields: [schoolId], references: [id])
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+  requested  User?    @relation("RefundRequester", fields: [requestedById], references: [id])
+  decided    User?    @relation("RefundDecider", fields: [decidedById], references: [id])
+
+  @@index([schoolId])
+  @@index([status])
 }
 
 // -----------------------------------------------------------------------------

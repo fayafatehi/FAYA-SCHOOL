@@ -9,11 +9,28 @@ export default async function FinancePage() {
   const session = await getSession()
   if (!session || !hasPermission(session.perms, "finance:read")) return <ForbiddenScreen />
 
-  const students = await db.student.findMany({
-    where: { status: { in: ["ACTIVE", "APPLICANT"] } },
-    select: { id: true, fullName: true, fullNameAr: true, studentNo: true },
-    orderBy: { studentNo: "asc" },
-  })
+  const [students, academicYears, gradeLevels] = await Promise.all([
+    db.student.findMany({
+      where: { status: { in: ["ACTIVE", "APPLICANT"] } },
+      select: { id: true, fullName: true, fullNameAr: true, studentNo: true },
+      orderBy: { studentNo: "asc" },
+    }),
+    db.academicYear.findMany({
+      select: { id: true, name: true, nameAr: true, isActive: true },
+      orderBy: { startDate: "desc" },
+    }),
+    db.gradeLevel.findMany({
+      select: { id: true, name: true, nameAr: true },
+      orderBy: { level: "asc" },
+    }),
+  ])
 
-  return <FinanceClient students={students} canManage={hasPermission(session.perms, "finance:manage")} />
+  return (
+    <FinanceClient
+      students={students}
+      academicYears={academicYears}
+      gradeLevels={gradeLevels}
+      canManage={hasPermission(session.perms, "finance:manage")}
+    />
+  )
 }

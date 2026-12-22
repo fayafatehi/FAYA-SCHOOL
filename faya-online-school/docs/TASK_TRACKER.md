@@ -48,12 +48,12 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 4 | Student and academic management | 14 | 14 | 0 | Complete |
 | 5 | Teacher, student, and parent portals | 10 | 10 | 0 | Complete |
 | 6 | LMS and examinations | 16 | 16 | 0 | Complete |
-| 7 | Finance, HR, library, transport | 17 | 0 | 17 | Not started |
+| 7 | Finance, HR, library, transport | 17 | 17 | 0 | Complete |
 | 8 | Integrations and notifications | 12 | 0 | 12 | Not started |
 | 9 | Testing and security | 15 | 0 | 15 | Not started |
 | 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
 | FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
-| **Total** | | **149** | **79** | **70** | |
+| **Total** | | **149** | **96** | **53** | |
 
 ---
 
@@ -223,33 +223,33 @@ Phase weeks 15-18 · Milestone M5 · Status: **Complete** (2026-12-22).
 
 ## 10. Phase 7 — Finance, HR, Library, Transport
 
-Phase weeks 19-21 · Milestone M6 · Status: **Not started** (all items Planned).
+Phase weeks 19-21 · Milestone M6 · Status: **Complete** (2026-12-22).
 
 ### 10.1 Finance
 
-- [ ] P7-01 | Fee structures per grade, program, and academic year | AI Agent | Planned
-- [ ] P7-02 | Student invoice lifecycle with line items | AI Agent | Planned
-- [ ] P7-03 | Payment collection with partial payments and installments | AI Agent | Planned
-- [ ] P7-04 | Discounts, scholarships, and financial penalties | AI Agent | Planned
-- [ ] P7-05 | Outstanding balance tracking and statements | AI Agent | Planned
-- [ ] P7-06 | Payment receipts and refund management | AI Agent | Planned
-- [ ] P7-07 | Expense management and daily cash collection | AI Agent | Planned
-- [ ] P7-08 | Finance dashboard and financial reports | AI Agent | Planned
+- [x] P7-01 | Fee structures per grade, program, and academic year | AI Agent | Done
+- [x] P7-02 | Student invoice lifecycle with line items | AI Agent | Done
+- [x] P7-03 | Payment collection with partial payments and installments | AI Agent | Done
+- [x] P7-04 | Discounts, scholarships, and financial penalties | AI Agent | Done
+- [x] P7-05 | Outstanding balance tracking and statements | AI Agent | Done
+- [x] P7-06 | Payment receipts and refund management | AI Agent | Done
+- [x] P7-07 | Expense management and daily cash collection | AI Agent | Done
+- [x] P7-08 | Finance dashboard and financial reports | AI Agent | Done
 
 ### 10.2 HR and payroll
 
-- [ ] P7-09 | Employee records, departments, and job positions | AI Agent | Planned
-- [ ] P7-10 | Employment contracts and salary structures | AI Agent | Planned
-- [ ] P7-11 | Payroll processing with allowances and deductions | AI Agent | Planned
-- [ ] P7-12 | Salary slips and payroll reports | AI Agent | Planned
-- [ ] P7-13 | Staff leave applications and approvals | AI Agent | Planned
+- [x] P7-09 | Employee records, departments, and job positions | AI Agent | Done
+- [x] P7-10 | Employment contracts and salary structures | AI Agent | Done
+- [x] P7-11 | Payroll processing with allowances and deductions | AI Agent | Done
+- [x] P7-12 | Salary slips and payroll reports | AI Agent | Done
+- [x] P7-13 | Staff leave applications and approvals | AI Agent | Done
 
 ### 10.3 Library and transportation
 
-- [ ] P7-14 | Library catalog, ISBN, categories, and copy inventory | AI Agent | Planned
-- [ ] P7-15 | Book borrowing, returns, overdue fines, and library reports | AI Agent | Planned
-- [ ] P7-16 | Transportation: vehicles, drivers, routes, stops, student assignments | AI Agent | Planned
-- [ ] P7-17 | Transportation fees and transport attendance | AI Agent | Planned
+- [x] P7-14 | Library catalog, ISBN, categories, and copy inventory | AI Agent | Done
+- [x] P7-15 | Book borrowing, returns, overdue fines, and library reports | AI Agent | Done
+- [x] P7-16 | Transportation: vehicles, drivers, routes, stops, student assignments | AI Agent | Done
+- [x] P7-17 | Transportation fees and transport attendance | AI Agent | Done
 
 ---
 
@@ -357,4 +357,5 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
 | 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |
 | 2026-12-22 | Phase 5 (Teacher, Student, and Parent Portals) marked complete: P5-01 to P5-10 set to Done and the phase status set to Complete. Progress summary updated to 63 Done / 86 Planned. |
+| 2026-12-22 | Phase 7 (Finance, HR, Library, Transport) marked complete: P7-01 to P7-17 set to Done. Delivered via multi-agent workflow: fee structures with invoice generation, refunds with approval workflow, student statements, employee salaries/contracts, payroll runs with payslip editing and processing, library catalog with borrowing/returns/fines, and transportation with vehicles/routes/stops/assignments. Progress summary updated to 96 Done / 53 Planned. |
 | 2026-12-22 | Phase 6 (LMS and Examinations) marked complete: P6-01 to P6-16 set to Done and the phase status set to Complete. Examination engine (delivery, server-enforced duration, randomized questions/options, auto-grading, manual grading queue, publication and retake controls), bilingual question bank, lesson progress, course forums, weighted grading with GPA, bilingual printable report cards, and class performance analytics delivered. Progress summary updated to 79 Done / 70 Planned. |

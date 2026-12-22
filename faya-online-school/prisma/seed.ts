@@ -118,6 +118,10 @@ const PERMISSIONS = [
   ["finance:read", "View finance", "عرض المالية", "finance"],
   ["finance:manage", "Manage finance", "إدارة المالية", "finance"],
   ["finance:export", "Export finance", "تصدير المالية", "finance"],
+  ["library:read", "View library", "عرض المكتبة", "operations"],
+  ["library:manage", "Manage library", "إدارة المكتبة", "operations"],
+  ["transport:read", "View transportation", "عرض النقل المدرسي", "operations"],
+  ["transport:manage", "Manage transportation", "إدارة النقل المدرسي", "operations"],
   ["announcements:read", "View announcements", "عرض الإعلانات", "communication"],
   ["announcements:manage", "Manage announcements", "إدارة الإعلانات", "communication"],
   ["calendar:read", "View calendar", "عرض التقويم", "communication"],
@@ -148,6 +152,8 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "exams:read", "grades:read", "grades:manage",
     "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
     "finance:read", "finance:manage", "finance:export",
+    "library:read", "library:manage", "transport:read", "transport:manage",
+    "hr:read", "hr:manage",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
     "roles:read", "settings:read", "settings:manage", "audit:read",
@@ -157,6 +163,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "admissions:read", "discipline:read", "discipline:manage",
     "academic:read", "classes:read", "subjects:read", "timetable:read",
     "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
+    "library:read", "transport:read", "hr:read",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],
@@ -168,6 +175,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "exams:read", "exams:manage", "grades:read", "grades:manage",
     "assignments:read", "assignments:manage",
     "attendance:read", "attendance:export",
+    "library:read", "transport:read",
     "announcements:read", "calendar:read", "calendar:manage", "reports:read",
   ],
   TEACHER: [
@@ -181,10 +189,10 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ],
   STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
   PARENT: ["dashboard:read", "students:read", "attendance:read", "grades:read", "finance:read", "announcements:read", "calendar:read"],
-  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "reports:read"],
+  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "transport:read", "reports:read"],
   ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "admissions:read", "admissions:manage", "documents:manage", "reports:read", "announcements:read"],
   HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "reports:read", "announcements:read"],
-  LIBRARIAN: ["dashboard:read", "students:read", "reports:read", "announcements:read"],
+  LIBRARIAN: ["dashboard:read", "students:read", "library:read", "library:manage", "reports:read", "announcements:read"],
   IT_SUPPORT: ["dashboard:read", "users:read", "users:create", "users:update", "users:delete", "roles:read", "settings:read", "audit:read", "announcements:read"],
 }
 
@@ -1471,6 +1479,93 @@ async function main() {
   })
   await db.studentTransport.create({ data: { studentId: students[0].id, routeId: route.id, stopName: "Hadda center", feeAmount: 120000 } })
 
+  // ---------------------------------------------------------- phase 7: salaries, fee structures, payroll, transport & refunds demo
+  const round2 = (v: number) => Math.round(v * 100) / 100
+  for (const [i, emp] of employees.entries()) {
+    await db.employee.update({
+      where: { id: emp.id },
+      data: {
+        basicSalary: emp.isTeacher ? 380000 + i * 10000 : 320000 + i * 8000,
+        contractType: i % 5 === 4 ? "PART_TIME" : "FULL_TIME",
+      },
+    })
+  }
+
+  const phase7Year = activeYear
+  const phase7GradeLevels = gradeLevels
+  let structureCount = 0
+  if (phase7Year && phase7GradeLevels.length > 0) {
+    const tuition = feeTypes.find((f) => f.code === "TUI")!
+    const transport = feeTypes.find((f) => f.code === "TRA")!
+    for (const gl of phase7GradeLevels.slice(0, 4)) {
+      for (const [ft, amount] of [
+        [tuition, 350000 + gl.level * 20000],
+        [transport, 120000],
+      ] as const) {
+        await db.feeStructure.create({
+          data: { schoolId: school.id, academicYearId: phase7Year.id, gradeLevelId: gl.id, feeTypeId: ft.id, amount },
+        })
+        structureCount++
+      }
+    }
+  }
+
+  let payrollCount = 0
+  const activeEmployees = await db.employee.findMany({ where: { status: "ACTIVE" } })
+  if (activeEmployees.length > 0) {
+    const payslipRows = activeEmployees.map((e) => {
+      const basic = e.basicSalary ?? 0
+      const allowances = round2((basic * 10) / 100)
+      const net = round2(basic + allowances)
+      return { employeeId: e.id, basic, allowances, deductions: 0, net }
+    })
+    const run = await db.payrollRun.create({
+      data: {
+        schoolId: school.id,
+        month: "2026-11",
+        status: "PROCESSED",
+        totalGross: round2(payslipRows.reduce((s, p) => s + p.basic + p.allowances, 0)),
+        totalNet: round2(payslipRows.reduce((s, p) => s + p.net, 0)),
+        processedById: userByEmail["admin@faya.school"].id,
+        payslips: { create: payslipRows },
+      },
+    })
+    void run
+    payrollCount = payslipRows.length
+  }
+
+  // second vehicle/route + one more assignment so the transport tabs have data
+  const vehicle2 = await db.vehicle.create({
+    data: { schoolId: school.id, plateNo: "SA-24-2277", model: "Hyundai County 2022", capacity: 24, driverName: "Marim Qassem", driverPhone: "+967771234501" },
+  })
+  const route2 = await db.transportRoute.create({
+    data: { schoolId: school.id, vehicleId: vehicle2.id, name: "Route 2 - AlRawdah", nameAr: "خط 2 - الروضة", stops: JSON.stringify(["East gate", "AlRawdah street", "University road"]) },
+  })
+  await db.studentTransport.create({ data: { studentId: students[1].id, routeId: route2.id, stopName: "East gate", feeAmount: 130000 } })
+
+  // extra library loans: one active, one returned late with a fine
+  await db.bookLoan.create({
+    data: { bookId: books[1].id, studentId: students[1].id, borrowedAt: daysAgo(3), dueAt: daysAhead(11), returnedAt: null },
+  })
+  await db.bookLoan.create({
+    data: { bookId: books[2].id, studentId: students[2].id, borrowedAt: daysAgo(20), dueAt: daysAgo(6), returnedAt: daysAgo(2), fine: 4 },
+  })
+
+  // a pending refund on the first payment
+  const firstPayment = await db.payment.findFirst({ orderBy: { paidAt: "asc" } })
+  if (firstPayment) {
+    await db.refund.create({
+      data: {
+        schoolId: school.id,
+        paymentId: firstPayment.id,
+        amount: Math.min(50000, Math.floor(firstPayment.amount / 4)),
+        reason: "Sibling discount applied retroactively — partial refund.\nخصم أخ لطم تم تطبيقه بأثر رجعي — استرداد جزئي.",
+        status: "PENDING",
+        requestedById: userByEmail["admin@faya.school"].id,
+      },
+    })
+  }
+
   await db.setting.create({
     data: { schoolId: school.id, key: "platform", value: JSON.stringify({ launchedAt: new Date().toISOString(), version: "0.1.0", seeded: true }) },
   })
@@ -1485,6 +1580,7 @@ async function main() {
   console.log(`  classes: ${classes.length}, students: ${students.length} (${activeStudents.length} active), invoices: ${invoiceCounter}, payments: ${receiptCounter}`)
   console.log(`  phase5: courses: ${courseCount}, lessons: ${lessonCount}, messages: ${messageCount}, permissionRequests: ${permissionRequestCount}, appointments: ${appointmentCount}`)
   console.log(`  phase6: questions: ${questionCount}, examAttempts: ${attemptCount}`)
+  console.log(`  phase7: feeStructures: ${structureCount}, payrollPayslips: ${payrollCount}, books: ${books.length}, vehicles: 2`)
 }
 
 main()

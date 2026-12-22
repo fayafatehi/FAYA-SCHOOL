@@ -3,6 +3,9 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  Bus,
+  Library,
+  UsersRound,
   LayoutDashboard,
   Users,
   BriefcaseBusiness,
@@ -29,7 +32,7 @@ import { cn } from "@/lib/utils"
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon
   permission?: string
 }
@@ -65,6 +68,9 @@ export const NAV: NavGroup[] = [
     labelKey: "gOperations",
     items: [
       { href: "/admin/finance", labelKey: "finance", icon: Wallet, permission: "finance:read" },
+      { href: "/admin/library", labelKey: "library", icon: Library, permission: "library:read" },
+      { href: "/admin/transport", labelKey: "transport", icon: Bus, permission: "transport:read" },
+      { href: "/admin/hr", labelKey: "hr", icon: UsersRound, permission: "hr:read" },
       { href: "/admin/reports", labelKey: "reports", icon: FileBarChart2, permission: "reports:read" },
     ],
   },

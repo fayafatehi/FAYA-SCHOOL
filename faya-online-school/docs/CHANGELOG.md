@@ -259,6 +259,19 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
+## [Delivered] — 0.6.0 (Finance, HR, Library, Transportation)
+
+Delivered 2026-12-22 (Phase 7, multi-agent workflow).
+
+- Fee structures per academic year and grade level with invoice generation (transactional, duplicate-guarded).
+- Refund management: request with refundable-amount guard, approval workflow (PENDING → APPROVED → PAID), decision audit.
+- Per-student financial statements: invoices, payments, refunds, scholarships and outstanding totals.
+- Employee salaries and contract types; payroll runs generated from stored salaries with configurable allowance/deduction percentages, payslip-level adjustments and run processing (DRAFT → PROCESSED, totals recomputed, delete guarded).
+- Leave request approval surface for HR managers (approvals reuse the Phase 5 leave API).
+- Library: catalog with ISBN/categories/copy inventory, borrowing with availability control, returns with automatic overdue fines, library summary.
+- Transportation: vehicles, bilingual routes with stops, student assignment (one route per student, move semantics), capacity utilization summary.
+- New "operations" permission category (library/transport) and staff modules wiring; 62 permissions total.
+
 ## [Delivered] — 0.4.0 (LMS and Assignments)
 
 Delivered 2026-12-22 (Phase 6, part 1).

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Plus, Trash2, Wallet, Receipt, Landmark } from "lucide-react"
+import { Plus, Trash2, Wallet, Receipt, Landmark, Wand2, Pencil, Check, X, Banknote } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -18,6 +19,7 @@ import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
+import { maxRefundable } from "@/lib/finance-extras"
 
 interface FeeTypeRow {
   id: string
@@ -64,6 +66,60 @@ interface StudentOption {
   fullNameAr: string | null
   studentNo: string
 }
+interface AcademicYearOption {
+  id: string
+  name: string
+  nameAr: string
+  isActive: boolean
+}
+interface GradeLevelOption {
+  id: string
+  name: string
+  nameAr: string
+}
+interface StructureRow {
+  id: string
+  amount: number
+  isActive: boolean
+  feeTypeId: string
+  feeType: { id: string; code: string; name: string; nameAr: string; frequency: string }
+  gradeLevelId: string
+  gradeLevel: { id: string; name: string; nameAr: string }
+  academicYearId: string
+  academicYear: { id: string; name: string; nameAr: string }
+}
+interface RefundRow {
+  id: string
+  paymentId: string
+  amount: number
+  reason: string
+  status: string
+  createdAt: string
+  decidedAt: string | null
+  requestedBy: string | null
+  decidedBy: string | null
+  payment: {
+    id: string
+    receiptNo: string
+    amount: number
+    paidAt: string
+    invoiceNo: string
+    studentId: string
+    studentName: string
+    studentNameAr: string | null
+    studentNo: string
+  }
+  refundable: number
+}
+interface PaymentOption {
+  id: string
+  receiptNo: string
+  amount: number
+  invoiceNo: string
+  studentName: string
+  studentNameAr: string | null
+  studentNo: string
+}
 
 const INV_VARIANT: Record<string, "success" | "warning" | "destructive" | "info" | "secondary"> = {
   PAID: "success",
@@ -73,16 +129,27 @@ const INV_VARIANT: Record<string, "success" | "warning" | "destructive" | "info"
   DRAFT: "secondary",
   CANCELLED: "secondary",
 }
+const REFUND_VARIANT: Record<string, "success" | "warning" | "destructive" | "info" | "secondary"> = {
+  PENDING: "warning",
+  APPROVED: "info",
+  PAID: "success",
+  REJECTED: "destructive",
+}
 
 export function FinanceClient({
   students,
+  academicYears,
+  gradeLevels,
   canManage,
 }: {
   students: StudentOption[]
+  academicYears: AcademicYearOption[]
+  gradeLevels: GradeLevelOption[]
   canManage: boolean
 }) {
   const t = useT()
   const f = t.finance
+  const e = t.financeExtra
   const { locale } = useLocale()
   const { confirm, confirmDialog } = useConfirm()
 
@@ -107,6 +174,22 @@ export function FinanceClient({
   const [expenseForm, setExpenseForm] = useState({ category: "UTILITIES", description: "", amount: 0, spentAt: "" })
   const [saving, setSaving] = useState(false)
 
+  // fee structures
+  const [structures, setStructures] = useState<StructureRow[]>([])
+  const [structYear, setStructYear] = useState("")
+  const [structGrade, setStructGrade] = useState("")
+  const [structLoading, setStructLoading] = useState(false)
+  const [structDialog, setStructDialog] = useState(false)
+  const [structEdit, setStructEdit] = useState<StructureRow | null>(null)
+  const [structForm, setStructForm] = useState({ academicYearId: "", gradeLevelId: "", feeTypeId: "", amount: 0, isActive: true })
+
+  // refunds
+  const [refunds, setRefunds] = useState<RefundRow[]>([])
+  const [refundStatus, setRefundStatus] = useState("all")
+  const [refundDialog, setRefundDialog] = useState(false)
+  const [refundForm, setRefundForm] = useState({ paymentId: "", amount: 0, reason: "" })
+  const [paymentOptions, setPaymentOptions] = useState<PaymentOption[]>([])
+
   const loadAll = useCallback(
     async (page = 1) => {
       setLoading(true)
@@ -114,17 +197,19 @@ export function FinanceClient({
         const params = new URLSearchParams({ page: String(page), pageSize: "10" })
         if (invSearch) params.set("search", invSearch)
         if (invStatus !== "all") params.set("status", invStatus)
-        const [s, ft, inv, ex] = await Promise.all([
+        const [s, ft, inv, ex, rf] = await Promise.all([
           apiRequest<Summary>("/api/v1/finance?kind=summary"),
           apiRequest<FeeTypeRow[]>("/api/v1/finance?kind=fee-types"),
           apiRequest<{ meta: typeof invMeta; items: InvoiceRow[] }>(`/api/v1/finance?${params}`),
           apiRequest<ExpenseRow[]>("/api/v1/finance?kind=expenses"),
+          apiRequest<{ items: RefundRow[] }>("/api/v1/finance/refunds"),
         ])
         setSummary(s)
         setFeeTypes(ft)
         setInvoices(inv.items)
         setInvMeta(inv.meta)
         setExpenses(ex)
+        setRefunds(rf.items)
       } catch (e) {
         toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
       } finally {
@@ -251,6 +336,180 @@ export function FinanceClient({
     })
   }
 
+  // ------------------------------------------- fee structures & refunds
+
+  async function loadStructures() {
+    if (!structYear || !structGrade) return
+    setStructLoading(true)
+    try {
+      const params = new URLSearchParams({ academicYearId: structYear, gradeLevelId: structGrade })
+      const res = await apiRequest<{ items: StructureRow[] }>(`/api/v1/finance/fee-structures?${params}`)
+      setStructures(res.items)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setStructLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!structYear && academicYears.length > 0) {
+      setStructYear(academicYears.find((y) => y.isActive)?.id ?? academicYears[0].id)
+    }
+    if (!structGrade && gradeLevels.length > 0) setStructGrade(gradeLevels[0].id)
+  }, [academicYears, gradeLevels, structYear, structGrade])
+
+  useEffect(() => {
+    loadStructures()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [structYear, structGrade])
+
+  async function submitStructure(ev: React.FormEvent) {
+    ev.preventDefault()
+    setSaving(true)
+    try {
+      if (structEdit) {
+        await apiRequest(`/api/v1/finance/fee-structures/${structEdit.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ amount: Number(structForm.amount), isActive: structForm.isActive }),
+        })
+      } else {
+        await apiRequest("/api/v1/finance/fee-structures", {
+          method: "POST",
+          body: JSON.stringify({
+            academicYearId: structForm.academicYearId,
+            gradeLevelId: structForm.gradeLevelId,
+            feeTypeId: structForm.feeTypeId,
+            amount: Number(structForm.amount),
+          }),
+        })
+      }
+      toast.success(e.saved)
+      setStructDialog(false)
+      loadStructures()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function deleteStructure(row: StructureRow) {
+    confirm({
+      title: t.common.confirmDelete,
+      description: `${row.feeType.name} · ${row.gradeLevel.name}`,
+      onConfirm: async () => {
+        try {
+          await apiRequest(`/api/v1/finance/fee-structures/${row.id}`, { method: "DELETE" })
+          toast.success(t.common.deleted)
+          loadStructures()
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+        }
+      },
+    })
+  }
+
+  function generateInvoices() {
+    if (!structYear || !structGrade) return
+    const year = academicYears.find((y) => y.id === structYear)
+    const grade = gradeLevels.find((g) => g.id === structGrade)
+    confirm({
+      title: e.generateInvoices,
+      description: `${year?.name ?? ""} · ${grade?.name ?? ""}`,
+      onConfirm: async () => {
+        try {
+          const res = await apiRequest<{ invoices: number; items: number }>("/api/v1/finance/fee-structures/generate", {
+            method: "POST",
+            body: JSON.stringify({ academicYearId: structYear, gradeLevelId: structGrade }),
+          })
+          toast.success(`${e.invoicesGenerated}: ${res.invoices}`)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+        }
+      },
+    })
+  }
+
+  async function openRefundDialog() {
+    setRefundForm({ paymentId: "", amount: 0, reason: "" })
+    setRefundDialog(true)
+    try {
+      // Payment picker source: the existing invoices listing already embeds
+      // each invoice's payments, so no dedicated payments endpoint is needed.
+      const res = await apiRequest<{ items: InvoiceRow[] }>("/api/v1/finance?page=1&pageSize=100")
+      const opts: PaymentOption[] = []
+      for (const inv of res.items) {
+        for (const pm of inv.payments) {
+          opts.push({
+            id: pm.id,
+            receiptNo: pm.receiptNo,
+            amount: pm.amount,
+            invoiceNo: inv.invoiceNo,
+            studentName: inv.studentName,
+            studentNameAr: inv.studentNameAr,
+            studentNo: inv.studentNo,
+          })
+        }
+      }
+      setPaymentOptions(opts)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    }
+  }
+
+  function refundableFor(paymentId: string): number {
+    const pm = paymentOptions.find((p) => p.id === paymentId)
+    if (!pm) return 0
+    const mine = refunds.filter((r) => r.paymentId === paymentId).map((r) => ({ amount: r.amount, status: r.status }))
+    return maxRefundable({ amount: pm.amount, refunds: mine })
+  }
+
+  async function createRefund(ev: React.FormEvent) {
+    ev.preventDefault()
+    if (Number(refundForm.amount) > refundableFor(refundForm.paymentId)) {
+      toast.error(f.paymentExceeds)
+      return
+    }
+    setSaving(true)
+    try {
+      await apiRequest("/api/v1/finance/refunds", {
+        method: "POST",
+        body: JSON.stringify({ paymentId: refundForm.paymentId, amount: Number(refundForm.amount), reason: refundForm.reason }),
+      })
+      toast.success(e.saved)
+      setRefundDialog(false)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function decideRefund(refund: RefundRow, status: "APPROVED" | "REJECTED" | "PAID") {
+    try {
+      await apiRequest(`/api/v1/finance/refunds/${refund.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      })
+      toast.success(e.saved)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    }
+  }
+
+  function rejectRefund(refund: RefundRow) {
+    confirm({
+      title: e.rejectRefund,
+      description: refund.payment.receiptNo,
+      onConfirm: async () => {
+        await decideRefund(refund, "REJECTED")
+      },
+    })
+  }
+
   const outstanding = summary ? summary.invoicedTotal - summary.paidTotal : 0
   const CAT_LABELS: Record<string, string> = {
     SALARIES: f.catSalaries,
@@ -332,6 +591,8 @@ export function FinanceClient({
           <TabsTrigger value="invoices">{f.invoices}</TabsTrigger>
           <TabsTrigger value="fees">{f.fees}</TabsTrigger>
           <TabsTrigger value="expenses">{f.expenses}</TabsTrigger>
+          <TabsTrigger value="structures">{e.tabStructures}</TabsTrigger>
+          <TabsTrigger value="refunds">{e.tabRefunds}</TabsTrigger>
         </TabsList>
 
         {/* ----------------------------------------------- invoices */}
@@ -518,6 +779,208 @@ export function FinanceClient({
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ----------------------------------------------- fee structures */}
+        <TabsContent value="structures" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
+              <>
+                <Button
+                  onClick={() => {
+                    setStructEdit(null)
+                    setStructForm({ academicYearId: structYear, gradeLevelId: structGrade, feeTypeId: feeTypes[0]?.id ?? "", amount: 0, isActive: true })
+                    setStructDialog(true)
+                  }}
+                >
+                  <Plus className="size-4" /> {e.newStructure}
+                </Button>
+                <Button variant="outline" onClick={generateInvoices} disabled={!structYear || !structGrade}>
+                  <Wand2 className="size-4" /> {e.generateInvoices}
+                </Button>
+              </>
+            )}
+            <Select value={structYear} onValueChange={setStructYear}>
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {academicYears.map((y) => (
+                  <SelectItem key={y.id} value={y.id}>
+                    {locale === "ar" ? y.nameAr : y.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={structGrade} onValueChange={setStructGrade}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {gradeLevels.map((g) => (
+                  <SelectItem key={g.id} value={g.id}>
+                    {locale === "ar" ? g.nameAr : g.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Card className="py-0">
+            <CardContent className="py-0">
+              {structLoading ? (
+                <p className="text-muted-foreground px-3 py-6 text-center text-sm">{t.common.loading}</p>
+              ) : structures.length === 0 ? (
+                <p className="text-muted-foreground px-3 py-6 text-center text-sm">{e.noStructures}</p>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.feeType}</th>
+                      <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.gradeLevel}</th>
+                      <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.academicYear}</th>
+                      <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.structureAmount}</th>
+                      <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{t.common.status}</th>
+                      <th className="w-20 px-3 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {structures.map((s) => (
+                      <tr key={s.id} className="hover:bg-muted/40 border-b last:border-0">
+                        <td className="px-3 py-2.5">
+                          <span className="font-mono text-xs" dir="ltr">{s.feeType.code}</span>
+                          <span className="ms-2">{locale === "ar" ? s.feeType.nameAr : s.feeType.name}</span>
+                        </td>
+                        <td className="px-3 py-2.5">{locale === "ar" ? s.gradeLevel.nameAr : s.gradeLevel.name}</td>
+                        <td className="px-3 py-2.5">{locale === "ar" ? s.academicYear.nameAr : s.academicYear.name}</td>
+                        <td className="px-3 py-2.5">{formatMoney(s.amount, locale)}</td>
+                        <td className="px-3 py-2.5">
+                          <Badge variant={s.isActive ? "success" : "secondary"}>{s.isActive ? t.common.active : t.common.inactive}</Badge>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {canManage && (
+                            <div className="flex gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="size-7"
+                                onClick={() => {
+                                  setStructEdit(s)
+                                  setStructForm({ academicYearId: s.academicYearId, gradeLevelId: s.gradeLevelId, feeTypeId: s.feeTypeId, amount: s.amount, isActive: s.isActive })
+                                  setStructDialog(true)
+                                }}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => deleteStructure(s)}>
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ----------------------------------------------- refunds */}
+        <TabsContent value="refunds" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
+              <Button onClick={openRefundDialog}>
+                <Plus className="size-4" /> {e.newRefund}
+              </Button>
+            )}
+            <Select value={refundStatus} onValueChange={setRefundStatus}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.common.all}</SelectItem>
+                {Object.keys(REFUND_VARIANT).map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Card className="py-0">
+            <CardContent className="py-0">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.receiptNo}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.student}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.invoiceNo}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.refundAmount}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.refundReason}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{e.refundStatus}</th>
+                    <th className="text-muted-foreground w-56 px-3 py-2.5 text-start font-medium">{t.common.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {refunds
+                    .filter((r) => refundStatus === "all" || r.status === refundStatus)
+                    .map((r) => (
+                      <tr key={r.id} className="hover:bg-muted/40 border-b last:border-0">
+                        <td className="px-3 py-2.5 font-mono text-xs" dir="ltr">{r.payment.receiptNo}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-medium">{locale === "ar" && r.payment.studentNameAr ? r.payment.studentNameAr : r.payment.studentName}</div>
+                          <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                            {r.payment.studentNo}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-xs" dir="ltr">{r.payment.invoiceNo}</td>
+                        <td className="px-3 py-2.5">{formatMoney(r.amount, locale)}</td>
+                        <td className="text-muted-foreground max-w-48 truncate px-3 py-2.5" title={r.reason}>
+                          {r.reason}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <Badge variant={REFUND_VARIANT[r.status] ?? "secondary"}>{r.status}</Badge>
+                          {r.decidedBy && (
+                            <div className="text-muted-foreground mt-1 text-[10px]">{r.decidedBy}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {canManage && (
+                            <div className="flex flex-wrap gap-1">
+                              {r.status === "PENDING" && (
+                                <>
+                                  <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
+                                    <Check className="size-3.5" /> {e.approveRefund}
+                                  </Button>
+                                  <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
+                                    <X className="size-3.5" /> {e.rejectRefund}
+                                  </Button>
+                                </>
+                              )}
+                              {r.status === "APPROVED" && (
+                                <Button size="sm" variant="outline" onClick={() => decideRefund(r, "PAID")}>
+                                  <Banknote className="size-3.5" /> {e.markPaid}
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  {refunds.filter((r) => refundStatus === "all" || r.status === refundStatus).length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="text-muted-foreground px-3 py-6 text-center text-sm">
+                        {t.common.noResults}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </CardContent>
@@ -814,6 +1277,164 @@ export function FinanceClient({
               </Button>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={structDialog} onOpenChange={setStructDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.newStructure}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={submitStructure} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{e.academicYear}</Label>
+                <Select
+                  value={structForm.academicYearId}
+                  onValueChange={(v) => setStructForm({ ...structForm, academicYearId: v })}
+                  disabled={!!structEdit}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t.common.select} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {academicYears.map((y) => (
+                      <SelectItem key={y.id} value={y.id}>
+                        {locale === "ar" ? y.nameAr : y.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{e.gradeLevel}</Label>
+                <Select
+                  value={structForm.gradeLevelId}
+                  onValueChange={(v) => setStructForm({ ...structForm, gradeLevelId: v })}
+                  disabled={!!structEdit}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t.common.select} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {gradeLevels.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {locale === "ar" ? g.nameAr : g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{e.feeType}</Label>
+                <Select
+                  value={structForm.feeTypeId}
+                  onValueChange={(v) => setStructForm({ ...structForm, feeTypeId: v })}
+                  disabled={!!structEdit}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t.common.select} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {feeTypes.map((ft) => (
+                      <SelectItem key={ft.id} value={ft.id}>
+                        {ft.code} · {locale === "ar" ? ft.nameAr : ft.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{e.structureAmount}</Label>
+                <Input
+                  required
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  dir="ltr"
+                  value={structForm.amount}
+                  onChange={(ev) => setStructForm({ ...structForm, amount: Number(ev.target.value) })}
+                />
+              </div>
+            </div>
+            {structEdit && (
+              <label className="text-muted-foreground flex items-center gap-2 text-sm">
+                <Checkbox checked={structForm.isActive} onCheckedChange={(v) => setStructForm({ ...structForm, isActive: v === true })} />
+                {t.common.active}
+              </label>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setStructDialog(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving || (!structEdit && (!structForm.academicYearId || !structForm.gradeLevelId || !structForm.feeTypeId))}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={refundDialog} onOpenChange={setRefundDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.newRefund}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={createRefund} className="grid gap-3">
+            <div className="space-y-1.5">
+              <Label>{e.refundPayment}</Label>
+              <Select value={refundForm.paymentId} onValueChange={(v) => setRefundForm({ ...refundForm, paymentId: v, amount: 0 })}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t.common.select} />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {paymentOptions.map((pm) => (
+                    <SelectItem key={pm.id} value={pm.id} disabled={refundableFor(pm.id) <= 0}>
+                      {pm.receiptNo} · {pm.invoiceNo} · {locale === "ar" && pm.studentNameAr ? pm.studentNameAr : pm.studentName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{e.refundAmount}</Label>
+                <Input
+                  required
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  dir="ltr"
+                  value={refundForm.amount}
+                  onChange={(ev) => setRefundForm({ ...refundForm, amount: Number(ev.target.value) })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.balance}</Label>
+                <div className="font-display px-1 py-2 text-sm font-bold">
+                  {refundForm.paymentId ? formatMoney(refundableFor(refundForm.paymentId), locale) : "—"}
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{e.refundReason}</Label>
+              <Input
+                required
+                minLength={3}
+                maxLength={500}
+                value={refundForm.reason}
+                onChange={(ev) => setRefundForm({ ...refundForm, reason: ev.target.value })}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setRefundDialog(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving || !refundForm.paymentId}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 

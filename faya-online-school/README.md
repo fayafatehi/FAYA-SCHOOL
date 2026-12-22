@@ -2,7 +2,7 @@
 
 Bilingual (Arabic RTL / English LTR) School Management System + Learning Management System — a single secure platform connecting administrators, teachers, students, parents and finance.
 
-**Status: Phase 1–6 delivered (architecture, database, auth/RBAC, core administration, SIS & academics, portals, LMS & examinations).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
+**Status: Phase 1–7 delivered (architecture, database, auth/RBAC, core administration, SIS & academics, portals, LMS & examinations, finance/HR/library/transport).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
 
 ## Quick start
 
@@ -34,7 +34,7 @@ Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRE
 
 > Demo credentials only — rotate before any real deployment. MFA (TOTP) can be enabled per user; accounts lock for 15 minutes after 5 failed attempts.
 
-## What is implemented (Phase 1–6)
+## What is implemented (Phase 1–7)
 
 - **Public website** — bilingual hero, stats, programs, announcements, events, contact (all DB-driven).
 - **Authentication** — JWT httpOnly session, bcrypt passwords, account lockout, TOTP MFA, login audit.
@@ -52,7 +52,8 @@ Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRE
 - **LMS (Phase 6)** — courses & lessons (video/PDF materials), lesson progress bars with completion tracking, discussion forums with teacher answers, assignments with submissions/late tracking/grading/resubmission.
 - **Examinations (Phase 6)** — bilingual question bank (MCQ/true-false/short/essay), online exam delivery with server-enforced timer, autosave and auto-submission, per-attempt question/option randomization, automatic objective grading, manual grading queue with per-question scores, result publication & retake (reopen) controls.
 - **Grades & report cards (Phase 6)** — weighted assessment averages (configurable per class-subject), 4.0 GPA + letter grades, bilingual printable report cards (print-to-PDF) with rank and teacher comments, class performance analytics.
-- **Quality** — 106 Jest unit tests (RBAC, i18n parity, TOTP, finance/CSV math, grading engine, GPA bands, deterministic shuffling), Playwright smoke spec, seed script, audit trail on all mutations.
+- **Operations (Phase 7)** — fee structures + invoice generation, refunds with approval workflow, student statements, employee salaries/contracts, payroll runs & payslips, leave approvals, library (catalog/borrowing/fines), transportation (vehicles/routes/stops/assignments).
+- **Quality** — 146 Jest unit tests (RBAC, i18n parity, TOTP, finance/CSV math, grading engine, GPA bands, deterministic shuffling), Playwright smoke spec, seed script, audit trail on all mutations.
 
 ## Tech stack
 
