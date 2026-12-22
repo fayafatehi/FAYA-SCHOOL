@@ -134,6 +134,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         course.status === "PUBLISHED" && (course.classRoomId === null || course.classRoomId === scope?.classRoomId)
       if (!visible) return fail("NOT_FOUND", "Course not found", 404)
     } else if (kind === "PARENT") {
+      // parents keep their scope; completed flags are only computed for students
       const children = await getParentChildren(g.sub)
       const classIds = children.map((c) => c.classRoomId).filter((v): v is string => !!v)
       const visible =
@@ -141,6 +142,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       if (!visible) return fail("NOT_FOUND", "Course not found", 404)
     } else {
       return fail("FORBIDDEN", "Insufficient permissions", 403)
+    }
+
+    // Students additionally receive their lesson completion flags (Phase 6
+    // progress tracking) so the portal can render a progress bar.
+    let completedLessonIds: string[] = []
+    if (kind === "STUDENT") {
+      const scope = await getStudentScope(g.sub)
+      if (scope) {
+        const rows = await db.lessonProgress.findMany({
+          where: { studentId: scope.studentId, lesson: { courseId: id } },
+          select: { lessonId: true },
+        })
+        completedLessonIds = rows.map((r) => r.lessonId)
+      }
     }
 
     return ok({
@@ -160,6 +175,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         videoUrl: l.videoUrl,
         materialUrl: l.materialUrl,
         orderIndex: l.orderIndex,
+        completed: kind === "STUDENT" ? completedLessonIds.includes(l.id) : null,
       })),
     })
   })

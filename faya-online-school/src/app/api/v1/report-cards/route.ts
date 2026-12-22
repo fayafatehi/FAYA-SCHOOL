@@ -2,6 +2,7 @@
 // per-subject aggregation lines built from the term's GradeRecords.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
 import {
   hasPortalAdminRole,
   getTeacherEmployee,
@@ -74,35 +75,55 @@ export async function GET(req: Request) {
     const records = termIds.length
       ? await db.gradeRecord.findMany({
           where: { studentId, termId: { in: termIds } },
-          include: { classSubject: { include: { subject: { select: { name: true, nameAr: true } } } } },
+          include: {
+            classSubject: {
+              select: { id: true, weights: true, subject: { select: { name: true, nameAr: true } } },
+            },
+          },
         })
       : []
 
     return ok({
       items: cards.map((card) => {
-        const bySubject = new Map<string, { name: string; nameAr: string | null; pcts: number[] }>()
+        const bySubject = new Map<
+          string,
+          {
+            name: string
+            nameAr: string | null
+            weights: Record<string, number> | null
+            records: { type: string; score: number; maxScore: number }[]
+          }
+        >()
         for (const r of records) {
           if (r.termId !== card.termId) continue
           const agg = bySubject.get(r.classSubjectId) ?? {
             name: r.classSubject.subject.name,
             nameAr: r.classSubject.subject.nameAr,
-            pcts: [],
+            weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
+            records: [],
           }
-          agg.pcts.push(r.maxScore === 0 ? 0 : (r.score / r.maxScore) * 100)
+          agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
           bySubject.set(r.classSubjectId, agg)
         }
-        const lines = [...bySubject.entries()].map(([classSubjectId, agg]) => ({
-          classSubjectId,
-          subject: { name: agg.name, nameAr: agg.nameAr },
-          recordCount: agg.pcts.length,
-          average: Math.round((agg.pcts.reduce((sum, p) => sum + p, 0) / agg.pcts.length) * 10) / 10,
-        }))
+        const lines = [...bySubject.entries()].map(([classSubjectId, agg]) => {
+          const average = Math.round(weightedAverage(agg.records, agg.weights) * 10) / 10
+          return {
+            classSubjectId,
+            subject: { name: agg.name, nameAr: agg.nameAr },
+            recordCount: agg.records.length,
+            weighted: !!agg.weights,
+            average,
+            letter: letterFromPct(average),
+          }
+        })
         return {
           id: card.id,
           term: { id: card.term.id, name: card.term.name },
           totalScore: card.totalScore,
           average: card.average,
           rank: card.rank,
+          gpa: gpaFromPct(card.average),
+          letter: letterFromPct(card.average),
           comment: card.comment,
           publishedAt: card.publishedAt,
           lines,

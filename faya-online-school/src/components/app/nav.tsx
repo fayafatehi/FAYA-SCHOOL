@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils"
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "finance" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon
   permission?: string
 }
@@ -58,6 +58,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/academics", labelKey: "academics", icon: BookOpenText, permission: "academic:read" },
       { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
       { href: "/admin/attendance", labelKey: "attendance", icon: ClipboardCheck, permission: "attendance:read" },
+      { href: "/admin/lms", labelKey: "lms", icon: GraduationCap, permission: "lms:read" },
     ],
   },
   {

@@ -1,9 +1,10 @@
 "use client"
 
-import { useMemo } from "react"
-import { CalendarDays, Clock, Type } from "lucide-react"
+import { useMemo, useState } from "react"
+import { CalendarDays, Clock, LogIn, Type } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { PortalEmpty, PortalError, PortalLoading, PortalSection, loadJson, usePortalResource } from "@/components/app/portal/portal-shell"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import {
@@ -15,6 +16,7 @@ import {
   toDayKey,
   type ExamItem,
 } from "@/components/app/portal/student-shared"
+import { ExamRunner } from "@/components/app/portal/student-exam-runner"
 
 const EMPTY: ExamItem[] = []
 
@@ -26,6 +28,11 @@ export function StudentExams() {
 
   const exams = usePortalResource(async () => asItems<ExamItem>(await loadJson("/api/v1/exams")))
   const items = exams.data ?? EMPTY
+  const [activeExam, setActiveExam] = useState<ExamItem | null>(null)
+
+  if (activeExam) {
+    return <ExamRunner exam={activeExam} onBack={() => setActiveExam(null)} />
+  }
 
   const groups = useMemo(() => {
     const map = new Map<string, ExamItem[]>()
@@ -74,6 +81,9 @@ export function StudentExams() {
                       <Badge variant="info">
                         {e.totalScore}: <span dir="ltr">{ex.totalScore}</span>
                       </Badge>
+                      <Button size="sm" onClick={() => setActiveExam(ex)}>
+                        <LogIn className="size-3.5" /> {t.lmsAdmin.examStart}
+                      </Button>
                     </div>
                   </li>
                 ))}

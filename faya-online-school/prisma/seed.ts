@@ -1179,6 +1179,152 @@ async function main() {
     await createCourse(courseCsDraft, "DRAFT", genericLessons(courseCsDraft.subject.name, courseCsDraft.subject.nameAr))
   }
 
+  // ------------------------------------------------- phase 6: LMS & examinations demo
+  const studentUser = userByEmail["student@faya.school"]
+  const demoStudent = (await db.student.findUnique({ where: { userId: studentUser.id } })) ?? childA
+  let questionCount = 0
+  let attemptCount = 0
+
+  // assessment weights for weighted grading on a few class-subjects
+  for (const cls of classes.slice(0, 3)) {
+    const css = await db.classSubject.findMany({ where: { classRoomId: cls.id } })
+    for (const cs of css.slice(0, 2)) {
+      await db.classSubject.update({
+        where: { id: cs.id },
+        data: { weights: JSON.stringify({ QUIZ: 0.2, ASSIGNMENT: 0.2, MIDTERM: 0.3, FINAL: 0.2, PARTICIPATION: 0.1 }) },
+      })
+    }
+  }
+
+  // bilingual question bank across question types
+  const qbSeed: [string, string, string, string | null, string | null, number, string][] = [
+    ["MCQ", "What is the past tense of the verb 'to write'?", "ما هو الزمن الماضي للفعل 'يكتب'؟", JSON.stringify(["writed", "wrote", "written", "writing"]), "1", 2, "EASY"],
+    ["MCQ", "Which number completes the sequence: 2, 4, 8, 16, ...?", "أي رقم يكمل المتسلسلة: ٢، ٤، ٨، ١٦، ...؟", JSON.stringify(["24", "32", "20", "18"]), "1", 2, "EASY"],
+    ["MCQ", "Water boils at what temperature (°C) at sea level?", "عند أي درجة حرارة (°س) يغلي الماء عند مستوى سطح البحر؟", JSON.stringify(["90", "95", "100", "110"]), "2", 2, "EASY"],
+    ["TRUE_FALSE", "The Earth revolves around the Sun.", "تدور الأرض حول الشمس.", JSON.stringify(["True", "False"]), "0", 1, "EASY"],
+    ["TRUE_FALSE", "A triangle has four sides.", "للمثلث أربعة أضلاع.", JSON.stringify(["True", "False"]), "1", 1, "EASY"],
+    ["SHORT_ANSWER", "Name the largest planet in our solar system.", "اذكر أكبر كوكب في المجموعة الشمسية.", null, "Jupiter", 3, "MEDIUM"],
+    ["SHORT_ANSWER", "What is 25% of 200?", "ما هو 25% من 200؟", null, "50", 3, "MEDIUM"],
+    ["ESSAY", "Describe your favorite book and explain why you like it (3-5 sentences).", "صف كتابك المفضل واشرح سبب حبك له (٣-٥ جمل).", null, null, 5, "MEDIUM"],
+  ]
+  const defaultSubjectId = classes[0] ? (await db.classSubject.findFirst({ where: { classRoomId: classes[0].id } }))?.subjectId ?? null : null
+  const qbRows = await Promise.all(
+    qbSeed.map(([type, text, textAr, options, correctAnswer, points, difficulty]) =>
+      db.questionBank.create({
+        data: { schoolId: school.id, subjectId: defaultSubjectId, type, text, textAr, options, correctAnswer, points, difficulty },
+      })
+    )
+  )
+  questionCount = qbRows.length
+
+  // an online, delivered exam for the demo student's class with auto-graded MCQs
+  const demoClassId = demoStudent.currentClassRoomId ?? classes[0]?.id
+  if (demoClassId) {
+    const cs = await db.classSubject.findFirst({ where: { classRoomId: demoClassId }, include: { subject: true } })
+    const activeEnrollments = await db.enrollment.findMany({
+      where: { classRoomId: demoClassId, status: "ACTIVE" },
+      select: { studentId: true },
+    })
+    if (cs) {
+      const onlineExam = await db.exam.create({
+        data: {
+          schoolId: school.id,
+          termId: term1.id,
+          classRoomId: demoClassId,
+          subjectId: cs.subjectId,
+          title: `${cs.subject.name} Online Quiz`,
+          titleAr: `اختبار ${cs.subject.nameAr} الإلكتروني`,
+          type: "QUIZ",
+          examDate: daysAgo(2),
+          durationMin: 30,
+          totalScore: qbRows.reduce((sum, q) => sum + q.points, 0),
+          status: "PUBLISHED",
+          shuffleQuestions: true,
+          shuffleOptions: true,
+          createdById: teacherUser.id,
+          questions: {
+            create: qbRows.slice(0, 6).map((q, i) => ({ questionBankId: q.id, orderIndex: i, points: q.points })),
+          },
+        },
+        include: { questions: true },
+      })
+
+      // graded attempt for the demo student (5 of 6 objective points + essay pending grading)
+      const attemptAnswers: Record<string, string> = {}
+      const eqs = [...onlineExam.questions].sort((a, b) => a.orderIndex - b.orderIndex)
+      for (const [i, eq] of eqs.entries()) {
+        const qb = qbRows.find((q) => q.id === eq.questionBankId)
+        if (!qb) continue
+        if (qb.type === "MCQ" || qb.type === "TRUE_FALSE") {
+          const opts = JSON.parse(qb.options ?? "[]") as string[]
+          // student answers correctly on the first two, misses the third
+          attemptAnswers[eq.id] = i < 2 ? opts[Number(qb.correctAnswer ?? 0)] : opts[(Number(qb.correctAnswer ?? 0) + 1) % opts.length]
+        } else if (qb.type === "SHORT_ANSWER") {
+          attemptAnswers[eq.id] = i === 3 ? (qb.correctAnswer ?? "") : "not sure"
+        } else {
+          attemptAnswers[eq.id] = "My favorite book is a story about a brave explorer who travels the world."
+        }
+      }
+      await db.examResult.create({
+        data: {
+          examId: onlineExam.id,
+          studentId: demoStudent.id,
+          attemptNo: 1,
+          status: "SUBMITTED",
+          answers: JSON.stringify(attemptAnswers),
+          objectiveScore: 5,
+          score: null,
+          startedAt: daysAgo(2),
+          submittedAt: new Date(daysAgo(2).getTime() + 24 * 60 * 1000),
+        },
+      })
+      attemptCount++
+
+      // peer students get quick graded attempts so the grading queue stays small
+      for (const e of activeEnrollments.slice(0, 2)) {
+        if (e.studentId === demoStudent.id) continue
+        await db.examResult.create({
+          data: {
+            examId: onlineExam.id,
+            studentId: e.studentId,
+            attemptNo: 1,
+            status: "GRADED",
+            answers: "{}",
+            objectiveScore: 10,
+            score: 13,
+            published: true,
+            startedAt: daysAgo(2),
+            submittedAt: new Date(daysAgo(2).getTime() + 30 * 60 * 1000),
+            gradedAt: daysAgo(1),
+          },
+        })
+        attemptCount++
+      }
+
+      // discussion forum demo on the first published course of this class
+      const forumCourse = await db.course.findFirst({ where: { classRoomId: demoClassId, status: "PUBLISHED" } })
+      if (forumCourse) {
+        const thread = await db.discussionThread.create({
+          data: {
+            courseId: forumCourse.id,
+            authorId: studentUser.id,
+            authorRole: "STUDENT",
+            title: "Question about lesson 2 — سؤال عن الدرس الثاني",
+            body: "Could you explain the second example again? I did not understand the final step.\nهل يمكنك شرح المثال الثاني مرة أخرى؟ لم أفهم الخطوة الأخيرة.",
+          },
+        })
+        await db.discussionPost.create({
+          data: { threadId: thread.id, authorId: teacherUser.id, authorRole: "TEACHER", body: "Of course — the final step is just simplifying both sides. See the attached slide from lesson 2.\nبالتأكيد — الخطوة الأخيرة هي تبسيط الطرفين فقط.", isAnswer: true },
+        })
+        await db.lessonProgress.createMany({
+          data: (await db.lesson.findMany({ where: { course: { classRoomId: demoClassId } }, take: 3, orderBy: { orderIndex: "asc" } }))
+            .slice(0, 2)
+            .map((l) => ({ lessonId: l.id, studentId: demoStudent.id })),
+        })
+      }
+    }
+  }
+
   // direct messages between the demo parent and the demo teacher
   const messageData = [
     {
@@ -1338,6 +1484,7 @@ async function main() {
   console.log(`  users: ${userRecords.length}, roles: ${roleRecords.length}, permissions: ${permRecords.length}`)
   console.log(`  classes: ${classes.length}, students: ${students.length} (${activeStudents.length} active), invoices: ${invoiceCounter}, payments: ${receiptCounter}`)
   console.log(`  phase5: courses: ${courseCount}, lessons: ${lessonCount}, messages: ${messageCount}, permissionRequests: ${permissionRequestCount}, appointments: ${appointmentCount}`)
+  console.log(`  phase6: questions: ${questionCount}, examAttempts: ${attemptCount}`)
 }
 
 main()

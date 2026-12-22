@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
+import { weightedAverage } from "@/lib/grading"
 
 const generateSchema = z.object({
   termId: z.string().min(1),
@@ -47,25 +48,47 @@ export async function POST(req: Request) {
     const records = studentIds.length
       ? await db.gradeRecord.findMany({
           where: { studentId: { in: studentIds }, termId: body.termId, classSubject: { classRoomId: body.classRoomId } },
-          select: { studentId: true, score: true, maxScore: true },
+          select: { studentId: true, classSubjectId: true, type: true, score: true, maxScore: true },
         })
       : []
 
-    // Aggregate per student; students with zero records are skipped.
-    const byStudent = new Map<string, { totalScore: number; pcts: number[] }>()
+    // Per-subject weights (when configured) drive the weighted average.
+    const classSubjects = await db.classSubject.findMany({
+      where: { classRoomId: body.classRoomId },
+      select: { id: true, weights: true },
+    })
+    const weightsByCs = new Map(
+      classSubjects.map((cs) => [cs.id, cs.weights ? (JSON.parse(cs.weights) as Record<string, number>) : null])
+    )
+
+    // Aggregate per student, per class-subject; students with zero records are skipped.
+    const perStudentSubject = new Map<string, Map<string, { type: string; score: number; maxScore: number }[]>>()
+    const totalScoreByStudent = new Map<string, number>()
     for (const r of records) {
-      const agg = byStudent.get(r.studentId) ?? { totalScore: 0, pcts: [] }
-      agg.totalScore += r.score
-      agg.pcts.push(r.maxScore === 0 ? 0 : (r.score / r.maxScore) * 100)
-      byStudent.set(r.studentId, agg)
+      let bySubject = perStudentSubject.get(r.studentId)
+      if (!bySubject) {
+        bySubject = new Map()
+        perStudentSubject.set(r.studentId, bySubject)
+      }
+      const list = bySubject.get(r.classSubjectId) ?? []
+      list.push({ type: r.type, score: r.score, maxScore: r.maxScore })
+      bySubject.set(r.classSubjectId, list)
+      totalScoreByStudent.set(r.studentId, (totalScoreByStudent.get(r.studentId) ?? 0) + r.score)
     }
 
-    const ranked = [...byStudent.entries()]
-      .map(([studentId, agg]) => ({
-        studentId,
-        totalScore: agg.totalScore,
-        averagePct: Math.round((agg.pcts.reduce((sum, p) => sum + p, 0) / agg.pcts.length) * 10) / 10,
-      }))
+    const ranked = [...perStudentSubject.entries()]
+      .map(([studentId, bySubject]) => {
+        // Subject percentage first (weighted by assessment type), then the
+        // mean across subjects keeps every subject equally important.
+        const subjectPcts = [...bySubject.entries()].map(([csId, recs]) =>
+          weightedAverage(recs, weightsByCs.get(csId) ?? null)
+        )
+        const averagePct =
+          subjectPcts.length > 0
+            ? Math.round((subjectPcts.reduce((sum, p) => sum + p, 0) / subjectPcts.length) * 10) / 10
+            : 0
+        return { studentId, totalScore: totalScoreByStudent.get(studentId) ?? 0, averagePct }
+      })
       .sort((a, b) => b.averagePct - a.averagePct)
 
     const generator = await db.employee.findUnique({

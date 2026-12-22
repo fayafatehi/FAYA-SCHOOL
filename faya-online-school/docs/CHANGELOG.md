@@ -259,19 +259,27 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
-## [Planned] — 0.4.0 (LMS and Assignments)
+## [Delivered] — 0.4.0 (LMS and Assignments)
 
-Nothing below is implemented; all items are planned for future releases.
+Delivered 2026-12-22 (Phase 6, part 1).
 
-- Courses, lessons, and course materials with S3-backed attachments.
-- Assignments, student submissions, and due dates.
-- Teacher portal deepening; student portal expansion (courses, lessons, homework).
+- Course management (class-based enrollment, categories via subject, publish/draft states) and lesson management with video, audio/PDF, and document material links.
+- Lesson progress tracking with per-course completion bars; course discussion forums with student questions, replies, teacher answers and thread resolution.
+- Assignments authoring, online submissions (text and file) with late tracking, grading, feedback and resubmission (attempt counter).
+- Homework reminders through in-app notifications; completion status per class.
 
-## [Planned] — 0.5.0 (Examinations and Report Cards)
+## [Delivered] — 0.5.0 (Examinations and Report Cards)
 
-- Examination management: schedules, question banks, and online examinations.
-- Grades and assessment records with weighted evaluation schemes.
-- Bilingual report cards (PDF generation) published to parents.
+Delivered 2026-12-22 (Phase 6, part 2).
+
+- Examination engine: creation with bilingual titles, scheduling, online delivery with a server-enforced countdown, incremental answer autosave and auto-submission at zero.
+- Bilingual question bank (MCQ, true/false, short answer, essay) with difficulty and points; per-exam question attachment with synced totals.
+- Randomized question and option order per attempt (seeded Fisher-Yates); answers stored as option values so re-shuffling never corrupts grading; correct answers never leave the server during delivery.
+- Automatic grading for objective questions; manual grading queue for essays with per-question scoring and final-score override.
+- Result publication controls (publish/unpublish) and re-examination management (reopen for retake; best attempt surfaces in portals).
+- Weighted grade capture (configurable per class-subject assessment weights) with 4.0 GPA and letter-grade mapping.
+- Bilingual printable report cards (print-to-PDF) with subject lines, rank, GPA and teacher comments; publication gating for students and parents.
+- Class performance analytics: per-subject weighted averages, letter distributions, exam summaries (staff-only, teacher-scoped).
 
 ## [Planned] — 0.6.0 (Finance and HR Deepening)
 

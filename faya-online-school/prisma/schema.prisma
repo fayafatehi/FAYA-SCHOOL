@@ -136,6 +136,8 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   uploadedDocuments   StudentDocument[]      @relation("DocumentUploader")
   disciplineReports   DisciplineRecord[]     @relation("DisciplineReporter")
   attendanceApprovals AttendanceRecord[]     @relation("AttendanceApprovals")
+  discussionThreads   DiscussionThread[]     @relation("ThreadAuthor")
+  discussionPosts     DiscussionPost[]       @relation("PostAuthor")
 }
 
 model Role {
@@ -333,6 +335,7 @@ model ClassSubject {
   classRoomId String
   subjectId   String
   teacherId   String?
+  weights     String?
 
   classRoom    ClassRoom       @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
   subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
@@ -400,6 +403,7 @@ model Student {
   examResults          ExamResult[]
   gradeRecords         GradeRecord[]
   reportCards          ReportCard[]
+  lessonProgress       LessonProgress[]
 permissionRequests   PermissionRequest[]
   appointments         Appointment[]
   invoices             Invoice[]
@@ -660,6 +664,7 @@ model Course {
   subject   Subject    @relation(fields: [subjectId], references: [id])
   teacher   Employee?  @relation(fields: [teacherId], references: [id])
   lessons   Lesson[]
+  threads   DiscussionThread[]
 
   @@index([schoolId])
 }
@@ -674,9 +679,23 @@ model Lesson {
   materialUrl String?
   orderIndex  Int     @default(0)
 
-  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress LessonProgress[]
 
   @@index([courseId])
+}
+
+model LessonProgress {
+  id          String   @id @default(cuid())
+  lessonId    String
+  studentId   String
+  completedAt DateTime @default(now())
+
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([lessonId, studentId])
+  @@index([studentId])
 }
 
 model Assignment {
@@ -712,6 +731,7 @@ model Submission {
   score        Float?
   feedback     String?
   status       String    @default("PENDING")
+  attemptNo    Int       @default(1)
 
   assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   student    Student    @relation(fields: [studentId], references: [id])
@@ -757,6 +777,8 @@ model Exam {
   durationMin Int      @default(60)
   totalScore  Int      @default(100)
   status      String   @default("SCHEDULED")
+  shuffleQuestions Boolean @default(false)
+  shuffleOptions   Boolean @default(false)
   createdById String?
 
   school    School         @relation(fields: [schoolId], references: [id])
@@ -784,18 +806,61 @@ model ExamQuestion {
 }
 
 model ExamResult {
-  id        String  @id @default(cuid())
-  examId    String
-  studentId String
-  score     Float?
-  grade     String?
-  published Boolean @default(false)
+  id             String    @id @default(cuid())
+  examId         String
+  studentId      String
+  score          Float?
+  grade          String?
+  published      Boolean   @default(false)
+  status         String    @default("GRADED")
+  attemptNo      Int       @default(1)
+  answers        String?
+  objectiveScore Float?
+  startedAt      DateTime?
+  submittedAt    DateTime?
+  gradedAt       DateTime?
 
   exam    Exam    @relation(fields: [examId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id])
 
-  @@unique([examId, studentId])
+  @@unique([examId, studentId, attemptNo])
   @@index([studentId])
+}
+
+// -----------------------------------------------------------------------------
+// Domain: LMS interaction (Phase 6) — lesson progress and course forums
+// -----------------------------------------------------------------------------
+
+model DiscussionThread {
+  id           String   @id @default(cuid())
+  courseId     String
+  authorId     String
+  authorRole   String
+  title        String
+  body         String
+  resolved     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  course Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  author User            @relation("ThreadAuthor", fields: [authorId], references: [id])
+  posts  DiscussionPost[]
+
+  @@index([courseId])
+}
+
+model DiscussionPost {
+  id           String   @id @default(cuid())
+  threadId     String
+  authorId     String
+  authorRole   String
+  body         String
+  isAnswer     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  thread DiscussionThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author User             @relation("PostAuthor", fields: [authorId], references: [id])
+
+  @@index([threadId])
 }
 
 // -----------------------------------------------------------------------------

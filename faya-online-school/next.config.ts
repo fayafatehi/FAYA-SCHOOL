@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Self-contained server bundle (server.js + traced node_modules) used by
+  // the deployment stage; plain `next start` still works locally.
+  output: "standalone",
 };
 
 export default nextConfig;

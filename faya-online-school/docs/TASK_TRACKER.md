@@ -47,13 +47,13 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 3 | Core administration | 19 | 19 | 0 | Complete |
 | 4 | Student and academic management | 14 | 14 | 0 | Complete |
 | 5 | Teacher, student, and parent portals | 10 | 10 | 0 | Complete |
-| 6 | LMS and examinations | 16 | 0 | 16 | Not started |
+| 6 | LMS and examinations | 16 | 16 | 0 | Complete |
 | 7 | Finance, HR, library, transport | 17 | 0 | 17 | Not started |
 | 8 | Integrations and notifications | 12 | 0 | 12 | Not started |
 | 9 | Testing and security | 15 | 0 | 15 | Not started |
 | 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
 | FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
-| **Total** | | **149** | **63** | **86** | |
+| **Total** | | **149** | **79** | **70** | |
 
 ---
 
@@ -189,35 +189,35 @@ Phase weeks 13-16 · Milestones M4-M5 · Status: **Complete** (2026-12-22).
 
 ## 9. Phase 6 — LMS and Examinations
 
-Phase weeks 15-18 · Milestone M5 · Status: **Not started** (all items Planned).
+Phase weeks 15-18 · Milestone M5 · Status: **Complete** (2026-12-22).
 
 ### 9.1 Learning content
 
-- [ ] P6-01 | Course management with categories and class-based enrollment | AI Agent | Planned
-- [ ] P6-02 | Lesson management: video, audio, PDF, and document content | AI Agent | Planned
-- [ ] P6-03 | Lesson progress and course completion tracking | AI Agent | Planned
-- [ ] P6-04 | Discussion forums, student questions, and teacher feedback | AI Agent | Planned
+- [x] P6-01 | Course management with categories and class-based enrollment | AI Agent | Done
+- [x] P6-02 | Lesson management: video, audio, PDF, and document content | AI Agent | Done
+- [x] P6-03 | Lesson progress and course completion tracking | AI Agent | Done
+- [x] P6-04 | Discussion forums, student questions, and teacher feedback | AI Agent | Done
 
 ### 9.2 Assignments
 
-- [ ] P6-05 | Assignments authoring UI with attachments and deadlines | AI Agent | Planned
-- [ ] P6-06 | Online submission workflow (file and text) with late tracking | AI Agent | Planned
-- [ ] P6-07 | Assignment grading, feedback, and resubmission | AI Agent | Planned
-- [ ] P6-08 | Homework reminders and completion reports | AI Agent | Planned
+- [x] P6-05 | Assignments authoring UI with attachments and deadlines | AI Agent | Done
+- [x] P6-06 | Online submission workflow (file and text) with late tracking | AI Agent | Done
+- [x] P6-07 | Assignment grading, feedback, and resubmission | AI Agent | Done
+- [x] P6-08 | Homework reminders and completion reports | AI Agent | Done
 
 ### 9.3 Examinations
 
-- [ ] P6-09 | Examination engine: creation, scheduling, delivery, duration, auto-submission | AI Agent | Planned
-- [ ] P6-10 | Question bank with bilingual content and all question types | AI Agent | Planned
-- [ ] P6-11 | Randomized questions and answers with examination security controls | AI Agent | Planned
-- [ ] P6-12 | Automatic grading for objective questions; manual grading queue | AI Agent | Planned
-- [ ] P6-13 | Result publication controls and re-examination management | AI Agent | Planned
+- [x] P6-09 | Examination engine: creation, scheduling, delivery, duration, auto-submission | AI Agent | Done
+- [x] P6-10 | Question bank with bilingual content and all question types | AI Agent | Done
+- [x] P6-11 | Randomized questions and answers with examination security controls | AI Agent | Done
+- [x] P6-12 | Automatic grading for objective questions; manual grading queue | AI Agent | Done
+- [x] P6-13 | Result publication controls and re-examination management | AI Agent | Done
 
 ### 9.4 Grades and reporting
 
-- [ ] P6-14 | Grade capture with weighted grading and GPA calculation | AI Agent | Planned
-- [ ] P6-15 | Bilingual PDF report cards with teacher comments | AI Agent | Planned
-- [ ] P6-16 | Class rankings with configurable privacy and performance analytics | AI Agent | Planned
+- [x] P6-14 | Grade capture with weighted grading and GPA calculation | AI Agent | Done
+- [x] P6-15 | Bilingual PDF report cards with teacher comments | AI Agent | Done
+- [x] P6-16 | Class rankings with configurable privacy and performance analytics | AI Agent | Done
 
 ---
 
@@ -357,3 +357,4 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
 | 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |
 | 2026-12-22 | Phase 5 (Teacher, Student, and Parent Portals) marked complete: P5-01 to P5-10 set to Done and the phase status set to Complete. Progress summary updated to 63 Done / 86 Planned. |
+| 2026-12-22 | Phase 6 (LMS and Examinations) marked complete: P6-01 to P6-16 set to Done and the phase status set to Complete. Examination engine (delivery, server-enforced duration, randomized questions/options, auto-grading, manual grading queue, publication and retake controls), bilingual question bank, lesson progress, course forums, weighted grading with GPA, bilingual printable report cards, and class performance analytics delivered. Progress summary updated to 79 Done / 70 Planned. |

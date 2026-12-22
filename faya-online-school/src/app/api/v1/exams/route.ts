@@ -1,5 +1,8 @@
+import { z } from "zod"
+
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
 import {
   PORTAL_ADMIN_ROLES,
   getTeacherEmployee,
@@ -75,7 +78,8 @@ export async function GET(req: Request) {
       const scope = await getStudentScope(session.sub)
       if (!scope || !scope.classRoomId) return ok({ items: [] })
       scoped.classRoomId = scope.classRoomId
-      scoped.status = { in: ["SCHEDULED", "PUBLISHED"] }
+      // CLOSED exams stay listed so published results remain visible.
+      scoped.status = { in: ["SCHEDULED", "PUBLISHED", "CLOSED"] }
     } else if (viewer === "PARENT") {
       const children = await getParentChildren(session.sub)
       if (studentId) {
@@ -88,7 +92,7 @@ export async function GET(req: Request) {
         if (classIds.length === 0) return ok({ items: [] })
         scoped.classRoomId = { in: classIds }
       }
-      scoped.status = { in: ["SCHEDULED", "PUBLISHED"] }
+      scoped.status = { in: ["SCHEDULED", "PUBLISHED", "CLOSED"] }
     } else {
       return fail("FORBIDDEN", "Not allowed", 403)
     }
@@ -117,5 +121,100 @@ export async function GET(req: Request) {
         subject: { name: e.subject.name, nameAr: e.subject.nameAr },
       })),
     })
+  })
+}
+
+const createSchema = z.object({
+  termId: z.string().min(1),
+  classRoomId: z.string().min(1),
+  subjectId: z.string().min(1),
+  title: z.string().trim().min(1).max(150),
+  titleAr: z.string().trim().max(150).optional(),
+  type: z.enum(["QUIZ", "MIDTERM", "FINAL", "PRACTICE"]).default("QUIZ"),
+  examDate: z.coerce.date(),
+  durationMin: z.number().int().min(5).max(300).default(60),
+  totalScore: z.number().int().min(1).max(1000).default(100),
+  shuffleQuestions: z.boolean().default(false),
+  shuffleOptions: z.boolean().default(false),
+  status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).default("SCHEDULED"),
+  questionIds: z.array(z.string().min(1)).max(100).optional(),
+})
+
+/** POST /api/v1/exams — create an exam (and optionally attach bank questions). */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "exams:manage")
+    if (isGuardFailure(g)) return g.response
+    const session = g.session
+    const kind = viewerKind(session.roles)
+
+    const body = createSchema.parse(await req.json())
+
+    const [term, classRoom, subject] = await Promise.all([
+      db.term.findUnique({ where: { id: body.termId }, select: { id: true } }),
+      db.classRoom.findUnique({ where: { id: body.classRoomId }, select: { id: true } }),
+      db.subject.findUnique({ where: { id: body.subjectId }, select: { id: true } }),
+    ])
+    if (!term) return fail("NOT_FOUND", "Term not found", 404)
+    if (!classRoom) return fail("NOT_FOUND", "Class not found", 404)
+    if (!subject) return fail("NOT_FOUND", "Subject not found", 404)
+
+    // Teachers may only create exams for their own class+subject.
+    if (kind === "TEACHER") {
+      const employee = await getTeacherEmployee(session.sub)
+      if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
+      const teaches = await db.classSubject.findFirst({
+        where: { classRoomId: body.classRoomId, subjectId: body.subjectId, teacherId: employee.id },
+        select: { id: true },
+      })
+      if (!teaches) return fail("FORBIDDEN", "You can only create exams for your own class subjects", 403)
+    } else if (kind !== "ADMIN") {
+      return fail("FORBIDDEN", "Insufficient permissions", 403)
+    }
+
+    // Validate attached questions come from this school's bank.
+    let questions: { questionBankId: string; orderIndex: number; points: number }[] = []
+    if (body.questionIds && body.questionIds.length > 0) {
+      const bank = await db.questionBank.findMany({ where: { id: { in: body.questionIds } } })
+      if (bank.length !== body.questionIds.length) return fail("NOT_FOUND", "One or more questions were not found", 404)
+      const pointsTotal = bank.reduce((sum, q) => sum + q.points, 0)
+      questions = body.questionIds.map((id, i) => ({ questionBankId: id, orderIndex: i, points: bank.find((q) => q.id === id)?.points ?? 1 }))
+      // Keep the exam total in sync with the attached question points.
+      if (pointsTotal > 0) body.totalScore = pointsTotal
+    }
+
+    const school = await db.school.findFirst()
+    if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
+    const exam = await db.exam.create({
+      data: {
+        schoolId: school.id,
+        termId: body.termId,
+        classRoomId: body.classRoomId,
+        subjectId: body.subjectId,
+        title: body.title,
+        titleAr: body.titleAr || null,
+        type: body.type,
+        examDate: body.examDate,
+        durationMin: body.durationMin,
+        totalScore: body.totalScore,
+        status: body.status,
+        shuffleQuestions: body.shuffleQuestions,
+        shuffleOptions: body.shuffleOptions,
+        createdById: session.sub,
+        questions: { create: questions },
+      },
+    })
+
+    await logAudit({
+      userId: session.sub,
+      action: "CREATE",
+      entity: "Exam",
+      entityId: exam.id,
+      meta: { termId: body.termId, classRoomId: body.classRoomId, subjectId: body.subjectId, questionCount: questions.length },
+      ip: getClientIp(req),
+    })
+
+    return ok({ id: exam.id }, 201)
   })
 }
