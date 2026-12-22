@@ -64,6 +64,9 @@ permissionRequests PermissionRequest[]
   appointments       Appointment[]
   feeStructures      FeeStructure[]
   refunds            Refund[]
+  messageTemplates   MessageTemplate[]
+  notificationDeliveries NotificationDelivery[]
+  webhookSubscriptions   WebhookSubscription[]
 }
 
 model Branch {
@@ -142,6 +145,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   discussionPosts     DiscussionPost[]       @relation("PostAuthor")
   refundsRequested    Refund[]               @relation("RefundRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
+  deliveries          NotificationDelivery[]
 }
 
 model Role {
@@ -1096,6 +1100,89 @@ model Event {
   school School @relation(fields: [schoolId], references: [id])
 
   @@index([startAt])
+}
+
+// -----------------------------------------------------------------------------
+// Domain: Integrations & Notifications (Phase 8)
+// -----------------------------------------------------------------------------
+
+model MessageTemplate {
+  id        String  @id @default(cuid())
+  schoolId  String
+  code      String
+  name      String
+  channel   String  @default("ANY")
+  subjectEn String?
+  subjectAr String?
+  bodyEn    String
+  bodyAr    String
+  variables String?  // JSON string[] of variable names, e.g. ["studentName","amount"]
+  isSystem  Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+}
+
+model NotificationDelivery {
+  id         String    @id @default(cuid())
+  schoolId   String
+  userId     String?   // in-app recipient (Notification row), null for external
+  channel    String    // EMAIL | SMS | WHATSAPP | PUSH
+  provider   String    // console | http | smtp...
+  recipient  String?   // email address or phone number
+  templateCode String?
+  subject    String?
+  body       String
+  status     String    @default("QUEUED") // QUEUED | SENT | SIMULATED | FAILED
+  error      String?
+  attempts   Int       @default(0)
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  school School @relation(fields: [schoolId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@index([schoolId])
+  @@index([status])
+  @@index([channel])
+}
+
+model WebhookSubscription {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String
+  url       String
+  secret    String
+  events    String   // JSON string[] of event names, ["*"] for all
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  school     School           @relation(fields: [schoolId], references: [id])
+  deliveries WebhookDelivery[]
+
+  @@index([schoolId])
+}
+
+model WebhookDelivery {
+  id             String    @id @default(cuid())
+  subscriptionId String
+  event          String
+  payload        String    // JSON
+  status         String    @default("PENDING") // PENDING | SUCCESS | FAILED
+  attempts       Int       @default(0)
+  responseStatus Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+  @@index([status])
 }
 
 // -----------------------------------------------------------------------------

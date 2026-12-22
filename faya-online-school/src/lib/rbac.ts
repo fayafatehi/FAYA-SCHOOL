@@ -18,6 +18,7 @@ export const PERMISSION_CATEGORIES = [
   "finance",
   "operations",
   "communication",
+  "integrations",
   "administration",
 ] as const
 
@@ -76,6 +77,12 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "library:read", name: "View library", nameAr: "عرض المكتبة", category: "operations" },
   { key: "library:manage", name: "Manage library", nameAr: "إدارة المكتبة", category: "operations" },
   { key: "transport:read", name: "View transportation", nameAr: "عرض النقل المدرسي", category: "operations" },
+
+  { key: "notify:read", name: "View notification center", nameAr: "عرض مركز الإشعارات", category: "integrations" },
+  { key: "notify:send", name: "Send notifications", nameAr: "إرسال الإشعارات", category: "integrations" },
+  { key: "integrations:manage", name: "Manage integrations", nameAr: "إدارة التكاملات", category: "integrations" },
+  { key: "webhooks:read", name: "View webhooks", nameAr: "عرض خطافات الويب", category: "integrations" },
+  { key: "webhooks:manage", name: "Manage webhooks", nameAr: "إدارة خطافات الويب", category: "integrations" },
   { key: "transport:manage", name: "Manage transportation", nameAr: "إدارة النقل المدرسي", category: "operations" },
 
   { key: "announcements:read", name: "View announcements", nameAr: "عرض الإعلانات", category: "communication" },
@@ -114,6 +121,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "finance:read", "finance:manage", "finance:export",
     "library:read", "library:manage", "transport:read", "transport:manage",
     "hr:read", "hr:manage",
+    "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
     "roles:read", "settings:read", "settings:manage", "audit:read",
@@ -125,6 +133,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "academic:read", "classes:read", "subjects:read", "timetable:read",
     "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "library:read", "transport:read", "hr:read",
+    "notify:read", "notify:send",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],
@@ -138,6 +147,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "assignments:read", "assignments:manage",
     "attendance:read", "attendance:export",
     "library:read", "transport:read",
+    "notify:read", "notify:send",
     "announcements:read", "calendar:read", "calendar:manage", "reports:read",
   ],
   TEACHER: [
@@ -163,7 +173,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ACCOUNTANT: [
     "dashboard:read",
     "students:read", "finance:read", "finance:manage", "finance:export",
-    "transport:read", "reports:read",
+    "transport:read", "notify:read", "notify:send", "reports:read",
   ],
   ADMISSION_OFFICER: [
     "dashboard:read",
@@ -175,7 +185,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   HR_MANAGER: [
     "dashboard:read",
     "staff:read", "staff:create", "staff:update", "staff:delete",
-    "hr:read", "hr:manage", "reports:read", "announcements:read",
+    "hr:read", "hr:manage", "notify:read", "notify:send", "reports:read", "announcements:read",
   ],
   LIBRARIAN: [
     "dashboard:read",

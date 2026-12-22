@@ -1,0 +1,382 @@
+import { z } from "zod"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+import { renderTemplate, pickTemplateLocale, sendChannelMessage, sendInApp, type Channel } from "@/lib/notify"
+import { dueWindow, formatMoney, reminderTargets, isoDate, type ReminderTargetRow } from "@/lib/reminders"
+
+const KINDS = ["FEES", "EXAMS", "HOMEWORK", "EVENTS"] as const
+type ReminderKind = (typeof KINDS)[number]
+
+const MAX_SENDS = 200
+
+type TargetRow = ReminderTargetRow & {
+  parentUserId: string | null
+  name: string
+  studentName: string | null
+  payload: Record<string, string | number>
+}
+
+type InlineTemplate = {
+  subjectEn: string
+  subjectAr: string
+  bodyEn: string
+  bodyAr: string
+}
+
+type TemplateRow = {
+  subjectEn?: string | null
+  subjectAr?: string | null
+  bodyEn: string
+  bodyAr: string
+}
+
+// Homework and events have no system template — inline bilingual copy instead.
+const HOMEWORK_MESSAGE: InlineTemplate = {
+  subjectEn: "Homework due: {{title}}",
+  subjectAr: "واجب مستحق: {{titleAr}}",
+  bodyEn: 'Dear parent, the homework "{{title}}" in {{subject}} for {{studentName}} is due on {{dueDate}}. Please make sure it is submitted on time.',
+  bodyAr: 'ولي الأمر المحترم، واجب "{{titleAr}}" في مادة {{subjectAr}} الخاص بالطالب {{studentName}} يستحق في {{dueDate}}. نرجو ضمان التسليم في الوقت المحدد.',
+}
+
+const EVENTS_MESSAGE: InlineTemplate = {
+  subjectEn: "Upcoming event: {{title}}",
+  subjectAr: "فعالية قادمة: {{titleAr}}",
+  bodyEn: 'Dear parent, the event "{{title}}" starts on {{date}}. You are warmly invited to attend.',
+  bodyAr: 'ولي الأمر المحترم، تبدأ فعاليتنا "{{titleAr}}" في {{date}}. نرحب بحضوركم.',
+}
+
+// Fallbacks (mirroring the seeded system templates) in case a template row is missing.
+const FEE_FALLBACK: InlineTemplate = {
+  subjectEn: "Fee reminder — {{studentName}}",
+  subjectAr: "تذكير بالرسوم — {{studentName}}",
+  bodyEn: "Dear parent, the invoice for {{studentName}} ({{amount}}) is due on {{dueDate}}. Please settle it at the school finance office.",
+  bodyAr: "ولي الأمر المحترم، الفاتورة الخاصة بالطالب {{studentName}} بمبلغ {{amount}} تستحق في {{dueDate}}. نرجو السداد في مكتب المالية.",
+}
+
+const EXAM_FALLBACK: InlineTemplate = {
+  subjectEn: "Upcoming exam: {{examTitle}}",
+  subjectAr: "اختبار قادم: {{examTitle}}",
+  bodyEn: "Dear parent, {{studentName}} has {{examTitle}} on {{examDate}}. Please make sure the revision plan is followed.",
+  bodyAr: "ولي الأمر المحترم، لدى الطالب {{studentName}} اختبار {{examTitle}} بتاريخ {{examDate}}. نرجو المتابعة وفق خطة المراجعة.",
+}
+
+const CHANNEL_BY_KIND: Record<ReminderKind, Channel> = {
+  FEES: "SMS",
+  EXAMS: "EMAIL",
+  HOMEWORK: "SMS",
+  EVENTS: "EMAIL",
+}
+
+function fmtDateTime(d: Date): string {
+  return d.toISOString().slice(0, 16).replace("T", " ")
+}
+
+type GuardianLink = {
+  guardian: { id: string; fullName: string; phone: string | null; email: string | null; userId: string | null }
+}
+
+/** Guardians grouped per student, for the "student + their guardians" target model. */
+async function guardiansByStudent(studentIds: string[]): Promise<Map<string, GuardianLink[]>> {
+  const map = new Map<string, GuardianLink[]>()
+  if (studentIds.length === 0) return map
+  const links = await db.studentGuardian.findMany({
+    where: { studentId: { in: studentIds } },
+    select: {
+      studentId: true,
+      guardian: { select: { id: true, fullName: true, phone: true, email: true, userId: true } },
+    },
+  })
+  for (const link of links) {
+    const list = map.get(link.studentId) ?? []
+    list.push(link)
+    map.set(link.studentId, list)
+  }
+  return map
+}
+
+async function studentsOfClass(classIds: string[]) {
+  if (classIds.length === 0) return []
+  return db.student.findMany({
+    where: { currentClassRoomId: { in: classIds }, status: "ACTIVE" },
+    select: { id: true, fullName: true, fullNameAr: true, currentClassRoomId: true },
+  })
+}
+
+/** Collect raw target rows (student-guardian pairs with contact + template payload). */
+async function collectRows(kind: ReminderKind, schoolId: string, win: { start: Date; end: Date }): Promise<TargetRow[]> {
+  if (kind === "FEES") {
+    const invoices = await db.invoice.findMany({
+      where: { schoolId, status: { notIn: ["PAID", "CANCELLED"] }, dueDate: { gte: win.start, lte: win.end } },
+      select: {
+        studentId: true,
+        total: true,
+        paid: true,
+        dueDate: true,
+        student: { select: { fullName: true, fullNameAr: true } },
+      },
+    })
+    const links = await guardiansByStudent(invoices.map((i) => i.studentId))
+    return invoices.flatMap((inv) =>
+      (links.get(inv.studentId) ?? []).map((link) => ({
+        studentId: inv.studentId,
+        parentId: link.guardian.id,
+        parentUserId: link.guardian.userId,
+        contact: link.guardian.phone || null,
+        name: link.guardian.fullName,
+        studentName: inv.student.fullNameAr ?? inv.student.fullName,
+        payload: {
+          studentName: inv.student.fullNameAr ?? inv.student.fullName,
+          amount: formatMoney(Math.max(0, inv.total - inv.paid)),
+          dueDate: inv.dueDate ? isoDate(inv.dueDate) : "",
+        },
+      }))
+    )
+  }
+
+  if (kind === "EXAMS") {
+    const exams = await db.exam.findMany({
+      where: { schoolId, status: "SCHEDULED", examDate: { gte: win.start, lte: win.end } },
+      select: { id: true, classRoomId: true, title: true, titleAr: true, examDate: true },
+    })
+    const students = await studentsOfClass([...new Set(exams.map((e) => e.classRoomId))])
+    const links = await guardiansByStudent(students.map((s) => s.id))
+    return exams.flatMap((exam) =>
+      students
+        .filter((s) => s.currentClassRoomId === exam.classRoomId)
+        .flatMap((student) =>
+          (links.get(student.id) ?? []).map((link) => ({
+            studentId: student.id,
+            parentId: link.guardian.id,
+            parentUserId: link.guardian.userId,
+            contact: link.guardian.email || null,
+            name: link.guardian.fullName,
+            studentName: student.fullNameAr ?? student.fullName,
+            payload: {
+              studentName: student.fullNameAr ?? student.fullName,
+              examTitle: exam.titleAr ?? exam.title,
+              examDate: isoDate(exam.examDate),
+            },
+          }))
+        )
+    )
+  }
+
+  if (kind === "HOMEWORK") {
+    const assignments = await db.assignment.findMany({
+      where: { schoolId, status: "PUBLISHED", dueDate: { gte: win.start, lte: win.end } },
+      select: {
+        id: true,
+        classRoomId: true,
+        title: true,
+        titleAr: true,
+        dueDate: true,
+        subject: { select: { name: true, nameAr: true } },
+      },
+    })
+    const students = await studentsOfClass([...new Set(assignments.map((a) => a.classRoomId))])
+    const links = await guardiansByStudent(students.map((s) => s.id))
+    return assignments.flatMap((assignment) =>
+      students
+        .filter((s) => s.currentClassRoomId === assignment.classRoomId)
+        .flatMap((student) =>
+          (links.get(student.id) ?? []).map((link) => ({
+            studentId: student.id,
+            parentId: link.guardian.id,
+            parentUserId: link.guardian.userId,
+            contact: link.guardian.phone || null,
+            name: link.guardian.fullName,
+            studentName: student.fullNameAr ?? student.fullName,
+            payload: {
+              title: assignment.title,
+              titleAr: assignment.titleAr ?? assignment.title,
+              subject: assignment.subject.name,
+              subjectAr: assignment.subject.nameAr ?? assignment.subject.name,
+              studentName: student.fullNameAr ?? student.fullName,
+              dueDate: assignment.dueDate ? isoDate(assignment.dueDate) : "",
+            },
+          }))
+        )
+    )
+  }
+
+  // EVENTS: target is ALL parents (every guardian), once per event.
+  const events = await db.event.findMany({
+    where: { schoolId, startAt: { gte: win.start, lte: win.end } },
+    select: { id: true, title: true, titleAr: true, startAt: true },
+  })
+  const guardians = await db.guardian.findMany({
+    select: { id: true, fullName: true, email: true, userId: true },
+  })
+  return events.flatMap((event) =>
+    guardians.map((guardian) => ({
+      studentId: guardian.id,
+      parentId: guardian.id,
+      parentUserId: guardian.userId,
+      contact: guardian.email || null,
+      name: guardian.fullName,
+      studentName: null,
+      payload: {
+        title: event.title,
+        titleAr: event.titleAr ?? event.title,
+        date: fmtDateTime(event.startAt),
+      },
+    }))
+  )
+}
+
+/** Resolve the EN/AR copy for a kind: system template when present, inline otherwise. */
+function resolveTemplate(
+  kind: ReminderKind,
+  fee: TemplateRow | null,
+  exam: TemplateRow | null
+): TemplateRow & { code: string | null } {
+  if (kind === "FEES") {
+    return fee
+      ? { subjectEn: fee.subjectEn ?? null, subjectAr: fee.subjectAr ?? null, bodyEn: fee.bodyEn, bodyAr: fee.bodyAr, code: "FEE_REMINDER" }
+      : { ...FEE_FALLBACK, code: null }
+  }
+  if (kind === "EXAMS") {
+    return exam
+      ? { subjectEn: exam.subjectEn ?? null, subjectAr: exam.subjectAr ?? null, bodyEn: exam.bodyEn, bodyAr: exam.bodyAr, code: "EXAM_REMINDER" }
+      : { ...EXAM_FALLBACK, code: null }
+  }
+  return kind === "HOMEWORK" ? { ...HOMEWORK_MESSAGE, code: null } : { ...EVENTS_MESSAGE, code: null }
+}
+
+function sampleOf(rows: TargetRow[]) {
+  return rows
+    .filter((r) => r.contact)
+    .slice(0, 5)
+    .map((r) => ({ name: r.name, contact: r.contact, studentName: r.studentName }))
+}
+
+const postSchema = z.object({
+  kind: z.enum(["FEES", "EXAMS", "HOMEWORK", "EVENTS"]),
+  daysAhead: z.coerce.number().int().min(0).max(60).default(7),
+  dryRun: z.boolean().default(false),
+})
+
+/** GET /api/v1/reminders?daysAhead — target counts per reminder kind (notify:read). */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "notify:read")
+    if (isGuardFailure(g)) return g.response
+
+    const school = await db.school.findFirst()
+    if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
+    const url = new URL(req.url)
+    const raw = Number(url.searchParams.get("daysAhead") ?? "7")
+    const daysAhead = Math.min(60, Math.max(0, Number.isFinite(raw) ? Math.floor(raw) : 7))
+    const win = dueWindow(daysAhead)
+
+    const kinds = await Promise.all(
+      KINDS.map(async (kind) => {
+        const rows = await collectRows(kind, school.id, win)
+        const totals = reminderTargets(rows)
+        return { kind, targets: rows.length, withContact: totals.withContact, withoutContact: totals.withoutContact }
+      })
+    )
+
+    return ok({ daysAhead, kinds })
+  })
+}
+
+/**
+ * POST /api/v1/reminders — preview (dryRun) or run one reminder kind (notify:send).
+ * Parents receive the Arabic body; recipients without the channel contact are skipped.
+ */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "notify:send")
+    if (isGuardFailure(g)) return g.response
+
+    const body = postSchema.parse(await req.json())
+    const school = await db.school.findFirst()
+    if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
+    const win = dueWindow(body.daysAhead)
+    const rows = await collectRows(body.kind, school.id, win)
+    const totals = reminderTargets(rows)
+
+    if (body.dryRun) {
+      return ok({ kind: body.kind, targets: rows.length, ...totals, sample: sampleOf(rows) })
+    }
+
+    if (totals.withContact > MAX_SENDS) {
+      return fail("VALIDATION_ERROR", `Too many recipients: ${totals.withContact} (cap ${MAX_SENDS}). Use dryRun=true to preview first.`, 422)
+    }
+
+    const [feeTpl, examTpl] = await Promise.all([
+      body.kind === "FEES"
+        ? db.messageTemplate.findUnique({ where: { schoolId_code: { schoolId: school.id, code: "FEE_REMINDER" } } })
+        : Promise.resolve(null),
+      body.kind === "EXAMS"
+        ? db.messageTemplate.findUnique({ where: { schoolId_code: { schoolId: school.id, code: "EXAM_REMINDER" } } })
+        : Promise.resolve(null),
+    ])
+    const resolved = resolveTemplate(body.kind, feeTpl, examTpl)
+    const channel = CHANNEL_BY_KIND[body.kind]
+    const counts = { sent: 0, simulated: 0, failed: 0, skipped: 0, inApp: 0 }
+
+    for (const row of rows) {
+      const hasInApp = body.kind === "EVENTS" && !!row.parentUserId
+      if (!row.contact && !hasInApp) {
+        counts.skipped++
+        continue
+      }
+      if (!row.contact) continue
+
+      const loc = pickTemplateLocale(resolved, "ar")
+      const rendered = renderTemplate(loc.body, row.payload)
+      const subject = loc.subject ? renderTemplate(loc.subject, row.payload).text : null
+      const outcome = await sendChannelMessage({
+        schoolId: school.id,
+        channel,
+        recipient: row.contact,
+        subject,
+        body: rendered.text,
+        templateCode: resolved.code,
+      })
+      if (outcome.status === "SENT") counts.sent++
+      else if (outcome.status === "SIMULATED") counts.simulated++
+      else counts.failed++
+    }
+
+    // EVENTS additionally reach all parents in-app (guardians with a portal account).
+    if (body.kind === "EVENTS") {
+      const userIds = [...new Set(rows.map((r) => r.parentUserId).filter((v): v is string => !!v))]
+      if (userIds.length > 0) {
+        const events = await db.event.findMany({
+          where: { schoolId: school.id, startAt: { gte: win.start, lte: win.end } },
+          select: { id: true, title: true, titleAr: true, startAt: true },
+        })
+        for (const event of events) {
+          const date = fmtDateTime(event.startAt)
+          counts.inApp += await sendInApp({
+            userIds,
+            title: `Upcoming event: ${event.title}`,
+            titleAr: `فعالية قادمة: ${event.titleAr ?? event.title}`,
+            body: renderTemplate(EVENTS_MESSAGE.bodyEn, { title: event.title, date }).text,
+            bodyAr: renderTemplate(EVENTS_MESSAGE.bodyAr, { titleAr: event.titleAr ?? event.title, date }).text,
+            type: "EVENT",
+            link: "/admin/calendar",
+          })
+        }
+      }
+    }
+
+    await logAudit({
+      userId: g.session.sub,
+      action: "CREATE",
+      entity: "NotificationDelivery",
+      entityId: null,
+      meta: { kind: body.kind, targets: rows.length, counts },
+      ip: getClientIp(req),
+    })
+
+    return ok({ kind: body.kind, targets: rows.length, ...totals, counts, sample: sampleOf(rows) })
+  })
+}

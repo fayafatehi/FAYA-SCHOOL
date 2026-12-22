@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { emitWebhook } from "@/lib/webhooks"
 
 const feeTypeSchema = z.object({
   code: z.string().trim().min(1).max(10).toUpperCase(),
@@ -225,6 +226,9 @@ export async function POST(req: Request) {
 
     const status = newPaid >= invoice.total - 0.001 ? "PAID" : invoice.status === "ISSUED" ? "PARTIALLY_PAID" : invoice.status
     await db.invoice.update({ where: { id: invoice.id }, data: { paid: newPaid, status } })
+
+    // Non-fatal: emitWebhook contains its own errors (never breaks the response).
+    await emitWebhook(invoice.schoolId, "payment.recorded", { receiptNo, amount: body.amount, invoiceId: invoice.id })
 
     await logAudit({
       userId: g.session.sub,

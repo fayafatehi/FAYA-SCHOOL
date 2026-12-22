@@ -259,6 +259,17 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
+## [Delivered] — 0.7.0 (Integrations and Notifications core)
+
+Delivered 2026-12-22 (Phase 8 core, multi-agent workflow).
+
+- Channel adapters for EMAIL / SMS / WHATSAPP / PUSH: console (simulated) and generic HTTP gateway providers, retry with exponential backoff, secrets masked in every API response, per-channel configuration persisted in settings.
+- Notification center: audience broadcast with dry-run preview, emergency workflow (EMERGENCY type + audit trail), bilingual template CRUD with {{variable}} rendering and system-template protection.
+- Delivery history with channel/status/search filters and per-status summary (P8-12).
+- Automated reminders (fees due, exams upcoming, homework due, events) with recipient preview, Arabic-first parent messaging, 200-send safety cap (P8-10).
+- Outbound webhooks: HMAC-SHA256 signed deliveries (X-FAYA-Signature/X-FAYA-Timestamp), subscription CRUD with https-only endpoints, test ping, delivery log and retry; emission wired into announcement and payment creation.
+- New integrations permission category (notify/integrations/webhooks) — 67 permissions total; admin pages /admin/notify, /admin/integrations, /admin/webhooks.
+
 ## [Delivered] — 0.6.0 (Finance, HR, Library, Transportation)
 
 Delivered 2026-12-22 (Phase 7, multi-agent workflow).

@@ -49,11 +49,11 @@ Environment note: delivered items run in the preview environment, where Next.js 
 | 5 | Teacher, student, and parent portals | 10 | 10 | 0 | Complete |
 | 6 | LMS and examinations | 16 | 16 | 0 | Complete |
 | 7 | Finance, HR, library, transport | 17 | 17 | 0 | Complete |
-| 8 | Integrations and notifications | 12 | 0 | 12 | Not started |
+| 8 | Integrations and notifications | 12 | 6 | 6 | Core delivered |
 | 9 | Testing and security | 15 | 0 | 15 | Not started |
 | 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
 | FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
-| **Total** | | **149** | **96** | **53** | |
+| **Total** | | **149** | **102** | **47** | |
 
 ---
 
@@ -255,20 +255,20 @@ Phase weeks 19-21 · Milestone M6 · Status: **Complete** (2026-12-22).
 
 ## 11. Phase 8 — Integrations and Notifications
 
-Phase weeks 22-23 · Milestone M7 · Status: **Not started** (all items Planned).
+Phase weeks 22-23 · Milestone M7 · Status: **Core delivered** (2026-12-22): channel adapters, notification center, reminders, webhooks. Remaining: web push, video classrooms, payment gateways, PDF service, QR verification, calendar feeds.
 
-- [ ] P8-01 | Email notification integration with bilingual templates | AI Agent | Planned
-- [ ] P8-02 | SMS notification integration with bilingual templates | AI Agent | Planned
-- [ ] P8-03 | WhatsApp Business integration | AI Agent | Planned
+- [x] P8-01 | Email notification integration with bilingual templates | AI Agent | Done
+- [x] P8-02 | SMS notification integration with bilingual templates | AI Agent | Done
+- [x] P8-03 | WhatsApp Business integration (adapter ready; gateway URL config) | AI Agent | Done
 - [ ] P8-04 | Web push notifications | AI Agent | Planned
 - [ ] P8-05 | Video classroom integrations: Zoom, Microsoft Teams, Google Meet, Jitsi Meet | AI Agent | Planned
 - [ ] P8-06 | Payment gateway integrations: bank gateways, local providers, card payments, manual transfers | AI Agent | Planned
 - [ ] P8-07 | PDF generation service for reports and documents | AI Agent | Planned
 - [ ] P8-08 | QR-code verification for certificates and official documents | AI Agent | Planned
 - [ ] P8-09 | Calendar integrations and subscription feeds | AI Agent | Planned
-- [ ] P8-10 | Automated reminders: fees, examinations, homework, events | AI Agent | Planned
-- [ ] P8-11 | Emergency notification workflows | AI Agent | Planned
-- [ ] P8-12 | Notification history and delivery status tracking | AI Agent | Planned
+- [x] P8-10 | Automated reminders: fees, examinations, homework, events | AI Agent | Done
+- [x] P8-11 | Emergency notification workflows | AI Agent | Done
+- [x] P8-12 | Notification history and delivery status tracking | AI Agent | Done
 
 ---
 
@@ -357,5 +357,6 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
 | 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |
 | 2026-12-22 | Phase 5 (Teacher, Student, and Parent Portals) marked complete: P5-01 to P5-10 set to Done and the phase status set to Complete. Progress summary updated to 63 Done / 86 Planned. |
+| 2026-12-22 | Phase 8 core delivered via multi-agent workflow: email/SMS/WhatsApp adapters (console + HTTP gateway providers with retry/backoff and masked secrets), notification center (broadcast preview/send with emergency workflow, bilingual template CRUD, delivery history with status tracking), automated reminders (fees/exams/homework/events with dry-run), and outbound webhooks (HMAC-SHA256 signed deliveries, subscriptions, delivery log with retry, emission wired into announcements and payments). 5 new permissions (67 total). Progress 102 Done / 47 Planned. |
 | 2026-12-22 | Phase 7 (Finance, HR, Library, Transport) marked complete: P7-01 to P7-17 set to Done. Delivered via multi-agent workflow: fee structures with invoice generation, refunds with approval workflow, student statements, employee salaries/contracts, payroll runs with payslip editing and processing, library catalog with borrowing/returns/fines, and transportation with vehicles/routes/stops/assignments. Progress summary updated to 96 Done / 53 Planned. |
 | 2026-12-22 | Phase 6 (LMS and Examinations) marked complete: P6-01 to P6-16 set to Done and the phase status set to Complete. Examination engine (delivery, server-enforced duration, randomized questions/options, auto-grading, manual grading queue, publication and retake controls), bilingual question bank, lesson progress, course forums, weighted grading with GPA, bilingual printable report cards, and class performance analytics delivered. Progress summary updated to 79 Done / 70 Planned. |

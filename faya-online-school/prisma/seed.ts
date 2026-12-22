@@ -47,6 +47,8 @@ const DEMO_PASSWORD = "Faya@2026"
 // ---------------------------------------------------------------- wipe (FK order)
 async function wipe() {
   const tables = [
+    "webhookDelivery", "webhookSubscription",
+    "notificationDelivery", "messageTemplate",
     "payslip", "payrollRun", "leaveRequest", "employeeAttendance",
     "bookLoan", "book", "studentTransport", "transportRoute", "vehicle",
     "examResult", "examQuestion", "exam", "questionBank",
@@ -55,6 +57,7 @@ async function wipe() {
     "attendanceRecord", "attendanceSession",
     "studentDocument", "disciplineRecord",
     "permissionRequest", "appointment", // phase 5: portal requests (before student/employee/user wipe for FK order)
+    "refund", "feeStructure", // phase 7 extras (before payment / grade levels for FK order)
     "payment", "invoiceItem", "invoice", "expense", "scholarship", "feeType",
     "message", "notification", "announcement", "event",
     "timetableSlot", "classSubject",
@@ -122,6 +125,11 @@ const PERMISSIONS = [
   ["library:manage", "Manage library", "إدارة المكتبة", "operations"],
   ["transport:read", "View transportation", "عرض النقل المدرسي", "operations"],
   ["transport:manage", "Manage transportation", "إدارة النقل المدرسي", "operations"],
+  ["notify:read", "View notification center", "عرض مركز الإشعارات", "integrations"],
+  ["notify:send", "Send notifications", "إرسال الإشعارات", "integrations"],
+  ["integrations:manage", "Manage integrations", "إدارة التكاملات", "integrations"],
+  ["webhooks:read", "View webhooks", "عرض خطافات الويب", "integrations"],
+  ["webhooks:manage", "Manage webhooks", "إدارة خطافات الويب", "integrations"],
   ["announcements:read", "View announcements", "عرض الإعلانات", "communication"],
   ["announcements:manage", "Manage announcements", "إدارة الإعلانات", "communication"],
   ["calendar:read", "View calendar", "عرض التقويم", "communication"],
@@ -154,6 +162,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "finance:read", "finance:manage", "finance:export",
     "library:read", "library:manage", "transport:read", "transport:manage",
     "hr:read", "hr:manage",
+    "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
     "roles:read", "settings:read", "settings:manage", "audit:read",
@@ -164,6 +173,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "academic:read", "classes:read", "subjects:read", "timetable:read",
     "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "library:read", "transport:read", "hr:read",
+    "notify:read", "notify:send",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],
@@ -176,6 +186,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "assignments:read", "assignments:manage",
     "attendance:read", "attendance:export",
     "library:read", "transport:read",
+    "notify:read", "notify:send",
     "announcements:read", "calendar:read", "calendar:manage", "reports:read",
   ],
   TEACHER: [
@@ -189,9 +200,9 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ],
   STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
   PARENT: ["dashboard:read", "students:read", "attendance:read", "grades:read", "finance:read", "announcements:read", "calendar:read"],
-  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "transport:read", "reports:read"],
+  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "transport:read", "notify:read", "notify:send", "reports:read"],
   ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "admissions:read", "admissions:manage", "documents:manage", "reports:read", "announcements:read"],
-  HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "reports:read", "announcements:read"],
+  HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "notify:read", "notify:send", "reports:read", "announcements:read"],
   LIBRARIAN: ["dashboard:read", "students:read", "library:read", "library:manage", "reports:read", "announcements:read"],
   IT_SUPPORT: ["dashboard:read", "users:read", "users:create", "users:update", "users:delete", "roles:read", "settings:read", "audit:read", "announcements:read"],
 }
@@ -1565,6 +1576,101 @@ async function main() {
       },
     })
   }
+
+  // ---------------------------------------------------------- phase 8: notification templates, channel config, webhook demo
+  await db.messageTemplate.createMany({
+    data: [
+      {
+        schoolId: school.id,
+        code: "FEE_REMINDER",
+        name: "Fee due reminder",
+        channel: "SMS",
+        subjectEn: "Fee reminder — {{studentName}}",
+        subjectAr: "تذكير بالرسوم — {{studentName}}",
+        bodyEn: "Dear parent, the invoice for {{studentName}} ({{amount}}) is due on {{dueDate}}. Please settle it at the school finance office.",
+        bodyAr: "ولي الأمر المحترم، الفاتورة الخاصة بالطالب {{studentName}} بمبلغ {{amount}} تستحق في {{dueDate}}. نرجو السداد في مكتب المالية.",
+        variables: JSON.stringify(["studentName", "amount", "dueDate"]),
+        isSystem: true,
+      },
+      {
+        schoolId: school.id,
+        code: "EXAM_REMINDER",
+        name: "Upcoming exam reminder",
+        channel: "EMAIL",
+        subjectEn: "Upcoming exam: {{examTitle}}",
+        subjectAr: "اختبار قادم: {{examTitle}}",
+        bodyEn: "Dear parent, {{studentName}} has {{examTitle}} on {{examDate}}. Please make sure the revision plan is followed.",
+        bodyAr: "ولي الأمر المحترم، لدى الطالب {{studentName}} اختبار {{examTitle}} بتاريخ {{examDate}}. نرجو المتابعة وفق خطة المراجعة.",
+        variables: JSON.stringify(["studentName", "examTitle", "examDate"]),
+        isSystem: true,
+      },
+      {
+        schoolId: school.id,
+        code: "EMERGENCY_BROADCAST",
+        name: "Emergency broadcast",
+        channel: "ANY",
+        subjectEn: "EMERGENCY — FAYA School",
+        subjectAr: "طوارئ — مدرسة فايا",
+        bodyEn: "{{message}}",
+        bodyAr: "{{message}}",
+        variables: JSON.stringify(["message"]),
+        isSystem: true,
+      },
+    ],
+  })
+
+  await db.setting.upsert({
+    where: { key: "integrations.channels" },
+    create: {
+      key: "integrations.channels",
+      value: JSON.stringify({
+        EMAIL: { provider: "console", from: "no-reply@faya.school" },
+        SMS: { provider: "console", senderId: "FAYA" },
+        WHATSAPP: { provider: "console" },
+        PUSH: { provider: "console" },
+      }),
+    },
+    update: {},
+  })
+
+  await db.webhookSubscription.create({
+    data: {
+      schoolId: school.id,
+      name: "Demo receiver (inactive)",
+      url: "https://example.com/faya-webhooks",
+      secret: "whsec_" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2),
+      events: JSON.stringify(["*"]),
+      isActive: false,
+    },
+  })
+
+  await db.notificationDelivery.createMany({
+    data: [
+      {
+        schoolId: school.id,
+        channel: "EMAIL",
+        provider: "console",
+        recipient: "accountant@faya.school",
+        templateCode: "FEE_REMINDER",
+        subject: "Fee reminder — Omar Khalid",
+        body: "Dear parent, the invoice for Omar Khalid (350000 YER) is due on 2026-12-25.",
+        status: "SIMULATED",
+        attempts: 1,
+        sentAt: daysAgo(1),
+      },
+      {
+        schoolId: school.id,
+        channel: "SMS",
+        provider: "console",
+        recipient: "+967771234598",
+        templateCode: "FEE_REMINDER",
+        body: "تذكير: فاتورة عمر خالد تستحق قريباً. نرجو السداد في مكتب المالية.",
+        status: "SIMULATED",
+        attempts: 1,
+        sentAt: daysAgo(1),
+      },
+    ],
+  })
 
   await db.setting.create({
     data: { schoolId: school.id, key: "platform", value: JSON.stringify({ launchedAt: new Date().toISOString(), version: "0.1.0", seeded: true }) },

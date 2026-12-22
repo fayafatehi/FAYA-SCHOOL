@@ -1,0 +1,155 @@
+import { z } from "zod"
+import { Prisma } from "@prisma/client"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+import { sendInApp, sendChannelMessage } from "@/lib/notify"
+import {
+  audienceLocaleFallback,
+  broadcastVars,
+  contactForChannel,
+  pickRecipientLocale,
+  type Audience,
+  type BroadcastRecipient,
+} from "@/lib/notify-audience"
+
+const broadcastSchema = z
+  .object({
+    audience: z.enum(["ALL_STAFF", "ALL_PARENTS", "ALL_STUDENTS", "CLASS"]),
+    classRoomId: z.string().min(1).optional(),
+    subject: z.string().trim().max(150).optional(),
+    messageEn: z.string().trim().min(3).max(4000),
+    messageAr: z.string().trim().min(3).max(4000),
+    channels: z.array(z.enum(["IN_APP", "EMAIL", "SMS", "WHATSAPP", "PUSH"])).min(1),
+    emergency: z.boolean().default(false),
+  })
+  .refine((b) => b.audience !== "CLASS" || !!b.classRoomId, { message: "classRoomId is required for the CLASS audience" })
+
+/**
+ * Resolve broadcast recipients into normalized contacts.
+ * Staff keep their Employee phone/email with the linked User as fallback;
+ * parents read from Guardian (phone is required there); students only reach
+ * external channels through their linked User account.
+ */
+async function resolveRecipients(audience: Audience, classRoomId?: string): Promise<BroadcastRecipient[]> {
+  const userSelect = { id: true, locale: true, email: true, phone: true } as const
+
+  if (audience === "ALL_STAFF") {
+    const employees = await db.employee.findMany({
+      where: { status: "ACTIVE" },
+      include: { user: { select: userSelect } },
+    })
+    return employees.map((e) => ({
+      userId: e.user?.id ?? null,
+      name: e.fullName,
+      nameAr: e.fullNameAr,
+      email: e.email ?? e.user?.email ?? null,
+      phone: e.phone ?? e.user?.phone ?? null,
+      locale: pickRecipientLocale(e.user?.locale, audienceLocaleFallback(audience)),
+    }))
+  }
+
+  if (audience === "ALL_PARENTS") {
+    const guardians = await db.guardian.findMany({ include: { user: { select: userSelect } } })
+    return guardians.map((g) => ({
+      userId: g.user?.id ?? null,
+      name: g.fullName,
+      nameAr: g.fullNameAr,
+      email: g.email ?? g.user?.email ?? null,
+      phone: g.phone ?? g.user?.phone ?? null,
+      locale: pickRecipientLocale(g.user?.locale, audienceLocaleFallback(audience)),
+    }))
+  }
+
+  // Students: school-wide, or scoped to one class room for the CLASS audience.
+  const where: Prisma.StudentWhereInput =
+    audience === "CLASS" ? { currentClassRoomId: classRoomId, status: "ACTIVE" } : { status: "ACTIVE" }
+  const students = await db.student.findMany({ where, include: { user: { select: userSelect } } })
+  return students.map((s) => ({
+    userId: s.user?.id ?? null,
+    name: s.fullName,
+    nameAr: s.fullNameAr,
+    email: s.user?.email ?? null,
+    phone: s.user?.phone ?? null,
+    locale: pickRecipientLocale(s.user?.locale, audienceLocaleFallback(audience)),
+  }))
+}
+
+/** POST /api/v1/notify/broadcast — send a bilingual broadcast to an audience (notify:send). */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "notify:send")
+    if (isGuardFailure(g)) return g.response
+
+    const body = broadcastSchema.parse(await req.json())
+    const channels = [...new Set(body.channels)]
+
+    if (body.audience === "CLASS") {
+      const classRoom = await db.classRoom.findUnique({ where: { id: body.classRoomId! } })
+      if (!classRoom) return fail("NOT_FOUND", "Class not found", 404)
+    }
+
+    const school = await db.school.findFirst()
+    if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
+    const recipients = await resolveRecipients(body.audience, body.classRoomId)
+
+    // In-app: one localized notification per linked user (the topbar bell feed).
+    let inApp = 0
+    if (channels.includes("IN_APP")) {
+      const userIds = recipients.map((r) => r.userId).filter((v): v is string => !!v)
+      inApp = await sendInApp({
+        userIds,
+        title: body.subject?.trim() || body.messageEn.slice(0, 40),
+        titleAr: body.subject?.trim() || body.messageAr.slice(0, 40),
+        body: body.messageEn,
+        bodyAr: body.messageAr,
+        type: body.emergency ? "EMERGENCY" : "ANNOUNCEMENT",
+      })
+    }
+
+    // External channels: one delivery row per recipient per channel.
+    // Body locale per recipient: linked User.locale wins, else Arabic for
+    // parents / English for staff and students (see pickRecipientLocale).
+    // Recipients without a usable contact for the channel are skipped, not fatal.
+    let deliveries = 0
+    let skipped = 0
+    for (const channel of channels) {
+      if (channel === "IN_APP") continue
+      for (const recipient of recipients) {
+        const contact = contactForChannel(recipient, channel)
+        if (!contact) {
+          skipped++
+          continue
+        }
+        await sendChannelMessage({
+          schoolId: school.id,
+          channel,
+          recipient: contact,
+          userId: recipient.userId,
+          subject: body.subject?.trim() || null,
+          body: recipient.locale === "ar" ? body.messageAr : body.messageEn,
+          vars: broadcastVars({ fullName: recipient.name, fullNameAr: recipient.nameAr, locale: recipient.locale }),
+        })
+        deliveries++
+      }
+    }
+
+    await logAudit({
+      userId: g.session.sub,
+      action: body.emergency ? "EMERGENCY_BROADCAST" : "CREATE",
+      entity: "Broadcast",
+      meta: {
+        audience: body.audience,
+        channels,
+        recipients: recipients.length,
+        emergency: body.emergency,
+        classRoomId: body.classRoomId ?? null,
+      },
+      ip: getClientIp(req),
+    })
+
+    return ok({ inApp, deliveries, skipped, total: recipients.length }, 201)
+  })
+}

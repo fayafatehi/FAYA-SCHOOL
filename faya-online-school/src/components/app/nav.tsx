@@ -3,9 +3,12 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  BellRing,
   Bus,
   Library,
+  PlugZap,
   UsersRound,
+  Webhook,
   LayoutDashboard,
   Users,
   BriefcaseBusiness,
@@ -32,7 +35,7 @@ import { cn } from "@/lib/utils"
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon
   permission?: string
 }
@@ -71,6 +74,8 @@ export const NAV: NavGroup[] = [
       { href: "/admin/library", labelKey: "library", icon: Library, permission: "library:read" },
       { href: "/admin/transport", labelKey: "transport", icon: Bus, permission: "transport:read" },
       { href: "/admin/hr", labelKey: "hr", icon: UsersRound, permission: "hr:read" },
+      { href: "/admin/integrations", labelKey: "integrations", icon: PlugZap, permission: "notify:read" },
+      { href: "/admin/webhooks", labelKey: "webhooks", icon: Webhook, permission: "webhooks:read" },
       { href: "/admin/reports", labelKey: "reports", icon: FileBarChart2, permission: "reports:read" },
     ],
   },
@@ -78,6 +83,7 @@ export const NAV: NavGroup[] = [
     labelKey: "gCommunication",
     items: [
       { href: "/admin/announcements", labelKey: "announcements", icon: Megaphone, permission: "announcements:read" },
+      { href: "/admin/notify", labelKey: "notify", icon: BellRing, permission: "notify:read" },
       { href: "/admin/calendar", labelKey: "calendar", icon: CalendarDays, permission: "calendar:read" },
     ],
   },

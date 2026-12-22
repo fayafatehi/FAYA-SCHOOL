@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { emitWebhook } from "@/lib/webhooks"
 
 const createSchema = z.object({
   title: z.string().trim().min(2).max(160),
@@ -45,6 +46,7 @@ export async function POST(req: Request) {
     })
 
     await logAudit({ userId: g.session.sub, action: "CREATE", entity: "Announcement", entityId: announcement.id, meta: { audience: body.audience }, ip: getClientIp(req) })
+    await emitWebhook(school.id, "announcement.created", { id: announcement.id, title: announcement.title, audience: body.audience })
     return ok({ id: announcement.id }, 201)
   })
 }
