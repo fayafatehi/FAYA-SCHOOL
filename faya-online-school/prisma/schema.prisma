@@ -60,6 +60,8 @@ model School {
   admissions         AdmissionApplication[]
   disciplineRecords  DisciplineRecord[]
   employeeAttendance EmployeeAttendance[]
+permissionRequests PermissionRequest[]
+  appointments       Appointment[]
 }
 
 model Branch {
@@ -125,6 +127,9 @@ model User {
   employee      Employee?
   student       Student?
   guardian      Guardian?
+requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
+  requestsDecided PermissionRequest[] @relation("PermissionRequestDecider")
+  appointments  Appointment[]       @relation("AppointmentParent")
 
   admissionReviews    AdmissionApplication[] @relation("AdmissionReviewer")
   verifiedDocuments   StudentDocument[]      @relation("DocumentVerifier")
@@ -395,6 +400,8 @@ model Student {
   examResults          ExamResult[]
   gradeRecords         GradeRecord[]
   reportCards          ReportCard[]
+permissionRequests   PermissionRequest[]
+  appointments         Appointment[]
   invoices             Invoice[]
   scholarships         Scholarship[]
   transports           StudentTransport[]
@@ -468,6 +475,7 @@ model Employee {
   department Department? @relation(fields: [departmentId], references: [id])
 
   homeroomClasses    ClassRoom[]          @relation("ClassHomeroom")
+appointments       Appointment[]        @relation("AppointmentTeacher")
   classSubjects      ClassSubject[]       @relation("ClassSubjectTeacher")
   attendanceTaken    AttendanceSession[]
   assignments        Assignment[]
@@ -1178,4 +1186,51 @@ model Setting {
   value    String
 
   @@index([schoolId])
+}
+
+model PermissionRequest {
+  id            String    @id @default(cuid())
+  schoolId      String
+  studentId     String
+  requestedById String
+  type          String    @default("OTHER")
+  details       String?
+  status        String    @default("PENDING")
+  decisionNote  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  school    School  @relation(fields: [schoolId], references: [id])
+  student   Student @relation(fields: [studentId], references: [id])
+  requester User    @relation("PermissionRequestRequester", fields: [requestedById], references: [id])
+  decider   User?   @relation("PermissionRequestDecider", fields: [decidedById], references: [id])
+
+  @@index([studentId])
+  @@index([status])
+  @@index([schoolId])
+}
+
+model Appointment {
+  id           String    @id @default(cuid())
+  schoolId     String
+  teacherId    String
+  parentId     String
+  studentId    String?
+  preferredAt  DateTime
+  reason       String
+  status       String    @default("PENDING")
+  proposedAt   DateTime?
+  responseNote String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  school  School   @relation(fields: [schoolId], references: [id])
+  teacher Employee @relation("AppointmentTeacher", fields: [teacherId], references: [id])
+  parent  User     @relation("AppointmentParent", fields: [parentId], references: [id])
+  student Student? @relation(fields: [studentId], references: [id])
+
+  @@index([teacherId])
+  @@index([parentId])
+  @@index([status])
 }
