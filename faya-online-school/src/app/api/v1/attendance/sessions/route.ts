@@ -1,0 +1,130 @@
+import { z } from "zod"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+
+const saveSchema = z.object({
+  classRoomId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().trim().max(300).optional().or(z.literal("")),
+  records: z
+    .array(
+      z.object({
+        studentId: z.string(),
+        status: z.enum(["PRESENT", "ABSENT", "LATE", "EXCUSED"]),
+        note: z.string().trim().max(200).optional().or(z.literal("")),
+      })
+    )
+    .min(1),
+})
+
+/** GET /api/v1/attendance/sessions?classRoomId=..&date=YYYY-MM-DD */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "attendance:read")
+    if (isGuardFailure(g)) return g.response
+
+    const url = new URL(req.url)
+    const classRoomId = url.searchParams.get("classRoomId")
+    const dateStr = url.searchParams.get("date")
+    if (!classRoomId || !dateStr) return fail("VALIDATION_ERROR", "classRoomId and date are required", 422)
+
+    const date = new Date(`${dateStr}T00:00:00`)
+
+    const roster = await db.enrollment.findMany({
+      where: { classRoomId, status: "ACTIVE" },
+      include: { student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } } },
+      orderBy: { student: { fullName: "asc" } },
+    })
+
+    const session = await db.attendanceSession.findFirst({
+      where: { classRoomId, date },
+      include: { records: true },
+    })
+
+    return ok({
+      session: session
+        ? { id: session.id, status: session.status, note: session.note, records: session.records.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note })) }
+        : null,
+      roster: roster.map((e) => ({ id: e.student.id, studentNo: e.student.studentNo, fullName: e.student.fullName, fullNameAr: e.student.fullNameAr })),
+    })
+  })
+}
+
+/** POST /api/v1/attendance/sessions — create or update the session + records. */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "attendance:mark")
+    if (isGuardFailure(g)) return g.response
+
+    const body = saveSchema.parse(await req.json())
+    const date = new Date(`${body.date}T00:00:00`)
+
+    const classRoom = await db.classRoom.findUnique({ where: { id: body.classRoomId } })
+    if (!classRoom) return fail("NOT_FOUND", "Class not found", 404)
+
+    // Teachers may only mark attendance for their own classes
+    if (g.session.roles.includes("TEACHER") && !g.session.roles.includes("SCHOOL_ADMIN")) {
+      const employee = await db.employee.findUnique({ where: { userId: g.session.sub } })
+      if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
+      const allowed = await db.classRoom.findFirst({
+        where: {
+          id: body.classRoomId,
+          OR: [
+            { homeroomTeacherId: employee.id },
+            { classSubjects: { some: { teacherId: employee.id } } },
+          ],
+        },
+      })
+      if (!allowed) return fail("FORBIDDEN", "You can only mark attendance for your own classes", 403)
+    }
+
+    const takenBy = await db.employee.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
+
+    let session = await db.attendanceSession.findFirst({
+      where: { classRoomId: body.classRoomId, date, subjectId: null },
+    })
+    if (session) {
+      session = await db.attendanceSession.update({
+        where: { id: session.id },
+        data: {
+          takenById: takenBy?.id ?? undefined,
+          note: body.note || null,
+          status: "SUBMITTED",
+        },
+      })
+    } else {
+      session = await db.attendanceSession.create({
+        data: {
+          schoolId: classRoom.schoolId,
+          classRoomId: body.classRoomId,
+          date,
+          takenById: takenBy?.id ?? null,
+          note: body.note || null,
+          status: "SUBMITTED",
+          records: {
+            create: body.records.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note || null })),
+          },
+        },
+      })
+    }
+
+    // replace records on update
+    await db.attendanceRecord.deleteMany({ where: { sessionId: session.id } })
+    await db.attendanceRecord.createMany({
+      data: body.records.map((r) => ({ sessionId: session.id, studentId: r.studentId, status: r.status, note: r.note || null })),
+    })
+
+    await logAudit({
+      userId: g.session.sub,
+      action: "UPDATE",
+      entity: "AttendanceSession",
+      entityId: session.id,
+      meta: { classRoomId: body.classRoomId, date: body.date, records: body.records.length },
+      ip: getClientIp(req),
+    })
+
+    return ok({ id: session.id })
+  })
+}

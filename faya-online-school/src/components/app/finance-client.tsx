@@ -1,0 +1,823 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import { Plus, Trash2, Wallet, Receipt, Landmark } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DataTable } from "@/components/app/data-table"
+import { PageHeader } from "@/components/app/page-header"
+import { useT, useLocale } from "@/components/app/locale-provider"
+import { useConfirm } from "@/components/app/confirm"
+import { apiRequest } from "@/components/app/api-client"
+import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
+
+interface FeeTypeRow {
+  id: string
+  code: string
+  name: string
+  nameAr: string
+  amount: number
+  frequency: string
+  isActive: boolean
+  _count: { invoiceItems: number }
+}
+interface InvoiceRow {
+  id: string
+  invoiceNo: string
+  studentName: string
+  studentNameAr: string | null
+  studentNo: string
+  issueDate: string
+  dueDate: string | null
+  status: string
+  subtotal: number
+  discount: number
+  total: number
+  paid: number
+  balance: number
+  payments: { id: string; receiptNo: string; amount: number; method: string; paidAt: string }[]
+}
+interface ExpenseRow {
+  id: string
+  category: string
+  description: string
+  amount: number
+  spentAt: string
+}
+interface Summary {
+  invoicedTotal: number
+  paidTotal: number
+  expensesTotal: number
+  invoiceCount: number
+}
+interface StudentOption {
+  id: string
+  fullName: string
+  fullNameAr: string | null
+  studentNo: string
+}
+
+const INV_VARIANT: Record<string, "success" | "warning" | "destructive" | "info" | "secondary"> = {
+  PAID: "success",
+  PARTIALLY_PAID: "warning",
+  ISSUED: "info",
+  OVERDUE: "destructive",
+  DRAFT: "secondary",
+  CANCELLED: "secondary",
+}
+
+export function FinanceClient({
+  students,
+  canManage,
+}: {
+  students: StudentOption[]
+  canManage: boolean
+}) {
+  const t = useT()
+  const f = t.finance
+  const { locale } = useLocale()
+  const { confirm, confirmDialog } = useConfirm()
+
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [feeTypes, setFeeTypes] = useState<FeeTypeRow[]>([])
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([])
+  const [invMeta, setInvMeta] = useState({ page: 1, pages: 1, total: 0 })
+  const [expenses, setExpenses] = useState<ExpenseRow[]>([])
+  const [invSearch, setInvSearch] = useState("")
+  const [invStatus, setInvStatus] = useState("all")
+  const [loading, setLoading] = useState(true)
+
+  // dialogs
+  const [feeDialog, setFeeDialog] = useState(false)
+  const [feeForm, setFeeForm] = useState({ code: "", name: "", nameAr: "", amount: 0, frequency: "ANNUAL" })
+  const [invoiceDialog, setInvoiceDialog] = useState(false)
+  const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+  const [payDialog, setPayDialog] = useState<InvoiceRow | null>(null)
+  const [payForm, setPayForm] = useState({ amount: 0, method: "CASH", reference: "" })
+  const [receipt, setReceipt] = useState<{ receiptNo: string; invoice: InvoiceRow; amount: number; method: string; paidAt: string } | null>(null)
+  const [expenseDialog, setExpenseDialog] = useState(false)
+  const [expenseForm, setExpenseForm] = useState({ category: "UTILITIES", description: "", amount: 0, spentAt: "" })
+  const [saving, setSaving] = useState(false)
+
+  const loadAll = useCallback(
+    async (page = 1) => {
+      setLoading(true)
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: "10" })
+        if (invSearch) params.set("search", invSearch)
+        if (invStatus !== "all") params.set("status", invStatus)
+        const [s, ft, inv, ex] = await Promise.all([
+          apiRequest<Summary>("/api/v1/finance?kind=summary"),
+          apiRequest<FeeTypeRow[]>("/api/v1/finance?kind=fee-types"),
+          apiRequest<{ meta: typeof invMeta; items: InvoiceRow[] }>(`/api/v1/finance?${params}`),
+          apiRequest<ExpenseRow[]>("/api/v1/finance?kind=expenses"),
+        ])
+        setSummary(s)
+        setFeeTypes(ft)
+        setInvoices(inv.items)
+        setInvMeta(inv.meta)
+        setExpenses(ex)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [invSearch, invStatus, t]
+  )
+
+  useEffect(() => {
+    const timer = setTimeout(() => loadAll(1), invSearch ? 350 : 0)
+    return () => clearTimeout(timer)
+  }, [invSearch, invStatus]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function createFeeType(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await apiRequest("/api/v1/finance?kind=fee-types", { method: "POST", body: JSON.stringify(feeForm) })
+      toast.success(t.common.saved)
+      setFeeDialog(false)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteFeeType(ft: FeeTypeRow) {
+    confirm({
+      title: t.common.confirmDelete,
+      description: ft.name,
+      onConfirm: async () => {
+        try {
+          await apiRequest(`/api/v1/finance?kind=fee-types&id=${ft.id}`, { method: "DELETE" })
+          toast.success(t.common.deleted)
+          loadAll()
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+        }
+      },
+    })
+  }
+
+  async function createInvoice(e: React.FormEvent) {
+    e.preventDefault()
+    if (invForm.items.every((i) => !i.description)) {
+      toast.error(f.noItems)
+      return
+    }
+    setSaving(true)
+    try {
+      const items = invForm.items.filter((i) => i.description && i.unitAmount > 0)
+      await apiRequest("/api/v1/finance?kind=invoice", {
+        method: "POST",
+        body: JSON.stringify({ ...invForm, items, discount: Number(invForm.discount) || 0 }),
+      })
+      toast.success(f.invoiceCreated)
+      setInvoiceDialog(false)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function recordPayment(e: React.FormEvent) {
+    e.preventDefault()
+    if (!payDialog) return
+    setSaving(true)
+    try {
+      const res = await apiRequest<{ receiptNo: string }>("/api/v1/finance", {
+        method: "POST",
+        body: JSON.stringify({ invoiceId: payDialog.id, amount: Number(payForm.amount), method: payForm.method, reference: payForm.reference }),
+      })
+      toast.success(f.paymentRecorded)
+      const paidInv = { ...payDialog, paid: payDialog.paid + Number(payForm.amount), balance: payDialog.balance - Number(payForm.amount) }
+      setReceipt({
+        receiptNo: res.receiptNo,
+        invoice: paidInv,
+        amount: Number(payForm.amount),
+        method: payForm.method,
+        paidAt: new Date().toISOString(),
+      })
+      setPayDialog(null)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createExpense(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await apiRequest("/api/v1/finance?kind=expenses", { method: "POST", body: JSON.stringify({ ...expenseForm, amount: Number(expenseForm.amount) }) })
+      toast.success(t.common.saved)
+      setExpenseDialog(false)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function deleteExpense(ex: ExpenseRow) {
+    confirm({
+      title: t.common.confirmDelete,
+      description: ex.description,
+      onConfirm: async () => {
+        try {
+          await apiRequest(`/api/v1/finance?kind=expenses&id=${ex.id}`, { method: "DELETE" })
+          toast.success(t.common.deleted)
+          loadAll()
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+        }
+      },
+    })
+  }
+
+  const outstanding = summary ? summary.invoicedTotal - summary.paidTotal : 0
+  const CAT_LABELS: Record<string, string> = {
+    SALARIES: f.catSalaries,
+    UTILITIES: f.catUtilities,
+    SUPPLIES: f.catSupplies,
+    MAINTENANCE: f.catMaintenance,
+    OTHER: f.catOther,
+  }
+  const METHOD_LABELS: Record<string, string> = {
+    CASH: f.cash,
+    BANK_TRANSFER: f.bankTransfer,
+    CARD: f.card,
+    ONLINE: f.online,
+  }
+  const FREQ_LABELS: Record<string, string> = {
+    ONE_TIME: f.oneTime,
+    MONTHLY: f.monthly,
+    TERM: f.perTerm,
+    ANNUAL: f.annual,
+  }
+  const STATUS_LABELS: Record<string, string> = {
+    DRAFT: f.invDraft,
+    ISSUED: f.invIssued,
+    PARTIALLY_PAID: f.invPartial,
+    PAID: f.invPaid,
+    OVERDUE: f.invOverdue,
+    CANCELLED: f.invCancelled,
+  }
+
+  return (
+    <div>
+      <PageHeader title={f.title} subtitle={f.subtitle} />
+
+      {/* summary cards */}
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="py-4">
+          <CardContent className="flex items-center gap-3 px-4">
+            <div className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-lg">
+              <Landmark className="size-5" />
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs font-medium">{f.collected}</div>
+              <div className="font-display text-lg font-bold">{summary ? formatMoney(summary.paidTotal, locale) : "…"}</div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="py-4">
+          <CardContent className="flex items-center gap-3 px-4">
+            <div className="flex size-10 items-center justify-center rounded-lg bg-[#F2AE1C]/15 text-[#B97F0E] dark:text-[#F2AE1C]">
+              <Wallet className="size-5" />
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs font-medium">{f.outstanding}</div>
+              <div className="font-display text-lg font-bold">{summary ? formatMoney(outstanding, locale) : "…"}</div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="py-4">
+          <CardContent className="flex items-center gap-3 px-4">
+            <div className="bg-destructive/10 text-destructive flex size-10 items-center justify-center rounded-lg">
+              <Receipt className="size-5" />
+            </div>
+            <div>
+              <div className="text-muted-foreground text-xs font-medium">{f.expenses}</div>
+              <div className="font-display text-lg font-bold">{summary ? formatMoney(summary.expensesTotal, locale) : "…"}</div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="py-4">
+          <CardContent className="px-4">
+            <div className="text-muted-foreground text-xs font-medium">{f.invoicesCount}</div>
+            <div className="font-display text-lg font-bold">{summary?.invoiceCount ?? "…"}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="invoices">
+        <TabsList>
+          <TabsTrigger value="invoices">{f.invoices}</TabsTrigger>
+          <TabsTrigger value="fees">{f.fees}</TabsTrigger>
+          <TabsTrigger value="expenses">{f.expenses}</TabsTrigger>
+        </TabsList>
+
+        {/* ----------------------------------------------- invoices */}
+        <TabsContent value="invoices" className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
+              <Button
+                onClick={() => {
+                  setInvForm({ studentId: "", dueDate: "", discount: 0, items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+                  setInvoiceDialog(true)
+                }}
+              >
+                <Plus className="size-4" /> {f.addInvoice}
+              </Button>
+            )}
+            <Input placeholder={t.common.search} value={invSearch} onChange={(e) => setInvSearch(e.target.value)} className="w-56" />
+            <Select value={invStatus} onValueChange={setInvStatus}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.common.all}</SelectItem>
+                {Object.keys(STATUS_LABELS).map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {STATUS_LABELS[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Card className="py-0">
+            <CardContent className="py-0">
+              <DataTable<InvoiceRow>
+                loading={loading}
+                rows={invoices}
+                page={invMeta.page}
+                pages={invMeta.pages}
+                onPageChange={(p) => loadAll(p)}
+                empty={t.common.noResults}
+                columns={[
+                  { key: "invoiceNo", header: f.invoiceNo, render: (r) => <span className="font-mono text-xs" dir="ltr">{r.invoiceNo}</span> },
+                  {
+                    key: "student",
+                    header: f.student,
+                    render: (r) => (
+                      <div>
+                        <div className="font-medium">{locale === "ar" && r.studentNameAr ? r.studentNameAr : r.studentName}</div>
+                        <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                          {r.studentNo}
+                        </div>
+                      </div>
+                    ),
+                  },
+                  { key: "issueDate", header: f.issueDate, render: (r) => formatDate(r.issueDate, locale) },
+                  { key: "total", header: f.total, render: (r) => formatMoney(r.total, locale) },
+                  { key: "paid", header: f.paid, render: (r) => formatMoney(r.paid, locale) },
+                  {
+                    key: "balance",
+                    header: f.balance,
+                    render: (r) => <span className={r.balance > 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>{formatMoney(r.balance, locale)}</span>,
+                  },
+                  {
+                    key: "status",
+                    header: t.common.status,
+                    render: (r) => <Badge variant={INV_VARIANT[r.status] ?? "secondary"}>{STATUS_LABELS[r.status] ?? r.status}</Badge>,
+                  },
+                  {
+                    key: "actions",
+                    header: t.common.actions,
+                    className: "w-28",
+                    render: (r) =>
+                      canManage && r.balance > 0 ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setPayDialog(r)
+                            setPayForm({ amount: r.balance, method: "CASH", reference: "" })
+                          }}
+                        >
+                          <Wallet className="size-3.5" /> {f.recordPayment}
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="ghost" onClick={() => setReceipt({ receiptNo: r.payments[0]?.receiptNo ?? "—", invoice: r, amount: r.payments[0]?.amount ?? 0, method: r.payments[0]?.method ?? "CASH", paidAt: r.payments[0]?.paidAt ?? r.issueDate })}>
+                          <Receipt className="size-3.5" /> {f.receiptNo}
+                        </Button>
+                      ),
+                  },
+                ]}
+              />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ----------------------------------------------- fee types */}
+        <TabsContent value="fees" className="space-y-3">
+          {canManage && (
+            <Button
+              onClick={() => {
+                setFeeForm({ code: "", name: "", nameAr: "", amount: 0, frequency: "ANNUAL" })
+                setFeeDialog(true)
+              }}
+            >
+              <Plus className="size-4" /> {f.addFeeType}
+            </Button>
+          )}
+          <Card className="py-0">
+            <CardContent className="py-0">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.feeCode}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{t.common.name}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.amount}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.frequency}</th>
+                    <th className="w-16 px-3 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {feeTypes.map((ft) => (
+                    <tr key={ft.id} className="hover:bg-muted/40 border-b last:border-0">
+                      <td className="px-3 py-2.5 font-mono text-xs" dir="ltr">{ft.code}</td>
+                      <td className="px-3 py-2.5">
+                        {locale === "ar" ? ft.nameAr : ft.name}
+                        {!ft.isActive && <Badge variant="secondary" className="ms-2">{t.common.inactive}</Badge>}
+                      </td>
+                      <td className="px-3 py-2.5">{formatMoney(ft.amount, locale)}</td>
+                      <td className="px-3 py-2.5">{FREQ_LABELS[ft.frequency]}</td>
+                      <td className="px-3 py-2.5">
+                        {canManage && (
+                          <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => deleteFeeType(ft)}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ----------------------------------------------- expenses */}
+        <TabsContent value="expenses" className="space-y-3">
+          {canManage && (
+            <Button
+              onClick={() => {
+                setExpenseForm({ category: "UTILITIES", description: "", amount: 0, spentAt: "" })
+                setExpenseDialog(true)
+              }}
+            >
+              <Plus className="size-4" /> {f.addExpense}
+            </Button>
+          )}
+          <Card className="py-0">
+            <CardContent className="py-0">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b">
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.expenseCategory}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.expenseDesc}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.expenseAmount}</th>
+                    <th className="text-muted-foreground px-3 py-2.5 text-start font-medium">{f.expenseDate}</th>
+                    <th className="w-16 px-3 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {expenses.map((ex) => (
+                    <tr key={ex.id} className="hover:bg-muted/40 border-b last:border-0">
+                      <td className="px-3 py-2.5">
+                        <Badge variant="outline">{CAT_LABELS[ex.category] ?? ex.category}</Badge>
+                      </td>
+                      <td className="px-3 py-2.5">{ex.description}</td>
+                      <td className="px-3 py-2.5">{formatMoney(ex.amount, locale)}</td>
+                      <td className="px-3 py-2.5">{formatDate(ex.spentAt, locale)}</td>
+                      <td className="px-3 py-2.5">
+                        {canManage && (
+                          <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => deleteExpense(ex)}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* ------------------------------------------------ dialogs */}
+      <Dialog open={feeDialog} onOpenChange={setFeeDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{f.addFeeType}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={createFeeType} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{f.feeCode}</Label>
+                <Input required dir="ltr" value={feeForm.code} onChange={(e) => setFeeForm({ ...feeForm, code: e.target.value.toUpperCase() })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.amount}</Label>
+                <Input required type="number" min={0} dir="ltr" value={feeForm.amount} onChange={(e) => setFeeForm({ ...feeForm, amount: Number(e.target.value) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.feeName}</Label>
+                <Input required dir="ltr" value={feeForm.name} onChange={(e) => setFeeForm({ ...feeForm, name: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.feeNameAr}</Label>
+                <Input required dir="rtl" value={feeForm.nameAr} onChange={(e) => setFeeForm({ ...feeForm, nameAr: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{f.frequency}</Label>
+              <Select value={feeForm.frequency} onValueChange={(v) => setFeeForm({ ...feeForm, frequency: v })}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ONE_TIME">{f.oneTime}</SelectItem>
+                  <SelectItem value="MONTHLY">{f.monthly}</SelectItem>
+                  <SelectItem value="TERM">{f.perTerm}</SelectItem>
+                  <SelectItem value="ANNUAL">{f.annual}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setFeeDialog(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={invoiceDialog} onOpenChange={setInvoiceDialog}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{f.addInvoice}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={createInvoice} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{f.student}</Label>
+                <Select value={invForm.studentId} onValueChange={(v) => setInvForm({ ...invForm, studentId: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t.common.select} />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {students.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {locale === "ar" && s.fullNameAr ? s.fullNameAr : s.fullName} ({s.studentNo})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.dueDate}</Label>
+                <Input type="date" dir="ltr" value={invForm.dueDate} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>{f.items}</Label>
+              {invForm.items.map((item, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_70px_90px] gap-2">
+                  <Input
+                    required={idx === 0}
+                    placeholder={f.itemDesc}
+                    value={item.description}
+                    onChange={(e) => {
+                      const items = [...invForm.items]
+                      items[idx] = { ...items[idx], description: e.target.value }
+                      setInvForm({ ...invForm, items })
+                    }}
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    dir="ltr"
+                    value={item.quantity}
+                    onChange={(e) => {
+                      const items = [...invForm.items]
+                      items[idx] = { ...items[idx], quantity: Number(e.target.value) }
+                      setInvForm({ ...invForm, items })
+                    }}
+                  />
+                  <Input
+                    type="number"
+                    min={0}
+                    dir="ltr"
+                    value={item.unitAmount}
+                    onChange={(e) => {
+                      const items = [...invForm.items]
+                      items[idx] = { ...items[idx], unitAmount: Number(e.target.value) }
+                      setInvForm({ ...invForm, items })
+                    }}
+                  />
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setInvForm({ ...invForm, items: [...invForm.items, { description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })}
+              >
+                <Plus className="size-3.5" /> {f.addItem}
+              </Button>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{f.discount}</Label>
+              <Input type="number" min={0} dir="ltr" value={invForm.discount} onChange={(e) => setInvForm({ ...invForm, discount: Number(e.target.value) })} />
+            </div>
+
+            <div className="bg-muted rounded-md px-3 py-2 text-sm">
+              {f.total}: <span className="font-display font-bold">{formatMoney(Math.max(0, invForm.items.reduce((s, i) => s + i.quantity * i.unitAmount, 0) - invForm.discount), locale)}</span>
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setInvoiceDialog(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!payDialog} onOpenChange={(o) => !o && setPayDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{f.recordPayment}</DialogTitle>
+            {payDialog && (
+              <p className="text-muted-foreground text-xs">
+                {payDialog.invoiceNo} · {f.balance}: {formatMoney(payDialog.balance, locale)}
+              </p>
+            )}
+          </DialogHeader>
+          <form onSubmit={recordPayment} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{f.amount}</Label>
+                <Input required type="number" min={0.01} step="0.01" dir="ltr" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.paymentMethod}</Label>
+                <Select value={payForm.method} onValueChange={(v) => setPayForm({ ...payForm, method: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CASH">{f.cash}</SelectItem>
+                    <SelectItem value="BANK_TRANSFER">{f.bankTransfer}</SelectItem>
+                    <SelectItem value="CARD">{f.card}</SelectItem>
+                    <SelectItem value="ONLINE">{f.online}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {f.receiptNo} <span className="text-muted-foreground">({t.common.optional})</span>
+              </Label>
+              <Input dir="ltr" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPayDialog(null)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={expenseDialog} onOpenChange={setExpenseDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{f.addExpense}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={createExpense} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>{f.expenseCategory}</Label>
+                <Select value={expenseForm.category} onValueChange={(v) => setExpenseForm({ ...expenseForm, category: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="SALARIES">{f.catSalaries}</SelectItem>
+                    <SelectItem value="UTILITIES">{f.catUtilities}</SelectItem>
+                    <SelectItem value="SUPPLIES">{f.catSupplies}</SelectItem>
+                    <SelectItem value="MAINTENANCE">{f.catMaintenance}</SelectItem>
+                    <SelectItem value="OTHER">{f.catOther}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.expenseAmount}</Label>
+                <Input required type="number" min={0} dir="ltr" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: Number(e.target.value) })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{f.expenseDesc}</Label>
+              <Input required value={expenseForm.description} onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{f.expenseDate}</Label>
+              <Input type="date" dir="ltr" value={expenseForm.spentAt} onChange={(e) => setExpenseForm({ ...expenseForm, spentAt: e.target.value })} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setExpenseDialog(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* receipt (printable) */}
+      <Dialog open={!!receipt} onOpenChange={(o) => !o && setReceipt(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {f.receiptFor} {receipt?.invoice.invoiceNo}
+            </DialogTitle>
+          </DialogHeader>
+          {receipt && (
+            <div className="print-area space-y-3">
+              <div className="text-center">
+                <div className="font-display text-lg font-bold">{t.common.appName}</div>
+                <div className="text-muted-foreground text-xs" dir="ltr">
+                  {f.receiptNo}: {receipt.receiptNo}
+                </div>
+              </div>
+              <div className="space-y-1 border-t pt-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{f.receivedFrom}</span>
+                  <span className="font-medium">{locale === "ar" && receipt.invoice.studentNameAr ? receipt.invoice.studentNameAr : receipt.invoice.studentName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{f.invoiceNo}</span>
+                  <span className="font-mono text-xs" dir="ltr">
+                    {receipt.invoice.invoiceNo}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{f.amount}</span>
+                  <span className="font-display font-bold">{formatMoney(receipt.amount, locale)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{f.paymentMethod}</span>
+                  <span>{METHOD_LABELS[receipt.method] ?? receipt.method}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">{t.common.date}</span>
+                  <span>{formatDateTime(receipt.paidAt, locale)}</span>
+                </div>
+              </div>
+              <Button variant="outline" className="w-full no-print" onClick={() => window.print()}>
+                {t.common.print}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {confirmDialog}
+    </div>
+  )
+}

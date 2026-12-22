@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * FAYA brand tokens (from faya-tokens.css):
+ * teal #0B4F4A · saffron #F2AE1C · ink #14232B · mist #EEF3F2 · paper #FFFFFF · danger #A62B1F
+ * Display: Alexandria · Body: IBM Plex Sans Arabic
+ * Radius: controls 8px, cards 12px · control height 44px
+ */
+:root {
+  --faya-teal: #0B4F4A;
+  --faya-saffron: #F2AE1C;
+  --faya-ink: #14232B;
+  --faya-mist: #EEF3F2;
+  --faya-paper: #FFFFFF;
+  --faya-danger: #A62B1F;
+
+  --radius: 0.75rem;
+  --background: #FAF9F5;
+  --foreground: #14232B;
+  --card: #FFFFFF;
+  --card-foreground: #14232B;
+  --popover: #FFFFFF;
+  --popover-foreground: #14232B;
+  --primary: #0B4F4A;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EEF3F2;
+  --secondary-foreground: #0B4F4A;
+  --muted: #EEF3F2;
+  --muted-foreground: #5C6F6C;
+  --accent: #EEF3F2;
+  --accent-foreground: #0B4F4A;
+  --destructive: #A62B1F;
+  --destructive-foreground: #FFFFFF;
+  --border: #DFE7E5;
+  --input: #D6E0DE;
+  --ring: #0B4F4A;
+  --chart-1: #0B4F4A;
+  --chart-2: #F2AE1C;
+  --chart-3: #2A9D8F;
+  --chart-4: #A62B1F;
+  --chart-5: #5C6F6C;
+  --sidebar: #0B4F4A;
+  --sidebar-foreground: #D9E6E3;
+  --sidebar-primary: #F2AE1C;
+  --sidebar-primary-foreground: #14232B;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.14);
+  --sidebar-ring: #F2AE1C;
+}
+
+.dark {
+  --background: #0C1517;
+  --foreground: #E6EFEC;
+  --card: #122224;
+  --card-foreground: #E6EFEC;
+  --popover: #122224;
+  --popover-foreground: #E6EFEC;
+  --primary: #35B3A5;
+  --primary-foreground: #04211F;
+  --secondary: #1A2C2B;
+  --secondary-foreground: #CFE0DC;
+  --muted: #1A2C2B;
+  --muted-foreground: #93A9A5;
+  --accent: #1A2C2B;
+  --accent-foreground: #CFE0DC;
+  --destructive: #E2574A;
+  --destructive-foreground: #FFFFFF;
+  --border: #24403F;
+  --input: #2C4A49;
+  --ring: #35B3A5;
+  --chart-1: #35B3A5;
+  --chart-2: #F2AE1C;
+  --chart-3: #8AD5CB;
+  --chart-4: #E2574A;
+  --chart-5: #93A9A5;
+  --sidebar: #091314;
+  --sidebar-foreground: #C3D6D2;
+  --sidebar-primary: #F2AE1C;
+  --sidebar-primary-foreground: #14232B;
+  --sidebar-accent: rgba(255, 255, 255, 0.07);
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #F2AE1C;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-body), sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display), var(--font-body), sans-serif;
+  }
+  /* Comfortable Arabic line height */
+  [dir="rtl"] body {
+    line-height: 1.8;
+  }
+}
+
+@layer utilities {
+  .control-height {
+    height: 44px;
+  }
+  .text-brand-saffron {
+    color: var(--faya-saffron);
+  }
+}
+
+/* Print-friendly receipts */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area, .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 100%;
+  }
+}

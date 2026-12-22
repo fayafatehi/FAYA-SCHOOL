@@ -1,0 +1,82 @@
+# FAYA-Online-School
+
+Bilingual (Arabic RTL / English LTR) School Management System + Learning Management System — a single secure platform connecting administrators, teachers, students, parents and finance.
+
+**Status: Phase 1–3 foundation delivered (architecture, database, auth/RBAC, core administration).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
+
+## Quick start
+
+```bash
+npm install
+npx prisma db push        # create/update the database
+npm run seed              # bilingual demo data (npx tsx prisma/seed.ts)
+npm run dev               # http://localhost:3000
+```
+
+Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRET` (min 32 chars). The sandbox preview provides a SQLite `DATABASE_URL` automatically; production uses PostgreSQL (see [docs/DATABASE_SCHEMA.md §7](docs/DATABASE_SCHEMA.md)).
+
+### Demo accounts (password for all: `Faya@2026`)
+
+| Role | Email |
+|---|---|
+| Super Administrator | superadmin@faya.school |
+| School Administrator | admin@faya.school |
+| Principal | principal@faya.school |
+| Academic Manager | academic@faya.school |
+| Teacher | teacher@faya.school |
+| Student | student@faya.school |
+| Parent / Guardian | parent@faya.school |
+| Accountant | accountant@faya.school |
+| Admission Officer | admission@faya.school |
+| HR Manager | hr@faya.school |
+| Librarian | librarian@faya.school |
+| IT Support | itsupport@faya.school |
+
+> Demo credentials only — rotate before any real deployment. MFA (TOTP) can be enabled per user; accounts lock for 15 minutes after 5 failed attempts.
+
+## What is implemented (Phase 1–3)
+
+- **Public website** — bilingual hero, stats, programs, announcements, events, contact (all DB-driven).
+- **Authentication** — JWT httpOnly session, bcrypt passwords, account lockout, TOTP MFA, login audit.
+- **RBAC** — 52 granular permissions, 12 roles, editable permission matrix, multi-role users, edge + page + API + UI enforcement layers.
+- **Admin dashboard** — real aggregates: attendance trend (14 days), students by grade, fee collection donut, activity feed, upcoming events.
+- **Students (SIS)** — CRUD, search/filters, detail profile with guardians management, enrollments, fee summary, restricted medical notes.
+- **Teachers & Staff** — employee directory with departments and teaching flags.
+- **Academic setup** — years/terms with activation, grade levels, classes, subjects, teacher assignments, timetable display.
+- **Attendance** — class/day session marking (present/absent/late/excused), teacher scoping to own classes.
+- **Finance** — fee types, invoices with line items, payments with printable receipts, over-payment protection, expenses.
+- **Reports** — CSV exports (students, attendance 30-day, outstanding invoices, staff) audited and Excel-friendly (UTF-8 BOM).
+- **Administration** — users, roles/permissions matrix, school settings, audit log viewer, calendar events.
+- **Portals** — student portal (grades, assignments, attendance) and parent portal (children overview, outstanding fees) — read-only foundation.
+- **i18n & UX** — full AR/EN dictionaries with RTL, dark/light mode, responsive shell, loading/empty/error states, toasts.
+- **Quality** — 21 Jest unit tests (RBAC, i18n parity, TOTP, finance/CSV math), Playwright smoke spec, seed script, audit trail on all mutations.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui-style primitives, Recharts, lucide-react |
+| Backend | Next.js route handlers (`/api/v1`) with layered guards (production target: NestJS — see ARCHITECTURE.md §2) |
+| Database | Prisma ORM — SQLite in preview, PostgreSQL in production |
+| Auth | jose HS256 JWT cookie, bcryptjs, RFC 6238 TOTP |
+| Fonts/brand | Alexandria + IBM Plex Sans Arabic; teal `#0B4F4A` / saffron `#F2AE1C` design tokens |
+| Tests | Jest + ts-jest, Playwright (config + smoke spec) |
+
+## Scripts
+
+```bash
+npm run dev        # development server (port 3000)
+npm run build      # production build
+npm run test       # Jest unit tests
+npm run seed       # reset + reseed demo data
+npm run db:push    # sync Prisma schema
+npx playwright test   # e2e (first run: npx playwright install chromium)
+```
+
+## Documentation
+
+All project documents live in [`docs/`](docs/): PROJECT_PLAN, REQUIREMENTS, ARCHITECTURE, DATABASE_SCHEMA, API_DOCUMENTATION, DEVELOPMENT_ROADMAP, TASK_TRACKER, SECURITY, DEPLOYMENT, USER_MANUAL, CHANGELOG.
+
+## Development rules honored
+
+No fake buttons (every control performs a real operation) · no mock data in features (all data from DB via seed) · real CRUD everywhere · zod validation on every API request · loading/error/empty states on every list · reusable components · migrations + seed · documented APIs · automated tests · secrets only in `.env` (never in frontend) · Arabic RTL verified · CHANGELOG maintained.

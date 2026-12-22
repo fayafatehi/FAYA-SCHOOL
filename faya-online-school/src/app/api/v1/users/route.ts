@@ -1,0 +1,103 @@
+import { z } from "zod"
+
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, handle, parseListParams, listMeta } from "@/lib/api"
+import { logAudit, getClientIp } from "@/lib/audit"
+import { hashPassword } from "@/lib/auth/password"
+import { ROLE_PERMISSIONS } from "@/lib/rbac"
+
+const createSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(8).max(72),
+  fullName: z.string().trim().min(2).max(120),
+  fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
+  locale: z.enum(["en", "ar"]).default("en"),
+  roleKeys: z.array(z.string()).min(1),
+})
+
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "users:read")
+    if (isGuardFailure(g)) return g.response
+
+    const url = new URL(req.url)
+    const p = parseListParams(url)
+
+    const where = {
+      OR: p.search ? [{ email: { contains: p.search } }, { fullName: { contains: p.search } }, { fullNameAr: { contains: p.search } }] : undefined,
+    }
+
+    const [total, rows] = await Promise.all([
+      db.user.count({ where }),
+      db.user.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: p.skip,
+        take: p.take,
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          fullNameAr: true,
+          locale: true,
+          isActive: true,
+          mfaEnabled: true,
+          lastLoginAt: true,
+          createdAt: true,
+          roles: { include: { role: { select: { key: true, name: true, nameAr: true } } } },
+        },
+      }),
+    ])
+
+    return ok({
+      meta: listMeta(total, p),
+      items: rows.map((u) => ({
+        id: u.id,
+        email: u.email,
+        fullName: u.fullName,
+        fullNameAr: u.fullNameAr,
+        locale: u.locale,
+        isActive: u.isActive,
+        mfaEnabled: u.mfaEnabled,
+        lastLoginAt: u.lastLoginAt,
+        roles: u.roles.map((r) => ({ key: r.role.key, name: r.role.name, nameAr: r.role.nameAr })),
+      })),
+    })
+  })
+}
+
+export async function POST(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "users:create")
+    if (isGuardFailure(g)) return g.response
+
+    const body = createSchema.parse(await req.json())
+
+    const validRoles = body.roleKeys.filter((k) => k in ROLE_PERMISSIONS)
+    if (validRoles.length === 0) return ok(null, 422)
+
+    const roleRecords = await db.role.findMany({ where: { key: { in: validRoles } } })
+
+    const user = await db.user.create({
+      data: {
+        email: body.email,
+        passwordHash: await hashPassword(body.password),
+        fullName: body.fullName,
+        fullNameAr: body.fullNameAr || null,
+        locale: body.locale,
+        roles: { create: roleRecords.map((r) => ({ roleId: r.id })) },
+      },
+    })
+
+    await logAudit({
+      userId: g.session.sub,
+      action: "CREATE",
+      entity: "User",
+      entityId: user.id,
+      meta: { email: body.email, roles: validRoles },
+      ip: getClientIp(req),
+    })
+
+    return ok({ id: user.id }, 201)
+  })
+}

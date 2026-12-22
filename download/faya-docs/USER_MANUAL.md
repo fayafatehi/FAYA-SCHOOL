@@ -1,0 +1,409 @@
+# FAYA-Online-School — User Manual
+
+| | |
+|---|---|
+| Document | USER_MANUAL.md |
+| Project | FAYA-Online-School — Bilingual (Arabic RTL / English LTR) School Management System + LMS |
+| Version | 0.1.0 |
+| Last updated | 2026-12-22 (Asia/Aden) |
+| Audience | School staff, administrators, teachers, accountants, IT support, and portal users |
+
+This manual covers everything delivered in version 0.1.0 (dashboard, students, guardians,
+staff, academic setup, attendance, users and roles, announcements, finance basics, reports,
+settings, audit log, student and parent portal foundations, and the public website). Learning
+management (assignments, lessons) and examinations are planned for later releases and are not
+described here as available features.
+
+---
+
+## 1. Conventions
+
+- The interface is fully bilingual. Throughout this manual, key screen names appear in
+  English with the Arabic term in parentheses, for example: Students (الطلاب), Attendance
+  (الحضور).
+- "Administrator" means School Administrator (مدير المدرسة) unless "Super Administrator"
+  (مدير النظام) is stated.
+- Click paths are written as: **Main menu → Submenu → Action**.
+- The system timezone is Asia/Aden by default and can be changed in Settings (الإعدادات).
+
+**What this release does not include yet:** assignments and lessons (LMS), examinations and
+report cards, payroll and expenses, library and transport modules, and email/SMS
+notifications are planned for later releases; this manual describes only delivered features.
+
+---
+
+## 2. Getting Started and Sign-In
+
+### 2.1 Signing In
+
+1. Open the school application address in your browser.
+2. Enter your email and password, then select **Sign in (تسجيل الدخول)**.
+3. If your account has two-factor authentication enabled, enter the 6-digit code from your
+   authenticator app on the second screen.
+4. If you mistype the password 5 times, the account locks for 15 minutes (see
+   Troubleshooting, Section 6).
+
+Sessions last 8 hours. After that, the system asks you to sign in again.
+
+### 2.2 Switching Language (AR / EN)
+
+- Use the **language switcher (مبدل اللغة)** in the header: choose **AR** for Arabic or
+  **EN** for English.
+- The entire interface flips direction: Arabic is right-to-left (RTL) and English is
+  left-to-right (LTR). Menus, tables, and forms re-align automatically.
+- Your choice is remembered on your next sign-in. Data you enter (such as student names) is
+  stored in both languages where the field supports it.
+
+### 2.3 Dark and Light Mode
+
+- Use the **theme toggle (تبديل المظهر)** in the header to switch between **dark mode
+  (الوضع الداكن)** and **light mode (الوضع الفاتح)**.
+- The choice is saved per device and restored automatically on the next visit.
+
+### 2.4 Signing Out
+
+- Use the profile menu at the top-right and choose **Sign out (تسجيل الخروج)**. Always sign
+  out on shared computers.
+
+### 2.5 Demo Accounts (Preview Environment)
+
+The preview environment is seeded with one demonstration account for each role. All demo
+accounts use the password **Faya@2026**.
+
+| Email | Role | Typical use in the preview |
+|---|---|---|
+| superadmin@faya.school | Super Administrator | Full platform access, all settings |
+| admin@faya.school | School Administrator | Daily school operations and configuration |
+| principal@faya.school | Principal | Academic supervision and reports |
+| academic@faya.school | Academic Manager | Academic setup and structure |
+| teacher@faya.school | Teacher | Assigned classes and attendance marking |
+| student@faya.school | Student | Student portal (own data only) |
+| parent@faya.school | Parent / Guardian | Parent portal (linked children only) |
+| accountant@faya.school | Accountant | Fees, invoices, payments, receipts |
+| admission@faya.school | Admission Officer | Enrollment pipeline and student creation |
+| hr@faya.school | HR Manager | Staff records |
+| librarian@faya.school | Librarian | Staff-level access (library module planned) |
+| itsupport@faya.school | IT Support | Users, roles, audit log, monitoring |
+
+> **Warning — demo credentials only.** These accounts exist for the preview environment.
+> Before production use: change every password, create real accounts for actual staff, and
+> enable two-factor authentication (MFA) from each user's profile. MFA is available per user
+> and is enforced at sign-in when enabled. Never carry demo credentials into a live school.
+
+### 2.6 Enabling Two-Factor Authentication (Recommended)
+
+1. Open the profile menu (top-right), then **Security (الأمان)**.
+2. Select **Enable MFA (تفعيل التحقق بخطوتين)**; a QR code appears.
+3. Scan it with any authenticator app (Google Authenticator, Authy, or similar).
+4. Enter the current 6-digit code from the app to confirm.
+5. From your next sign-in the code is required after your password. Administrators can reset
+   MFA for a user who lost their device; the user re-enrolls a new app afterward.
+
+### 2.7 Roles at a Glance
+
+| Role | Main areas of the system |
+|---|---|
+| Super Administrator | Everything, including platform-wide settings |
+| School Administrator | Students, guardians, staff, finance, users, settings |
+| Principal | Supervision views, reports, announcements, approvals |
+| Academic Manager | Academic setup, students, attendance reports |
+| Teacher | Assigned classes, attendance marking, student lists |
+| Accountant | Fee types, invoices, payments, receipts |
+| Admission Officer | New students and the enrollment pipeline |
+| HR Manager | Staff records |
+| IT Support | Users, roles, audit log, technical support |
+| Student / Parent | Own portal only (see Sections 4.13 and 4.14) |
+
+---
+
+## 3. Interface Overview
+
+- **Sidebar navigation (القائمة الجانبية):** modules filtered by your permissions; you only
+  see what your roles allow.
+- **Header (الشريط العلوي):** language switcher, theme toggle, notifications bell, profile
+  menu.
+- **Data tables:** search box, column filters, sorting, and pagination on every list screen.
+- **Forms:** required fields are marked; validation messages appear in your current language.
+- **Loading, empty, and error states:** every screen shows clear feedback; if an action
+  fails, a readable message appears instead of a silent failure.
+- **Search and filters:** every list has a search box and filters (grade, class, status,
+  date range); filters combine with the Export action (Section 4.10).
+- **Sensitive data:** fields you are not permitted to see (for example medical notes) are
+  not shown at all, not merely hidden.
+
+---
+
+## 4. Module Guides
+
+Each guide states what the module does and which roles can act in it. "View" means the role
+can open and read; "Manage" means create, edit, and (where allowed) deactivate.
+
+### 4.1 Dashboard (لوحة التحكم)
+
+- Purpose: the landing screen with key statistics for the active school.
+- Content: total students (إجمالي الطلاب), total teachers and staff, active academic year
+  (العام الدراسي النشط), classes and sections, attendance statistics (إحصاءات الحضور),
+  recent announcements, and recent activity.
+- Roles: all staff roles see the dashboard; cards are filtered by permissions. Parents and
+  students see their own portal summary instead.
+
+### 4.2 Students (الطلاب)
+
+- Purpose: the student information register.
+- Actions: search and filter by grade (الصف), class (الشعبة), or status; open a student
+  profile with personal details, guardian links, enrollment info, and attendance summary.
+- Create/Edit: School Administrator, Academic Manager, and Admission Officer can add or edit
+  students. Deleting (deactivation) is restricted and is audit-logged.
+- Roles: Administrators, Principal, Academic Manager, and Admission Officer manage; Teachers
+  view students in their assigned classes.
+- Restricted fields: medical notes are visible only to roles with special permission and are
+  never included in CSV exports.
+
+### 4.3 Guardians (أولياء الأمور)
+
+- Purpose: parent and guardian records and their links to students.
+- Actions: add a guardian, attach contact details, and link or unlink children. A guardian
+  may have several children; a child may have several guardians.
+- Effect of links: a guardian's portal account sees only linked children — this is enforced
+  by the system and cannot be bypassed.
+- Roles: School Administrator and Academic Manager manage; Principal views.
+
+### 4.4 Teachers and Staff (المعلمون والموظفون)
+
+- Purpose: employee register with roles and assignments.
+- Actions: add staff members, record job titles and departments, assign teachers to classes
+  and subjects for the active academic year.
+- Roles: School Administrator and HR Manager manage staff records; Principal and Academic
+  Manager view; Accountant has no access to staff personal files.
+
+### 4.5 Academic Setup (الإعداد الأكاديمي)
+
+- Purpose: the academic structure everything else depends on.
+- Components, in order: Academic Years (الأعوام الدراسية) → Terms (الفصول الدراسية) → Grades
+  (الصفوف) → Classes/Sections (الشعب) → Subjects (المواد الدراسية).
+- Rules: create the year first, then terms inside it, then grades, classes inside grades, and
+  subjects. One year is marked active; attendance and enrollment attach to the active year.
+- Roles: Academic Manager manages; Principal and Administrators view and approve.
+
+### 4.6 Attendance Marking (تسجيل الحضور)
+
+- Purpose: daily attendance per class.
+- Steps for teachers: open the assigned class → choose the date → mark each student Present /
+  Absent / Late / Excused → save. The list shows any student already marked for that day to
+  prevent duplicates.
+- Corrections: an earlier record can be corrected; corrections are audit-logged with the old
+  and new value.
+- Marking states: **Present (حاضر)**, **Absent (غائب)**, **Late (متأخر)**, **Excused
+  (بعذر)** — each session records one state per student per day.
+- Roles: Teachers mark attendance for their assigned classes only; Principal, Academic
+  Manager, and Administrators view reports; Parents and Students view their own summaries in
+  the portal.
+
+### 4.7 Users and Roles (المستخدمون والأدوار)
+
+- Purpose: account administration and permission control.
+- Actions: create user accounts, assign one or more roles to a user, reset a password, unlock
+  a locked account, reset a user's two-factor authentication when the device is lost, and
+  deactivate accounts.
+- Permissions model: permissions use `module:action` keys (for example `students:create`) and
+  are attached to roles. A user with multiple roles receives the union of their permissions.
+- Roles: School Administrator manages; IT Support manages accounts and reviews the audit log;
+  Super Administrator controls platform-wide settings.
+
+### 4.8 Announcements (الإعلانات)
+
+- Purpose: school-wide notices shown on dashboards and portals and on the public website when
+  marked public.
+- Actions: create an announcement with a title and body in Arabic and English, set a publish
+  window, and mark it public (appears on the public website) or internal (signed-in users
+  only).
+- Roles: Principal, Academic Manager, and Administrators publish; other staff view.
+
+### 4.9 Finance (الشؤون المالية) — Basics
+
+Delivered scope: fee types, invoices, payments, and printable receipts.
+
+- **Fee Types (أنواع الرسوم):** define recurring or one-time fees (tuition, transport,
+  activities) with default amounts. Managed by the Accountant and School Administrator.
+- **Invoices (الفواتير):** create an invoice for a student by selecting fee lines; the total
+  is computed by the system from the lines and cannot be overridden. Invoice numbering is
+  per school and sequential.
+- **Payments (المدفوعات):** record a payment against an invoice with amount, method, and
+  date. The system rejects any payment larger than the remaining outstanding balance, and
+  rejects duplicate submissions.
+- **Receipts (الإيصالات):** after a payment is saved, a printable receipt is generated with
+  the school name, receipt number, student, amount, and date.
+- Roles: Accountant and School Administrator manage finance; Principals view reports;
+  parents see their own children's invoice status in the portal (read-only).
+- Example: an invoice with tuition 450 and transport 100 shows a total of 550 computed by
+  the system. A payment of 200 leaves an outstanding balance of 350; a second payment of
+  400 is rejected because it exceeds the outstanding balance.
+
+### 4.10 Reports and CSV Export (التقارير والتصدير)
+
+- Purpose: operational reports and data export.
+- Actions: open a list view, apply filters, then use **Export CSV (تصدير CSV)**. Exports
+  respect the filters on screen and your permissions: you can never export data you cannot
+  see.
+- Files are UTF-8 with BOM so Arabic text opens correctly in Excel.
+- Export actions are recorded in the audit log (who exported what and when).
+- Roles: Administrators, Principal, Academic Manager (academic lists); Accountant (financial
+  lists).
+
+### 4.11 Settings (الإعدادات)
+
+- Purpose: school profile and application defaults.
+- Content: school name and contact details in Arabic and English, default language, default
+  timezone, academic defaults, and module switches where applicable.
+- Roles: School Administrator writes; Super Administrator manages platform-level settings.
+- Every settings change is audit-logged.
+
+### 4.12 Audit Log (سجل التدقيق)
+
+- Purpose: a read-only, append-only record of critical actions.
+- Content: who did what, to which record, when, and from which IP address. Includes sign-in
+  events, permission changes, student and financial record changes, settings changes, and
+  exports.
+- Filters: by user, action type, entity, and date range.
+- Roles: School Administrator and IT Support view; nobody can edit or delete entries.
+
+### 4.13 Student Portal (بوابة الطالب) — Foundation
+
+- Purpose: a simple personal area for students.
+- Content in this release: own profile, attendance summary, and school announcements.
+- Planned later: courses, lessons, homework, examinations, and results (LMS phases).
+- Access: only the student's own data; no other student can be reached, even by changing the
+  address in the browser.
+
+### 4.14 Parent Portal (بوابة ولي الأمر) — Foundation
+
+- Purpose: a follow-up area for guardians.
+- Content in this release: list of linked children (أبناء مرتبطون), each child's attendance
+  summary, announcements, and invoice/payment status for their children (read-only).
+- Access: strictly limited to children linked by the school (see Section 4.3).
+- Planned later: grades and report cards, teacher communication, and online payments.
+
+### 4.15 Public Website (الموقع الرسمي)
+
+- Purpose: the school's public face; no sign-in required.
+- Content in this release: school home page, about sections, news and public announcements,
+  and contact information — all rendered in the visitor's chosen language with correct
+  RTL/LTR direction.
+- Privacy: the public site shows no personal data of students or staff.
+
+---
+
+## 5. Daily Workflows (Quick Recipes)
+
+### 5.1 Enroll a New Student
+
+1. **Academic Setup** — confirm the active academic year, grade, and class exist.
+2. **Students → New Student (طالب جديد)** — fill personal details in Arabic and English.
+3. **Guardians** — create or select the guardian and link the child.
+4. **Users (optional)** — create portal accounts for the student and guardian.
+5. **Finance** — issue the enrollment invoice if applicable.
+
+### 5.2 Morning Attendance
+
+1. Sign in as Teacher; open **Attendance (الحضور)**.
+2. Select class and today's date; mark students; save.
+3. Late corrections the same week are allowed and are audit-logged.
+
+### 5.3 Issue an Invoice and Record a Payment
+
+1. **Finance → Invoices (الفاتورات)** — create the invoice with fee lines; verify the total.
+2. **Finance → Payments** — record the payment; the outstanding balance updates instantly.
+3. Print the **Receipt (الإيصال)** for the parent.
+
+### 5.4 Publish a Notice
+
+1. **Announcements → New (إعلان جديد)** — write the Arabic and English text.
+2. Choose internal or public visibility and the publish window; save.
+
+### 5.5 Unlock an Account or Reset a Password
+
+1. **Users and Roles (المستخدمون والأدوار)** — find the user.
+2. Use **Unlock (فتح القفل)** for a locked account, or **Reset Password (إعادة تعيين كلمة
+   المرور)**; the user sets a new password at next sign-in.
+3. Both actions are written to the audit log.
+
+---
+
+## 6. Troubleshooting
+
+| Problem | Likely cause | What to do |
+|---|---|---|
+| Account locked (الحساب مقفل) | 5 failed sign-in attempts | Wait 15 minutes and try again; or ask an administrator / IT Support to unlock it immediately from Users and Roles. All unlock actions are audit-logged. |
+| Forgot password (نسيت كلمة المرور) | — | Ask your School Administrator or IT Support to reset it from Users and Roles. You will set a new password at next sign-in. Self-service email reset is planned for a later release. |
+| Lost MFA device | Two-factor authentication enabled | Ask an administrator to reset MFA for your account; re-enroll your new authenticator app at next sign-in. |
+| Wrong language (اللغة غير صحيحة) | Language switched accidentally | Use the AR/EN switcher in the header; the layout direction changes immediately and your choice is remembered. |
+| Permission denied (ليست لديك صلاحية) | Your roles lack the required permission | Confirm the expected action with your administrator; if it is part of your job, ask them to assign the correct role. The system blocks the action server-side, not just visually. |
+| Arabic text garbled in exported file | Opened without UTF-8 | The CSV is UTF-8 with BOM; open it with Excel's import or a modern editor. |
+| Data looks stale after a change | Cached page | Refresh the page; if it persists, sign out and sign in again. |
+| Payment rejected | Amount exceeds the invoice outstanding balance, or duplicate submission | Check the invoice balance; record the correct amount. Every rejection is explained in the message and does not change data. |
+
+---
+
+## 7. Frequently Asked Questions
+
+**Q: Can one person hold more than one role?**
+A: Yes. Assign multiple roles from Users and Roles; effective permissions are combined. For
+example, a Vice Principal can receive the specific subset of permissions the school decides.
+
+**Q: What do parents see exactly?**
+A: Only their linked children: profile summary, attendance summary, announcements, and the
+children's invoice status (read-only). Medical notes and other students' data are not shown.
+
+**Q: Can a teacher see all students in the school?**
+A: No. Teachers see students in their assigned classes for the active academic year.
+
+**Q: Who can change a student's attendance history?**
+A: The teacher who marked it can correct it shortly after; all corrections are recorded in
+the audit log with old and new values. Administrators can correct records within policy.
+
+**Q: Are financial numbers editable after saving?**
+A: Invoice totals are always computed from fee lines by the system. Payments are permanent
+records; mistakes are corrected with proper compensating entries (reversal workflow planned
+for the finance deepening release).
+
+**Q: How do I enable two-factor authentication?**
+A: Open your profile menu → Security → enable MFA, scan the QR code with any authenticator
+app, and confirm with a current code. It will be required at every sign-in afterward.
+
+**Q: Are the demo accounts safe for production?**
+A: No. They exist only for the preview. Before production, change all passwords, create real
+accounts, and enable MFA for administrators (see the warning in Section 2.5).
+
+**Q: Does the system work on phones and tablets?**
+A: The interface is responsive and works in modern mobile browsers. Dedicated mobile apps are
+planned after the web platform is stable.
+
+**Q: How is my language preference stored?**
+A: Per user account, and per device for the theme. Both change instantly without reloading
+the whole session.
+
+**Q: Where can I see who changed a record?**
+A: In the Audit Log (سجل التدقيق), if your role includes audit access. Entries cannot be
+edited or deleted by anyone.
+
+**Q: Can an administrator unlock my account immediately?**
+A: Yes. Unlock is instant from Users and Roles and is audit-logged; the 15-minute lock also
+expires automatically.
+
+**Q: What happens when a student record is deleted by mistake?**
+A: Records are deactivated (soft delete) rather than erased; an administrator can restore
+the record, and the action appears in the audit log.
+
+**Q: Are exports limited to what I can see?**
+A: Yes. Export respects your permissions and the filters applied on screen, and every export
+is recorded in the audit log.
+
+---
+
+## 8. Support
+
+- First line: your School Administrator or IT Support (الدعم الفني).
+- Security concerns: report to IT Support immediately; do not attempt to test the system
+  beyond your permissions — unauthorized access attempts are recorded.
+- Feature requests and defects: submit through the school's support channel with the screen
+  name, your role, the time, and a description in Arabic or English.

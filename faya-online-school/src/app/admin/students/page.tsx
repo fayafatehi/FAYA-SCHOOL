@@ -1,0 +1,35 @@
+import { db } from "@/lib/prisma"
+import { getSession } from "@/lib/auth/session"
+import { getDictionary } from "@/lib/i18n"
+import { getLocale } from "@/lib/i18n"
+import { hasPermission } from "@/lib/rbac"
+import { StudentsClient } from "@/components/app/students-client"
+import { ForbiddenScreen } from "@/components/app/forbidden"
+
+export const instant = false
+
+export default async function StudentsPage() {
+  const session = await getSession()
+  if (!session || !hasPermission(session.perms, "students:read")) return <ForbiddenScreen />
+
+  const locale = await getLocale()
+  const dict = getDictionary(locale)
+  void dict
+
+  const classes = await db.classRoom.findMany({
+    where: { isActive: true },
+    include: { gradeLevel: true },
+    orderBy: [{ gradeLevel: { level: "asc" } }, { section: "asc" }],
+  })
+
+  return (
+    <StudentsClient
+      classes={classes.map((c) => ({ id: c.id, name: c.name, nameAr: c.nameAr }))}
+      can={{
+        create: hasPermission(session.perms, "students:create"),
+        update: hasPermission(session.perms, "students:update"),
+        delete: hasPermission(session.perms, "students:delete"),
+      }}
+    />
+  )
+}

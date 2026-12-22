@@ -1,0 +1,420 @@
+"use client"
+
+import Link from "next/link"
+import { useCallback, useEffect, useState } from "react"
+import { Plus, Eye, Pencil, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { DataTable } from "@/components/app/data-table"
+import { PageHeader } from "@/components/app/page-header"
+import { useT, useLocale } from "@/components/app/locale-provider"
+import { useConfirm, deleteResource } from "@/components/app/confirm"
+import { apiRequest } from "@/components/app/api-client"
+
+interface StudentRow {
+  id: string
+  studentNo: string
+  fullName: string
+  fullNameAr: string | null
+  gender: string
+  status: string
+  className: string | null
+  guardianPhone: string | null
+}
+
+interface ClassOption {
+  id: string
+  name: string
+  nameAr: string
+}
+
+const STATUS_VARIANT: Record<string, "success" | "info" | "warning" | "destructive" | "secondary"> = {
+  ACTIVE: "success",
+  APPLICANT: "info",
+  GRADUATED: "secondary",
+  SUSPENDED: "warning",
+  WITHDRAWN: "destructive",
+}
+
+const emptyForm = {
+  fullName: "",
+  fullNameAr: "",
+  gender: "MALE",
+  dateOfBirth: "",
+  nationality: "",
+  address: "",
+  bloodType: "",
+  medicalNotes: "",
+  status: "ACTIVE",
+  classRoomId: "",
+  guardianName: "",
+  guardianPhone: "",
+}
+
+export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: { create: boolean; update: boolean; delete: boolean } }) {
+  const t = useT()
+  const { locale } = useLocale()
+  const { confirm, confirmDialog } = useConfirm()
+
+  const [rows, setRows] = useState<StudentRow[]>([])
+  const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 })
+  const [search, setSearch] = useState("")
+  const [classId, setClassId] = useState("all")
+  const [status, setStatus] = useState("all")
+  const [loading, setLoading] = useState(true)
+
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState(emptyForm)
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(
+    async (page = 1) => {
+      setLoading(true)
+      try {
+        const params = new URLSearchParams({ page: String(page), pageSize: "10" })
+        if (search) params.set("search", search)
+        if (classId !== "all") params.set("classId", classId)
+        if (status !== "all") params.set("status", status)
+        const data = await apiRequest<{ meta: typeof meta; items: StudentRow[] }>(`/api/v1/students?${params}`)
+        setRows(data.items)
+        setMeta(data.meta)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+      } finally {
+        setLoading(false)
+      }
+    },
+    [search, classId, status, t]
+  )
+
+  useEffect(() => {
+    const timer = setTimeout(() => load(1), search ? 350 : 0)
+    return () => clearTimeout(timer)
+  }, [search, classId, status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setDialogOpen(true)
+  }
+
+  async function openEdit(id: string) {
+    try {
+      const s = await apiRequest<Record<string, string | null>>(`/api/v1/students/${id}`)
+      setEditingId(id)
+      setForm({
+        fullName: s.fullName ?? "",
+        fullNameAr: s.fullNameAr ?? "",
+        gender: (s.gender as string) ?? "MALE",
+        dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
+        nationality: s.nationality ?? "",
+        address: s.address ?? "",
+        bloodType: s.bloodType ?? "",
+        medicalNotes: s.medicalNotes ?? "",
+        status: (s.status as string) ?? "ACTIVE",
+        classRoomId: s.currentClassRoomId ?? "",
+        guardianName: "",
+        guardianPhone: "",
+      })
+      setDialogOpen(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+    }
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      if (editingId) {
+        await apiRequest(`/api/v1/students/${editingId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            fullName: form.fullName,
+            fullNameAr: form.fullNameAr,
+            gender: form.gender,
+            dateOfBirth: form.dateOfBirth,
+            nationality: form.nationality,
+            address: form.address,
+            bloodType: form.bloodType,
+            medicalNotes: form.medicalNotes,
+            status: form.status,
+            classRoomId: form.classRoomId,
+          }),
+        })
+      } else {
+        await apiRequest("/api/v1/students", { method: "POST", body: JSON.stringify(form) })
+      }
+      toast.success(editingId ? t.students.studentSaved : t.students.studentSaved)
+      setDialogOpen(false)
+      load(meta.page)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function remove(row: StudentRow) {
+    confirm({
+      description: t.students.deleteConfirm,
+      onConfirm: async () => {
+        const success = await deleteResource(`/api/v1/students/${row.id}`, t.students.studentDeleted, t.common.errorGeneric)
+        if (success) load(meta.page)
+      },
+    })
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title={t.students.title}
+        subtitle={t.students.subtitle}
+        actions={
+          can.create ? (
+            <Button onClick={openCreate}>
+              <Plus className="size-4" /> {t.students.add}
+            </Button>
+          ) : null
+        }
+      />
+
+      <Card className="py-0">
+        <CardContent className="py-0">
+          <div className="flex flex-wrap items-center gap-2 border-b py-3">
+            <Input
+              placeholder={t.common.search}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-56"
+            />
+            <Select value={classId} onValueChange={setClassId}>
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder={t.students.filterClass} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.students.filterClass}</SelectItem>
+                {classes.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {locale === "ar" ? c.nameAr : c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger className="w-40">
+                <SelectValue placeholder={t.students.filterStatus} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t.students.filterStatus}</SelectItem>
+                {["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN"].map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {t.students[`st${s.charAt(0)}${s.slice(1).toLowerCase()}` as keyof typeof t.students]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="text-muted-foreground ms-auto text-xs">
+              {t.common.showing} {rows.length} {t.common.of} {meta.total}
+            </div>
+          </div>
+
+          <DataTable<StudentRow>
+            loading={loading}
+            rows={rows}
+            page={meta.page}
+            pages={meta.pages}
+            onPageChange={(p) => load(p)}
+            empty={t.common.noResults}
+            columns={[
+              {
+                key: "studentNo",
+                header: t.students.studentNo,
+                render: (r) => (
+                  <span className="font-mono text-xs" dir="ltr">
+                    {r.studentNo}
+                  </span>
+                ),
+              },
+              {
+                key: "fullName",
+                header: t.common.name,
+                render: (r) => (
+                  <Link href={`/admin/students/${r.id}`} className="hover:text-primary font-medium hover:underline">
+                    {locale === "ar" && r.fullNameAr ? r.fullNameAr : r.fullName}
+                  </Link>
+                ),
+              },
+              {
+                key: "className",
+                header: t.students.classLabel,
+                render: (r) => r.className ?? "—",
+              },
+              { key: "gender", header: t.students.gender, render: (r) => (r.gender === "MALE" ? t.students.male : t.students.female) },
+              { key: "guardianPhone", header: t.common.phone, render: (r) => <span dir="ltr">{r.guardianPhone ?? "—"}</span> },
+              {
+                key: "status",
+                header: t.common.status,
+                render: (r) => {
+                  const key = `st${r.status.charAt(0)}${r.status.slice(1).toLowerCase()}` as keyof typeof t.students
+                  return <Badge variant={STATUS_VARIANT[r.status] ?? "secondary"}>{t.students[key]}</Badge>
+                },
+              },
+              {
+                key: "actions",
+                header: t.common.actions,
+                className: "w-28",
+                render: (r) => (
+                  <div className="flex gap-1">
+                    <Button asChild variant="ghost" size="icon" className="size-7">
+                      <Link href={`/admin/students/${r.id}`} aria-label={t.common.view}>
+                        <Eye className="size-3.5" />
+                      </Link>
+                    </Button>
+                    {can.update && (
+                      <Button variant="ghost" size="icon" className="size-7" onClick={() => openEdit(r.id)} aria-label={t.common.edit}>
+                        <Pencil className="size-3.5" />
+                      </Button>
+                    )}
+                    {can.delete && (
+                      <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => remove(r)} aria-label={t.common.delete}>
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </CardContent>
+      </Card>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{editingId ? t.students.edit : t.students.add}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="fullName">{t.students.fullName}</Label>
+              <Input id="fullName" required dir="ltr" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fullNameAr">{t.students.fullNameAr}</Label>
+              <Input id="fullNameAr" dir="rtl" value={form.fullNameAr} onChange={(e) => setForm({ ...form, fullNameAr: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gender">{t.students.gender}</Label>
+              <Select value={form.gender} onValueChange={(v) => setForm({ ...form, gender: v })}>
+                <SelectTrigger id="gender" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="MALE">{t.students.male}</SelectItem>
+                  <SelectItem value="FEMALE">{t.students.female}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="dob">{t.students.dob}</Label>
+              <Input id="dob" type="date" required dir="ltr" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="nationality">{t.students.nationality}</Label>
+              <Input id="nationality" value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="blood">{t.students.bloodType}</Label>
+              <Input id="blood" dir="ltr" maxLength={5} value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="class">{t.students.classLabel}</Label>
+              <Select value={form.classRoomId || "none"} onValueChange={(v) => setForm({ ...form, classRoomId: v === "none" ? "" : v })}>
+                <SelectTrigger id="class" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t.common.none}</SelectItem>
+                  {classes.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {locale === "ar" ? c.nameAr : c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="status">{t.common.status}</Label>
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <SelectTrigger id="status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN"].map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {t.students[`st${s.charAt(0)}${s.slice(1).toLowerCase()}` as keyof typeof t.students]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="address">{t.students.address}</Label>
+              <Input id="address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </div>
+            {!editingId && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="gname">{t.students.guardianName}</Label>
+                  <Input id="gname" value={form.guardianName} onChange={(e) => setForm({ ...form, guardianName: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="gphone">{t.students.guardianPhone}</Label>
+                  <Input id="gphone" dir="ltr" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} />
+                </div>
+              </>
+            )}
+            {can.update && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="medical">{t.students.medical}</Label>
+                <Textarea id="medical" rows={2} value={form.medicalNotes} onChange={(e) => setForm({ ...form, medicalNotes: e.target.value })} />
+                <p className="text-muted-foreground text-[11px]">{t.students.medicalHint}</p>
+              </div>
+            )}
+            <DialogFooter className="sm:col-span-2">
+              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? t.common.saving : t.common.save}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {confirmDialog}
+    </div>
+  )
+}

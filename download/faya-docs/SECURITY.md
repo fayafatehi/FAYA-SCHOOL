@@ -1,0 +1,400 @@
+# FAYA-Online-School — Security Guide
+
+| | |
+|---|---|
+| Document | SECURITY.md |
+| Project | FAYA-Online-School — Bilingual (Arabic RTL / English LTR) School Management System + LMS |
+| Version | 0.1.0 — last updated 2026-12-22 (Asia/Aden) |
+| Delivery status | Phases 1–3 complete: architecture and documentation package, database, authentication/RBAC, core administration. Later phases (LMS, examinations, full finance/HR) are pending and marked "Planned" where relevant. |
+
+Related documents: `ARCHITECTURE.md` (preview-to-production swap path), `DEPLOYMENT.md`, `USER_MANUAL.md`, `CHANGELOG.md`.
+
+---
+
+## 1. Purpose and Scope
+
+This document defines the security design of FAYA-Online-School, records which controls are
+delivered as of version 0.1.0 (Phases 1–3), and marks what is planned for later phases and
+production hardening (target 1.0.0). It implements Section 10 (Security and Compliance
+Requirements) and the security rules in Section 17 of the project plan.
+
+The platform handles sensitive data — student identities and medical notes, guardian
+contacts, staff records, school financial records — so security is part of the architecture
+from the beginning, not an add-on.
+
+---
+
+## 2. Security Principles
+
+1. **Defense in depth** — every request passes middleware, API route guards, tenant scoping,
+   and (for the UI) visibility checks. No single layer is trusted alone.
+2. **Least privilege, fail closed** — users receive only the permissions their roles require;
+   missing permissions, expired sessions, and invalid tenants are rejected, never allowed.
+3. **Tenant isolation first** — every domain query is scoped by `school_id`; cross-school
+   access is impossible for regular users.
+4. **Server-side trust** — client inputs are never trusted; all validation, permission
+   checks, and financial calculations happen server-side.
+5. **Auditable by default** — critical mutations are recorded in an append-only audit log;
+   features marked "Planned" are never claimed as active controls.
+
+---
+
+## 3. Authentication Design
+
+### 3.1 Credentials and Password Storage
+
+- Sign-in uses **email + password**. Emails are unique per user; the login form accepts the
+  user's email only (no username enumeration via distinct error messages).
+- Passwords are hashed with **bcryptjs at cost 10**. Plaintext passwords are never stored,
+  logged, or emailed, and password fields are excluded from all API responses and audit log
+  payloads.
+- Password policy: minimum 8 characters, at least one letter and one digit; the seeded demo
+  password `Faya@2026` must be changed before production (see USER_MANUAL.md).
+
+### 3.2 Session Management (JWT)
+
+- After successful authentication the server issues a **JWT signed with HS256 using the `jose`
+  library**. The token carries: subject (user id), school id, role codes, and issued-at/expiry
+  claims.
+- The token is delivered in an **httpOnly, SameSite=Lax cookie** (8-hour expiry). In production
+  the cookie is also flagged `Secure`. JavaScript cannot read the cookie, which mitigates
+  token theft via XSS.
+- Tokens expire after **8 hours** and sign-out clears the cookie server-side; there is no
+  refresh token in 0.1.0 (silent renewal is planned for 1.0.0).
+- A token revocation list is planned for 1.0.0; until then, role changes take effect at next
+  sign-in, and disabling an account is enforced by the API guard re-checking account status
+  on every request.
+
+### 3.3 Account Lockout
+
+- After **5 consecutive failed sign-in attempts**, the account is **locked for 15 minutes**.
+- The counter resets on a successful sign-in or when the lockout window elapses.
+- During lockout, attempts are rejected with a generic message plus the remaining lock time.
+- School administrators and IT Support can unlock an account immediately from the Users module
+  (Users and Roles — المستخدمون والأدوار); the unlock action is written to the audit log.
+
+### 3.4 Login Attempt Logging
+
+- Every sign-in attempt (success or failure) is recorded with: email used, IP address,
+  user-agent, timestamp, and result (`success`, `invalid_credentials`, `locked`, `mfa_failed`);
+  records are retained per Section 7.11 and visible to IT Support and administrators in the
+  Audit Log viewer (سجل التدقيق).
+- Repeated failure spikes for one IP or one account are the basis for the planned alert rule
+  "failed login spike" (see DEPLOYMENT.md, Monitoring).
+
+### 3.5 Preview Environment Note
+
+In the preview environment, Next.js **route handlers** replace the NestJS API; the
+authentication logic (hashing, JWT, cookies, lockout) is identical (swap path in
+ARCHITECTURE.md). No security control is lost except Redis-backed rate limiting (Section 7.7).
+
+---
+
+## 4. Multi-Factor Authentication (TOTP, RFC 6238)
+
+MFA is available **per user** and is implemented with time-based one-time passwords (TOTP)
+compliant with **RFC 6238** (30-second step, 6-digit codes, SHA-1, ±1 window drift allowed).
+
+- **Secret storage:** the TOTP secret is generated and stored server-side only, never returned
+  by the API after enrollment, and excluded from CSV exports and audit payloads. Encrypting
+  the secret column at rest is planned for production (Section 7.1).
+- **Enable flow (user self-service from profile settings):**
+  1. User requests enrollment; the server creates a pending secret and returns a one-time
+     `otpauth://` URI rendered as a QR code.
+  2. User scans it with any TOTP app (Google Authenticator, Authy, etc.) and submits a current
+     6-digit code.
+  3. The server verifies the code and flips MFA to `enabled`; it becomes mandatory at the
+     next sign-in.
+- **Login flow:** when MFA is enabled, a valid TOTP code is required in a second, rate-limited
+  step before a session is created; failed attempts count toward lockout (Section 3.3).
+- **Disable flow:** requires the account password **and** a valid TOTP code, so a stolen
+  password alone cannot weaken an account.
+- **Recovery:** an administrator with `users:manage` can reset a user's MFA (audit-logged,
+  re-enrollment required at next sign-in); recovery codes are planned for 1.0.0.
+
+---
+
+## 5. Authorization (RBAC)
+
+### 5.1 Model
+
+Authorization is Role-Based Access Control (RBAC) with granular permissions:
+
+- **Permission** — the atomic unit, keyed as `module:action` (for example `students:create`,
+  `attendance:mark`, `invoices:record_payment`). Permissions are rows in the database, seeded
+  by migration, and extensible without code changes.
+- **Role** — a named collection of permissions (for example Teacher, Accountant); the Super
+  Administrator role holds an implicit wildcard and is intended for platform operators, not
+  daily school work.
+- **User-Role assignment** — a user may hold **multiple roles**; effective permissions are the
+  union of all assigned roles. This satisfies the plan requirement that a user may have more
+  than one role and that permissions be configurable by the school.
+
+### 5.2 Roles Delivered (12)
+
+| # | Role | Purpose |
+|---|------|---------|
+| 1 | Super Administrator (super_admin) | Full platform management, all schools |
+| 2 | School Administrator (school_admin) | School configuration and daily operations |
+| 3 | Principal (principal) | Academic and administrative supervision |
+| 4 | Academic Manager (academic_manager) | Curriculum, academic structure, schedules |
+| 5 | Teacher (teacher) | Classes, attendance, lessons, grading |
+| 6 | Student (student) | Own profile, attendance, portal |
+| 7 | Parent / Guardian (parent) | Linked children, attendance, payments view |
+| 8 | Accountant (accountant) | Fees, invoices, payments, financial reports |
+| 9 | Admission Officer (admission_officer) | Applications and enrollment pipeline |
+| 10 | HR Manager (hr_manager) | Staff records and HR administration |
+| 11 | Librarian (librarian) | Library operations (schema ready; module planned) |
+| 12 | IT Support (it_support) | Users, permissions, system monitoring |
+
+Notes: the plan also lists Vice Principal and Guest — Vice Principal is modeled by assigning a
+custom role subset (multi-role support), and Guest is the unauthenticated public-website
+visitor (no personal data).
+
+### 5.3 Permission Key Convention
+
+Keys follow `module:action`:
+
+- People and academics: `students:create|read|update|delete`, `students:medical:read`
+  (Section 7.2), `academic:setup` (years, terms, grades, classes, subjects)
+- Teaching and communication: `attendance:mark`, `attendance:read`, `announcements:publish`,
+  `reports:export`
+- Administration and finance: `guardians:manage`, `users:manage`, `roles:assign`,
+  `finance:configure`, `invoices:create`, `payments:record`, `settings:write`, `audit:read`
+
+### 5.4 Enforcement Layers
+
+1. **Middleware** — every request to an authenticated area requires a valid session cookie;
+   unauthenticated requests are redirected to sign-in. Invalid or expired tokens fail closed.
+2. **API route guards** — each API endpoint declares the permission it requires (NestJS guard
+   in production; equivalent check in Next.js route handlers in preview). The guard also
+   re-checks account status and applies tenant scoping. A user with `students:read` but not
+   `students:delete` receives HTTP 403 on delete attempts.
+3. **UI visibility** — navigation items, buttons, and forms are rendered only when the user's
+   permissions allow them. UI visibility is a convenience layer only; it never replaces the
+   API guard.
+4. **Data scoping** — even with the right permission, queries are additionally constrained by
+   tenant (Section 6) and relationship scope (parent/child, student self-scope, teacher class
+   assignment).
+
+### 5.5 Sample Permission Matrix (8 key roles)
+
+Legend: **Y** = allowed, **O** = allowed but own-scope only (own children, own records),
+**-** = denied. This is a representative excerpt, not the full matrix.
+
+| Permission | Super Admin | School Admin | Principal | Academic Mgr | Teacher | Accountant | Parent | Student |
+|---|---|---|---|---|---|---|---|---|
+| students:create | Y | Y | - | Y | - | - | - | - |
+| students:read | Y | Y | Y | Y | Y | - | O | O |
+| students:update | Y | Y | - | Y | - | - | - | - |
+| students:delete | Y | Y | - | - | - | - | - | - |
+| students:medical:read | Y | Y | - | - | - | - | - | - |
+| academic:setup | Y | Y | Y | Y | - | - | - | - |
+| attendance:mark | Y | Y | - | - | Y | - | - | - |
+| attendance:read | Y | Y | Y | Y | Y | - | O | O |
+| users:manage | Y | Y | - | - | - | - | - | - |
+| roles:assign | Y | Y | - | - | - | - | - | - |
+| announcements:publish | Y | Y | Y | Y | - | - | - | - |
+| finance:configure | Y | Y | - | - | - | Y | - | - |
+| invoices:create | Y | Y | - | - | - | Y | - | - |
+| payments:record | Y | Y | - | - | - | Y | - | - |
+| reports:export | Y | Y | Y | Y | - | Y | - | - |
+| settings:write | Y | Y | - | - | - | - | - | - |
+| audit:read | Y | Y | - | - | - | - | - | - |
+
+Admission Officer, HR Manager, Librarian, and IT Support follow the same pattern in the seed
+data (for example: IT Support has `users:manage` and `audit:read` but no financial or
+academic permissions).
+
+---
+
+## 6. Tenant Isolation
+
+The platform is multi-school from day one (per the plan recommendation).
+
+- **school_id scoping:** every domain table (students, guardians, staff, classes, attendance,
+  invoices, announcements, audit logs, and so on) carries a non-null `school_id` foreign key.
+  All repository queries include a `school_id` predicate derived from the session, never from
+  client input; natural keys (student code, invoice number) are unique per school.
+- **API-level enforcement:** the request context resolves the caller's school from the JWT
+  claim; any cross-school read or write returns HTTP 403 and is audit-logged. Super
+  Administrators must explicitly select a school context to act across schools.
+- **Parent-child authorization:** a guardian sees only students explicitly linked to them via
+  the guardian-student relation; the link is verified server-side on every portal request.
+  Even the `students:read` permission does not bypass this: parents are restricted to linked
+  children (own-scope, **O** in the matrix).
+- **Student self-scope:** a student can read only their own profile, attendance, and portal
+  data; **teachers** can mark and read attendance only for classes assigned to them in the
+  active academic year.
+
+---
+
+## 7. Data Protection
+
+### 7.1 Transport and Storage Encryption
+
+- **TLS everywhere:** Nginx terminates TLS 1.2+ (production), HSTS enabled, HTTP redirected
+  to HTTPS. The public site and the app are served exclusively over HTTPS. The reference
+  Nginx/TLS configuration ships with the repository (see DEPLOYMENT.md).
+- **Encryption at rest (production):** the PostgreSQL volume, Redis persistence, and the S3 /
+  MinIO bucket are hosted on encrypted volumes; field-level encryption for the TOTP secret
+  and restricted medical columns is planned for 1.0.0.
+
+### 7.2 Restricted Medical Fields
+
+- Student medical notes and condition fields are stored in dedicated restricted columns and
+  are returned **only** to roles granted `students:medical:read` (School Administrator and
+  Super Administrator by default).
+- Medical fields are excluded from general CSV exports, from teacher and accountant payloads,
+  and from audit log diffs (only "medical record updated" events are logged, without content).
+- Parents do not see medical fields in 0.1.0; selective disclosure is planned.
+
+### 7.3 Soft Delete
+
+- Domain records use soft deletion (`deleted_at` timestamp) rather than destructive deletes.
+- Soft-deleted records are excluded from default queries, remain recoverable by
+  administrators, and preserve historical academic and financial integrity.
+- Hard delete is reserved for platform maintenance scripts and requires explicit confirmation
+  plus audit logging.
+
+### 7.4 Audit Logging of Critical Mutations
+
+- `audit_logs` is append-only. Recorded: actor (user id), school id, action
+  (`created`/`updated`/`deleted`/`login`/`unlock`/`export`), entity type and id, before/after
+  field diff for sensitive entities, IP address, and timestamp.
+- Critical mutations always audited: user and role changes, permission assignments, student
+  and guardian record changes, attendance corrections, invoice and payment mutations, settings
+  changes, deletions, MFA enable/disable, account unlock.
+- The Audit Log module (filter by user, action, entity, date range) is read-only for all
+  roles.
+
+### 7.5 Financial Transaction Validation
+
+- **Invoice totals** are recomputed server-side from line items on every create/update; client
+  totals are ignored. Invoices cannot be saved with mismatched totals.
+- **Payments cannot exceed the outstanding balance** of the invoice; overpayment attempts are
+  rejected with a validation error.
+- Invoice, payment, and receipt operations run inside **database transactions** (Prisma
+  interactive transactions), ensuring balance consistency.
+- Financial records are immutable once posted; corrections use compensating entries
+  (reversal workflow planned for 0.4.0), and every financial mutation is audit-logged
+  (Section 7.4).
+
+### 7.6 Secure File Uploads
+
+- **Whitelist by type and size:** documents (pdf, docx, xlsx) up to 10 MB; images (jpg, png,
+  webp) up to 5 MB. MIME type and magic bytes are validated server-side; executables and
+  scripts are rejected.
+- **S3 presigned uploads:** the API issues short-lived presigned PUT URLs; the browser uploads
+  directly to S3-compatible storage (MinIO in self-hosted production). The API never proxies
+  large file bodies.
+- **Object keys** are random UUIDs; the original filename is stored as metadata only. Objects
+  are served through short-lived presigned GET URLs, never as executable paths, and the
+  bucket is not publicly listable.
+- **Antivirus:** a ClamAV scan hook is required before production go-live (planned item);
+  until then uploads are limited to staff roles, student uploads are disabled, and upload
+  events are audit-logged.
+
+### 7.7 Rate Limiting
+
+- **Preview environment:** auth endpoints (sign-in, MFA verify) are limited to **10 requests
+  per minute per IP** with an in-memory limiter; HTTP 429 responses include `Retry-After`.
+- **Production:** the same limits are enforced with a **Redis-backed sliding window** so the
+  limit holds across all API instances. General API endpoints have a higher default budget
+  (planned tuning during load testing).
+- Rate limiting is in addition to account lockout (Section 3.3).
+
+### 7.8 CSRF, XSS, and Injection Defenses
+
+- **CSRF:** the session cookie is SameSite=Lax (blocks cross-site POSTs); state-changing
+  requests additionally verify same-origin; there are no state-changing GET endpoints.
+- **XSS:** all rendering goes through React/JSX escaping; no `dangerouslySetInnerHTML` on
+  user content; a strict Content-Security-Policy header is part of the reference Nginx config
+  and is tuned per environment.
+- **SQL injection:** all database access goes through Prisma parameterized queries; raw SQL is
+  prohibited except in reviewed migration scripts.
+- **Validation:** every request body is validated server-side before touching the database.
+
+### 7.9 Secrets Management
+
+- Secrets live in `.env` files that are **gitignored and never committed**; the repository
+  contains only `.env.example` with placeholders, and CI injects secrets from the platform
+  secret store. Required secrets include `AUTH_SECRET`, database, S3, and SMTP credentials
+  (full table in DEPLOYMENT.md).
+- `AUTH_SECRET` must be generated with `openssl rand -base64 48`. **Rotation:** rotating
+  `AUTH_SECRET` invalidates all sessions immediately (users sign in again); schedule rotation
+  during low-usage hours. Database and S3 credentials rotate per the operations calendar;
+  rotation events are logged. Secrets are never exposed to frontend code and never logged.
+
+### 7.10 Automated Backups and Restore Testing
+
+- Nightly **pg_dump** of PostgreSQL plus nightly sync of the object-storage bucket, with
+  **30-day retention** and off-site copy. Schedule, commands, and monitoring are specified in
+  DEPLOYMENT.md.
+- A **monthly restore drill** (restore into an isolated database, integrity checks, measured
+  recovery time) is mandatory before go-live; a backup that has not been restored is not
+  considered a backup.
+- Backups contain personal data; they are encrypted at rest and access-restricted to
+  operators.
+
+### 7.11 Data Retention and Privacy
+
+- Login attempts and audit logs are retained 12 months online, then archived; soft-deleted
+  records follow school policy (default 24 months) before audit-logged purge scripts run.
+- Student personal data is collected on a need-to-know basis; the platform supports export of
+  a student's record for data-portability requests and supports deletion workflows subject to
+  academic and financial record-keeping obligations.
+- The public website collects no personal data beyond admission inquiry forms submitted
+  voluntarily.
+
+---
+
+## 8. Security Checklist (as of 0.1.0, Phases 1–3)
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Password hashing bcryptjs cost 10 | Delivered |
+| 2 | JWT (HS256, jose) in httpOnly SameSite=Lax cookie, 8h expiry | Delivered |
+| 3 | Account lockout: 5 failures / 15 minutes | Delivered |
+| 4 | Login attempt logging | Delivered |
+| 5 | TOTP MFA (RFC 6238), per-user enable/disable, enforced at login | Delivered |
+| 6 | RBAC: 12 roles, granular `module:action` permissions, multi-role users | Delivered |
+| 7 | Permission enforcement: middleware + API guards + UI visibility | Delivered |
+| 8 | Tenant isolation via `school_id` scoping | Delivered |
+| 9 | Parent-child authorization and student self-scope | Delivered |
+| 10 | Audit logging of critical mutations + audit viewer module | Delivered |
+| 11 | Financial validation: server-side totals, payments capped at outstanding | Delivered |
+| 12 | Soft delete on domain tables | Delivered |
+| 13 | Restricted medical fields (server-side filtering) | Delivered |
+| 14 | File upload whitelist (type/size) + presigned S3 uploads | Delivered |
+| 15 | Rate limiting: auth endpoints 10/min per IP (preview, in-memory) | Delivered (preview) |
+| 16 | Redis-backed distributed rate limiting | Planned (production swap) |
+| 17 | HTTPS/TLS termination config (Nginx) | Reference config provided; enforced at production deploy |
+| 18 | Encryption at rest (DB volume, bucket, field-level) | Planned (production infrastructure) |
+| 19 | Antivirus scanning of uploads (ClamAV hook) | Planned (required before go-live) |
+| 20 | WAF in front of Nginx | Planned |
+| 21 | Session revocation list, silent renewal, MFA recovery codes | Planned (1.0.0) |
+| 22 | Automated backup jobs | Reference scripts provided; scheduling at production deploy |
+| 23 | Monthly restore drills | Planned (mandatory before go-live) |
+| 24 | Penetration test / vulnerability assessment | Planned (Phase 9 — testing and security) |
+| 25 | Strict CSP tuning and security headers audit | Partial (baseline provided); tuning planned |
+| 26 | Data retention purge jobs | Planned |
+
+---
+
+## 9. Incident Response (Brief)
+
+A full runbook is planned for 1.0.0. Interim guidance:
+
+1. Contain: disable the affected account (Users module) or block the IP at Nginx.
+2. Preserve: export the relevant audit log and login attempt records before changes.
+3. Rotate and restore: if credentials may be compromised, rotate `AUTH_SECRET` and affected
+   credentials (sessions invalidated); if integrity is in doubt, restore the latest backup.
+4. Report: record the timeline and remediation in the operations log; notify the school
+   administration per contract.
+
+---
+
+## 10. Document Control
+
+- Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.

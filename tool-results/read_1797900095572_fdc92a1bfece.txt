@@ -1,0 +1,1249 @@
+     1→
+     2→# FAYA-Online-School — Complete End-to-End Project Plan
+     3→
+     4→**Full-stack project · Arabic + English · End-to-end roadmap**
+     5→
+     6→**FAYA-Online-School** will be a complete bilingual School Management System (SMS) and Learning Management System (LMS), designed to manage the entire school operation digitally, from student admission and enrollment to online classes, examinations, academic results, finance, parent communication, and graduation.
+     7→
+     8→The platform should support Arabic and English throughout the entire application, including dashboards, reports, notifications, certificates, documents, and mobile interfaces.
+     9→
+    10→Below is the proposed product specification and implementation roadmap, suitable for handing over to a full-stack development team or an AI coding agent.
+    11→
+    12→## Contents
+    13→
+    14→- [1. Project Overview](#1-project-overview)
+    15→- [2. User Roles and Permissions](#2-user-roles-and-permissions)
+    16→- [3. Complete System Modules and Features](#3-complete-system-modules-and-features)
+    17→- [4. Arabic and English Language Support](#4-arabic-and-english-language-support)
+    18→- [5. Recommended Technology Stack](#5-recommended-technology-stack)
+    19→- [6. Suggested Database Architecture](#6-suggested-database-architecture)
+    20→- [7. Main Application Screens](#7-main-application-screens)
+    21→- [8. End-to-End Project Development Roadmap](#8-end-to-end-project-development-roadmap)
+    22→- [9. Project Milestones](#9-project-milestones)
+    23→- [10. Security and Compliance Requirements](#10-security-and-compliance-requirements)
+    24→- [11. Infrastructure and Deployment Architecture](#11-infrastructure-and-deployment-architecture)
+    25→- [12. Mobile Application Roadmap](#12-mobile-application-roadmap)
+    26→- [13. Future Advanced Features](#13-future-advanced-features)
+    27→- [14. Recommended MVP Scope](#14-recommended-mvp-scope)
+    28→- [15. Development Team Requirements](#15-development-team-requirements)
+    29→- [16. Final Project Deliverables](#16-final-project-deliverables)
+    30→- [17. Recommended Implementation Instructions for AI Development Agent](#17-recommended-implementation-instructions-for-ai-development-agent)
+    31→- [18. Project Success Criteria](#18-project-success-criteria)
+    32→
+    33→## 1. Project Overview
+    34→
+    35→**FAYA-Online-School** — Smart Bilingual School Management & E-Learning Platform
+    36→
+    37→> **Vision:** Build a centralized digital school ecosystem that connects school administrators, teachers, students, parents, and finance departments in one secure platform.
+    38→
+    39→| Languages | Platforms | Users | Architecture |
+    40→|---|---|---|---|
+    41→| Arabic / English | Web / Mobile / Tablet | Multi-role access | Cloud-ready |
+    42→
+    43→### Main objectives
+    44→
+    45→1. Digitize all school administration operations.
+    46→2. Provide online and physical classroom management.
+    47→3. Support distance learning and live lessons.
+    48→4. Automate attendance, grading, and examinations.
+    49→5. Provide parents with real-time student progress.
+    50→6. Automate tuition fees, invoices, and payments.
+    51→7. Provide bilingual Arabic and English experiences.
+    52→8. Centralize school reports and analytics.
+    53→9. Secure student, parent, teacher, and financial data.
+    54→10. Support multiple branches and academic years.
+    55→
+    56→## 2. User Roles and Permissions
+    57→
+    58→The platform must implement Role-Based Access Control (RBAC), with granular permissions.
+    59→
+    60→| Role | Main responsibilities |
+    61→|---|---|
+    62→| Super Administrator | Full platform management |
+    63→| School Administrator | School configuration and operations |
+    64→| Principal | Academic and administrative supervision |
+    65→| Vice Principal | Daily school operations |
+    66→| Academic Manager | Curriculum and academic management |
+    67→| Teacher | Classes, lessons, attendance, grading |
+    68→| Student | Courses, homework, exams, results |
+    69→| Parent / Guardian | Children, attendance, payments, reports |
+    70→| Accountant | Fees, invoices, expenses, financial reports |
+    71→| Admission Officer | Applications and enrollment |
+    72→| Librarian | Books and library operations |
+    73→| HR Manager | Staff and payroll |
+    74→| IT Support | Technical support and system monitoring |
+    75→| Guest | Public website and admission information |
+    76→
+    77→> **Important:** A user may have more than one role, and permissions must be configurable by the school.
+    78→
+    79→## 3. Complete System Modules and Features
+    80→
+    81→### Module 01 — Public Website and School Portal
+    82→
+    83→- Public school homepage.
+    84→- About the school.
+    85→- Mission and vision.
+    86→- Academic programs.
+    87→- School branches and campuses.
+    88→- Academic calendar.
+    89→- News and announcements.
+    90→- Events and activities.
+    91→- Photo and video galleries.
+    92→- Online admission application.
+    93→- Admission requirements.
+    94→- Contact forms.
+    95→- Frequently asked questions.
+    96→- Downloadable school documents.
+    97→- Arabic and English website content.
+    98→- SEO management.
+    99→- Online application tracking.
+   100→
+   101→### Module 02 — Dashboard and Administration
+   102→
+   103→- Centralized administration dashboard.
+   104→- Total students.
+   105→- Total teachers and employees.
+   106→- Active academic year.
+   107→- Classes and sections.
+   108→- Attendance statistics.
+   109→- Examination statistics.
+   110→- Financial statistics.
+   111→- Pending admission applications.
+   112→- Pending payments.
+   113→- Upcoming examinations.
+   114→- Upcoming events.
+   115→- Recent activities.
+   116→- System alerts.
+   117→- Custom dashboard widgets.
+   118→- Branch-level dashboards.
+   119→- Export reports to PDF and Excel.
+   120→
+   121→### Module 03 — Student Information Management (SIS)
+   122→
+   123→- Student registration.
+   124→- Unique student ID.
+   125→- Student profile.
+   126→- Personal information.
+   127→- Arabic and English names.
+   128→- Student photograph.
+   129→- Date of birth.
+   130→- Gender.
+   131→- Nationality.
+   132→- Address and contact details.
+   133→- Parent and guardian information.
+   134→- Emergency contacts.
+   135→- Medical information with restricted access.
+   136→- Previous academic history.
+   137→- Enrollment records.
+   138→- Class assignment.
+   139→- Student promotion.
+   140→- Student transfer.
+   141→- Student withdrawal.
+   142→- Student documents.
+   143→- Student status tracking.
+   144→- Student disciplinary records.
+   145→- Student certificates.
+   146→- Student history and audit trail.
+   147→
+   148→### Module 04 — Parent and Guardian Portal
+   149→
+   150→- Parent dashboard.
+   151→- Multiple children under one account.
+   152→- Student attendance.
+   153→- Academic results.
+   154→- Homework tracking.
+   155→- Teacher communication.
+   156→- School announcements.
+   157→- Examination schedules.
+   158→- Fee statements.
+   159→- Online payments.
+   160→- Payment receipts.
+   161→- Downloadable reports.
+   162→- Permission requests.
+   163→- Absence notifications.
+   164→- Meeting requests.
+   165→- Parent-teacher appointments.
+   166→- Student progress monitoring.
+   167→- Emergency announcements.
+   168→
+   169→### Module 05 — Teacher Management
+   170→
+   171→- Teacher profiles.
+   172→- Employee ID.
+   173→- Qualifications.
+   174→- Employment details.
+   175→- Subject assignments.
+   176→- Class assignments.
+   177→- Teaching schedules.
+   178→- Teacher attendance.
+   179→- Leave management.
+   180→- Payroll integration.
+   181→- Teacher performance.
+   182→- Digital teaching materials.
+   183→- Lesson planning.
+   184→- Teacher announcements.
+   185→- Teacher workload reports.
+   186→
+   187→### Module 06 — Academic Management
+   188→
+   189→- Academic years.
+   190→- Academic terms and semesters.
+   191→- Education levels.
+   192→- Grades.
+   193→- Classes.
+   194→- Sections.
+   195→- Subjects.
+   196→- Curriculum management.
+   197→- Subject allocation.
+   198→- Course management.
+   199→- Class schedules.
+   200→- Teacher assignments.
+   201→- Student promotion.
+   202→- Academic calendars.
+   203→- Academic policies.
+   204→- Grading systems.
+   205→- Assessment weights.
+   206→- Academic transcripts.
+   207→
+   208→### Module 07 — Online Learning and LMS
+   209→
+   210→- Online courses.
+   211→- Course categories.
+   212→- Digital lessons.
+   213→- Video lessons.
+   214→- Live virtual classes.
+   215→- Recorded lessons.
+   216→- Learning materials.
+   217→- PDF and document uploads.
+   218→- Audio lessons.
+   219→- Interactive learning content.
+   220→- Lesson progress tracking.
+   221→- Course completion tracking.
+   222→- Discussion forums.
+   223→- Student questions.
+   224→- Teacher feedback.
+   225→- Course assignments.
+   226→- Online learning activities.
+   227→- Learning certificates.
+   228→
+   229→**Live classroom integrations:**
+   230→
+   231→- Zoom.
+   232→- Microsoft Teams.
+   233→- Google Meet.
+   234→- Jitsi Meet.
+   235→
+   236→The platform should use integrations through secure APIs rather than attempting to recreate all video-conferencing infrastructure.
+   237→
+   238→### Module 08 — Attendance Management
+   239→
+   240→- Daily student attendance.
+   241→- Teacher attendance.
+   242→- Employee attendance.
+   243→- Class-based attendance.
+   244→- Manual attendance.
+   245→- QR-code attendance.
+   246→- Check-in and check-out.
+   247→- Late arrival tracking.
+   248→- Early departure tracking.
+   249→- Absence reasons.
+   250→- Absence approval.
+   251→- Parent notifications.
+   252→- Attendance reports.
+   253→- Monthly attendance summaries.
+   254→- Attendance percentage calculations.
+   255→
+   256→### Module 09 — Examination and Assessment
+   257→
+   258→- Examination creation.
+   259→- Examination schedules.
+   260→- Online examinations.
+   261→- Offline examination records.
+   262→- Multiple-choice questions.
+   263→- True or false.
+   264→- Short answers.
+   265→- Long answers.
+   266→- Essay questions.
+   267→- Matching questions.
+   268→- Question banks.
+   269→- Randomized questions.
+   270→- Randomized answers.
+   271→- Examination duration.
+   272→- Automatic submission.
+   273→- Automatic grading.
+   274→- Manual grading.
+   275→- Examination security controls.
+   276→- Result publication.
+   277→- Re-examination management.
+   278→- Examination analytics.
+   279→
+   280→### Module 10 — Grades and Report Cards
+   281→
+   282→- Assignment grades.
+   283→- Quiz grades.
+   284→- Midterm results.
+   285→- Final examination results.
+   286→- Practical assessments.
+   287→- Participation scores.
+   288→- Weighted grading.
+   289→- GPA calculations where applicable.
+   290→- Class rankings with configurable privacy.
+   291→- Subject performance.
+   292→- Academic performance analytics.
+   293→- Digital report cards.
+   294→- PDF report generation.
+   295→- Parent result notifications.
+   296→- Teacher comments.
+   297→- Academic promotion recommendations.
+   298→
+   299→### Module 11 — Homework and Assignments
+   300→
+   301→- Create assignments.
+   302→- Upload attachments.
+   303→- Assign homework to classes.
+   304→- Submission deadlines.
+   305→- Online assignment submission.
+   306→- File uploads.
+   307→- Text submissions.
+   308→- Late submission tracking.
+   309→- Teacher grading.
+   310→- Teacher feedback.
+   311→- Assignment resubmission.
+   312→- Homework reminders.
+   313→- Assignment completion reports.
+   314→
+   315→### Module 12 — Financial Management and Fees
+   316→
+   317→- Tuition fee management.
+   318→- Admission fees.
+   319→- Registration fees.
+   320→- Transportation fees.
+   321→- Books and supplies fees.
+   322→- Additional service fees.
+   323→- Fee structures.
+   324→- Student invoices.
+   325→- Payment collection.
+   326→- Partial payments.
+   327→- Installment plans.
+   328→- Discounts.
+   329→- Scholarships.
+   330→- Financial penalties.
+   331→- Outstanding balances.
+   332→- Payment receipts.
+   333→- Refund management.
+   334→- Expense management.
+   335→- Daily cash collection.
+   336→- Financial reporting.
+   337→- Parent payment portal.
+   338→
+   339→**Payment gateway integration:**
+   340→
+   341→- Bank payment gateways.
+   342→- Local payment providers.
+   343→- Online card payments.
+   344→- Manual bank transfers.
+   345→- Cash payment registration.
+   346→
+   347→Payment providers should be configurable according to the school's country and banking arrangements.
+   348→
+   349→### Module 13 — Library Management
+   350→
+   351→- Book registration.
+   352→- ISBN management.
+   353→- Book categories.
+   354→- Authors and publishers.
+   355→- Book inventory.
+   356→- Book borrowing.
+   357→- Book returns.
+   358→- Due dates.
+   359→- Overdue notifications.
+   360→- Lost and damaged books.
+   361→- Library fines.
+   362→- Student borrowing history.
+   363→- Library reports.
+   364→
+   365→### Module 14 — Transportation Management
+   366→
+   367→- School buses.
+   368→- Drivers.
+   369→- Bus assistants.
+   370→- Vehicle records.
+   371→- Student bus assignments.
+   372→- Routes.
+   373→- Bus stops.
+   374→- Transportation fees.
+   375→- Transportation attendance.
+   376→- Parent transportation notifications.
+   377→- GPS integration.
+   378→- Bus tracking where supported.
+   379→
+   380→### Module 15 — HR and Payroll
+   381→
+   382→- Employee records.
+   383→- Teacher and staff profiles.
+   384→- Departments.
+   385→- Job positions.
+   386→- Employment contracts.
+   387→- Salary structures.
+   388→- Payroll processing.
+   389→- Allowances.
+   390→- Deductions.
+   391→- Employee attendance.
+   392→- Leave applications.
+   393→- Leave approvals.
+   394→- Performance reviews.
+   395→- Employee documents.
+   396→- Payroll reports.
+   397→- Salary slips.
+   398→
+   399→### Module 16 — Communication and Notifications
+   400→
+   401→- Internal messaging.
+   402→- Teacher-parent communication.
+   403→- Student-teacher communication.
+   404→- School announcements.
+   405→- Email notifications.
+   406→- SMS notifications.
+   407→- Push notifications.
+   408→- WhatsApp Business integration.
+   409→- Automated reminders.
+   410→- Emergency notifications.
+   411→- Notification templates.
+   412→- Arabic and English messages.
+   413→- Notification history.
+   414→
+   415→### Module 17 — Calendar and Events
+   416→
+   417→- Academic calendar.
+   418→- Examination calendar.
+   419→- School holidays.
+   420→- School events.
+   421→- Parent meetings.
+   422→- Teacher meetings.
+   423→- Assignment deadlines.
+   424→- Class schedules.
+   425→- Event registration.
+   426→- Calendar reminders.
+   427→
+   428→### Module 18 — Reports and Business Intelligence
+   429→
+   430→- Student reports.
+   431→- Attendance reports.
+   432→- Academic reports.
+   433→- Examination reports.
+   434→- Financial reports.
+   435→- Teacher reports.
+   436→- HR reports.
+   437→- Admission reports.
+   438→- Class performance reports.
+   439→- Subject performance reports.
+   440→- Branch comparison.
+   441→- Student retention analysis.
+   442→- Revenue and outstanding fees.
+   443→- Custom report builder.
+   444→- Export PDF, Excel, and CSV.
+   445→- Interactive charts and dashboards.
+   446→
+   447→### Module 19 — Document and Certificate Management
+   448→
+   449→- Student ID cards.
+   450→- Teacher ID cards.
+   451→- Enrollment certificates.
+   452→- Attendance certificates.
+   453→- Graduation certificates.
+   454→- Academic transcripts.
+   455→- Transfer certificates.
+   456→- Fee receipts.
+   457→- Official school letters.
+   458→- Document templates.
+   459→- QR-code verification.
+   460→- PDF generation.
+   461→- Digital signatures where legally supported.
+   462→
+   463→### Module 20 — System Administration and Security
+   464→
+   465→- User management.
+   466→- Role and permission management.
+   467→- Multi-factor authentication.
+   468→- Password policies.
+   469→- Session management.
+   470→- Login history.
+   471→- Audit logs.
+   472→- IP restrictions.
+   473→- Access control.
+   474→- Data encryption.
+   475→- Database backups.
+   476→- Backup restoration.
+   477→- API management.
+   478→- Integration management.
+   479→- System configuration.
+   480→- Error monitoring.
+   481→- Performance monitoring.
+   482→- Security alerts.
+   483→- Data retention policies.
+   484→- Privacy and consent management.
+   485→
+   486→## 4. Arabic and English Language Support
+   487→
+   488→**العربية (RTL):** دعم كامل للغة العربية، واتجاه الكتابة من اليمين إلى اليسار.
+   489→
+   490→**English (LTR):** Full English interface with left-to-right layout.
+   491→
+   492→### Technical requirements
+   493→
+   494→- Arabic and English interface.
+   495→- RTL and LTR automatic switching.
+   496→- Language selector.
+   497→- User-specific language preference.
+   498→- Arabic and English database content.
+   499→- Translated system messages.
+   500→- Translated emails.
+   501→- Translated notifications.
+   502→- Bilingual PDF reports.
+   503→- Arabic-compatible fonts.
+   504→- Bilingual certificates.
+   505→- Localized date and number formatting.
+   506→- Hijri calendar support as an optional feature.
+   507→- Search supporting Arabic and English names.
+   508→- Correct mixed-language text handling.
+   509→
+   510→**Recommended font families:** Arabic — Cairo, Tajawal, IBM Plex Sans Arabic. English — Inter, Roboto.
+   511→
+   512→## 5. Recommended Technology Stack
+   513→
+   514→A modern, scalable architecture is recommended.
+   515→```
+   516→Frontend apps (Admin / Teacher / Student / Parent): Next.js + TypeScript + Tailwind CSS
+   517→                        |
+   518→Backend API: NestJS + REST (authentication, business logic, permissions)
+   519→                        |
+   520→PostgreSQL | Redis (cache, queues) | Object storage (files, videos) | Video services
+   521→                        |
+   522→Infrastructure: Docker + Nginx + CI/CD + Monitoring + Backup
+   523→```
+   524→
+   525→| Component | Recommended technology |
+   526→|---|---|
+   527→| Frontend | Next.js |
+   528→| Programming language | TypeScript |
+   529→| UI | Tailwind CSS + shadcn/ui |
+   530→| Backend | NestJS |
+   531→| Database | PostgreSQL |
+   532→| ORM | Prisma |
+   533→| Cache | Redis |
+   534→| Authentication | Auth.js or secure JWT/OIDC |
+   535→| File storage | S3-compatible storage |
+   536→| Realtime | WebSockets |
+   537→| API | REST + OpenAPI |
+   538→| Charts | Recharts |
+   539→| PDF | PDF generation service |
+   540→| Testing | Jest + Playwright |
+   541→| Containers | Docker |
+   542→| Reverse proxy | Nginx |
+   543→| CI/CD | GitHub Actions |
+   544→| Monitoring | Prometheus + Grafana |
+   545→
+   546→## 6. Suggested Database Architecture
+   547→
+   548→The database must be designed to support multiple schools, branches, and academic years.
+   549→
+   550→| Database domain | Main tables |
+   551→|---|---|
+   552→| Identity | users, roles, permissions, user_roles |
+   553→| Organization | schools, branches, departments |
+   554→| Students | students, guardians, enrollments |
+   555→| Employees | employees, teachers, contracts |
+   556→| Academic | academic_years, terms, grades, classes |
+   557→| Curriculum | subjects, courses, course_materials |
+   558→| Learning | lessons, assignments, submissions |
+   559→| Attendance | attendance_records, attendance_sessions |
+   560→| Examination | exams, questions, answers, exam_results |
+   561→| Grades | assessments, grade_records, report_cards |
+   562→| Finance | fee_types, invoices, payments, expenses |
+   563→| Communication | messages, notifications, announcements |
+   564→| Library | books, copies, borrowings |
+   565→| Transport | vehicles, drivers, routes, assignments |
+   566→| HR | payroll, salaries, leaves |
+   567→| Security | audit_logs, sessions, login_attempts |
+   568→| Configuration | settings, translations, templates |
+   569→
+   570→### Design principles
+   571→
+   572→- Use UUID primary keys where appropriate.
+   573→- Enforce foreign key constraints.
+   574→- Add indexes to frequently queried columns.
+   575→- Separate school data using `school_id`.
+   576→- Maintain historical academic records.
+   577→- Use soft deletion where appropriate.
+   578→- Use database transactions for financial operations.
+   579→- Store audit history for critical changes.
+   580→- Apply tenant isolation at the database and API levels.
+   581→
+   582→## 7. Main Application Screens
+   583→
+   584→| Interface | Main screens |
+   585→|---|---|
+   586→| Public | Home, About, Admissions, Contact |
+   587→| Admin | Dashboard, Students, Staff, Academic, Finance |
+   588→| Principal | Academic overview, performance, approvals |
+   589→| Teacher | Classes, Attendance, Lessons, Grades |
+   590→| Student | My Courses, Homework, Exams, Results |
+   591→| Parent | Children, Attendance, Results, Payments |
+   592→| Accountant | Invoices, Payments, Expenses, Reports |
+   593→| HR | Employees, Attendance, Payroll |
+   594→| IT Admin | Users, Permissions, Security, Monitoring |
+   595→
+   596→## 8. End-to-End Project Development Roadmap
+   597→
+   598→Suggested delivery schedule: **32 weeks**, subject to team size, integrations, and scope.
+   599→
+   600→| Phase | Weeks | Timeline |
+   601→|---|---|---|
+   602→| 01 Discovery and Planning | 1–2 | `██······························` |
+   603→| 02 UI/UX and Design | 3–5 | `··███···························` |
+   604→| 03 Infrastructure and Core Development | 6–10 | `·····█████······················` |
+   605→| 04 Student and Academic Management | 11–14 | `··········████··················` |
+   606→| 05 LMS and Online Education | 15–18 | `··············████··············` |
+   607→| 06 Financial and Administrative Operations | 19–21 | `··················███···········` |
+   608→| 07 Integrations and Automation | 22–23 | `·····················██·········` |
+   609→| 08 Quality Assurance and Security | 24–26 | `·······················███······` |
+   610→| 09 Production Deployment | 27–28 | `··························██····` |
+   611→| 10 Training and Go-Live | 29–32 | `····························████` |
+   612→
+   613→### Phase 01 — Discovery and Planning
+   614→**Weeks 1–2**
+   615→
+   616→**Tasks:**
+   617→
+   618→- Define project requirements.
+   619→- Identify user roles.
+   620→- Define school workflows.
+   621→- Define functional requirements.
+   622→- Define non-functional requirements.
+   623→- Define Arabic and English support.
+   624→- Prepare system architecture.
+   625→- Prepare database ERD.
+   626→- Prepare technical documentation.
+   627→- Define MVP scope.
+   628→- Create development backlog.
+   629→
+   630→**Deliverables:**
+   631→
+   632→- Software Requirements Specification (SRS).
+   633→- Project charter.
+   634→- System architecture.
+   635→- Database ERD.
+   636→- Project backlog.
+   637→
+   638→### Phase 02 — UI/UX and Design
+   639→**Weeks 3–5**
+   640→
+   641→**Tasks:**
+   642→
+   643→- Design brand identity.
+   644→- Create FAYA logo.
+   645→- Create design system.
+   646→- Design admin dashboard.
+   647→- Design teacher portal.
+   648→- Design student portal.
+   649→- Design parent portal.
+   650→- Design finance screens.
+   651→- Design Arabic RTL interface.
+   652→- Design English LTR interface.
+   653→- Create responsive mobile layouts.
+   654→- Prepare clickable prototype.
+   655→
+   656→**Deliverables:**
+   657→
+   658→- Figma designs.
+   659→- UI component library.
+   660→- Arabic and English design system.
+   661→- Approved application prototypes.
+   662→
+   663→### Phase 03 — Infrastructure and Core Development
+   664→**Weeks 6–10**
+   665→
+   666→**Tasks:**
+   667→
+   668→- Configure Git repository.
+   669→- Configure development environments.
+   670→- Build Next.js frontend.
+   671→- Build NestJS backend.
+   672→- Configure PostgreSQL.
+   673→- Configure Prisma ORM.
+   674→- Implement authentication.
+   675→- Implement RBAC.
+   676→- Implement school and branch management.
+   677→- Implement user management.
+   678→- Implement audit logging.
+   679→- Implement localization.
+   680→- Implement file storage.
+   681→- Configure Docker.
+   682→
+   683→**Deliverables:**
+   684→
+   685→- Working application foundation.
+   686→- Authentication.
+   687→- Permissions.
+   688→- Multi-school structure.
+   689→- Core database.
+   690→
+   691→### Phase 04 — Student and Academic Management
+   692→**Weeks 11–14**
+   693→
+   694→**Tasks:**
+   695→
+   696→- Student registration.
+   697→- Admission management.
+   698→- Student profiles.
+   699→- Parent management.
+   700→- Teacher management.
+   701→- Academic year management.
+   702→- Class and section management.
+   703→- Subject management.
+   704→- Teacher assignments.
+   705→- Timetable management.
+   706→- Attendance management.
+   707→
+   708→**Deliverables:**
+   709→
+   710→- Complete SIS.
+   711→- Academic administration.
+   712→- Student and teacher portals.
+   713→
+   714→### Phase 05 — LMS and Online Education
+   715→**Weeks 15–18**
+   716→
+   717→**Tasks:**
+   718→
+   719→- Course management.
+   720→- Lesson management.
+   721→- Video content.
+   722→- Online classroom integration.
+   723→- Homework management.
+   724→- Assignment submissions.
+   725→- Examination system.
+   726→- Question bank.
+   727→- Automatic grading.
+   728→- Result management.
+   729→- Report cards.
+   730→
+   731→**Deliverables:**
+   732→
+   733→- Complete LMS.
+   734→- Online examinations.
+   735→- Digital academic reporting.
+   736→
+   737→### Phase 06 — Financial and Administrative Operations
+   738→**Weeks 19–21**
+   739→
+   740→**Tasks:**
+   741→
+   742→- Fee structures.
+   743→- Student invoices.
+   744→- Payment collection.
+   745→- Partial payments.
+   746→- Scholarships and discounts.
+   747→- Financial receipts.
+   748→- Expense management.
+   749→- Finance dashboard.
+   750→- Financial reports.
+   751→- HR management.
+   752→- Payroll.
+   753→- Library.
+   754→- Transportation.
+   755→
+   756→**Deliverables:**
+   757→
+   758→- Financial management system.
+   759→- Administrative management modules.
+   760→
+   761→### Phase 07 — Integrations and Automation
+   762→**Weeks 22–23**
+   763→
+   764→**Tasks:**
+   765→
+   766→- Email integration.
+   767→- SMS integration.
+   768→- WhatsApp integration.
+   769→- Push notifications.
+   770→- Video classroom integrations.
+   771→- Payment gateway integrations.
+   772→- PDF generation.
+   773→- QR-code certificates.
+   774→- Calendar integration.
+   775→- Automated reminders.
+   776→
+   777→**Deliverables:**
+   778→
+   779→- Integrated notification system.
+   780→- External service connections.
+   781→- Automated workflows.
+   782→
+   783→### Phase 08 — Quality Assurance and Security
+   784→**Weeks 24–26**
+   785→
+   786→**Tasks:**
+   787→
+   788→- Unit testing.
+   789→- Integration testing.
+   790→- API testing.
+   791→- End-to-end testing.
+   792→- Arabic RTL testing.
+   793→- English LTR testing.
+   794→- Browser compatibility testing.
+   795→- Mobile responsiveness testing.
+   796→- Permission testing.
+   797→- Multi-tenant isolation testing.
+   798→- Performance testing.
+   799→- Backup and restore testing.
+   800→- Security assessment.
+   801→- User Acceptance Testing (UAT).
+   802→
+   803→**Deliverables:**
+   804→
+   805→- QA report.
+   806→- Security assessment report.
+   807→- UAT approval.
+   808→- Release candidate.
+   809→
+   810→### Phase 09 — Production Deployment
+   811→**Weeks 27–28**
+   812→
+   813→**Tasks:**
+   814→
+   815→- Prepare production infrastructure.
+   816→- Configure production database.
+   817→- Configure SSL certificates.
+   818→- Configure domain and DNS.
+   819→- Configure reverse proxy.
+   820→- Deploy Docker services.
+   821→- Configure backups.
+   822→- Configure monitoring.
+   823→- Configure logging.
+   824→- Configure alerts.
+   825→- Perform production smoke testing.
+   826→
+   827→**Deliverables:**
+   828→
+   829→- Production environment.
+   830→- Live application.
+   831→- Deployment documentation.
+   832→- Operational runbooks.
+   833→
+   834→### Phase 10 — Training and Go-Live
+   835→**Weeks 29–32**
+   836→
+   837→**Tasks:**
+   838→
+   839→- Train administrators.
+   840→- Train teachers.
+   841→- Train finance staff.
+   842→- Train parents.
+   843→- Train students.
+   844→- Import existing school data.
+   845→- Verify student records.
+   846→- Verify financial records.
+   847→- Perform pilot launch.
+   848→- Collect feedback.
+   849→- Resolve critical issues.
+   850→- Launch all users.
+   851→- Establish support procedures.
+   852→
+   853→**Deliverables:**
+   854→
+   855→- Training documentation.
+   856→- User manuals.
+   857→- Production launch.
+   858→- Support and maintenance plan.
+   859→
+   860→## 9. Project Milestones
+   861→
+   862→| Milestone | Target |
+   863→|---|---|
+   864→| M1 — Requirements approved | Week 2 |
+   865→| M2 — UI/UX approved | Week 5 |
+   866→| M3 — Core platform ready | Week 10 |
+   867→| M4 — SIS and academics ready | Week 14 |
+   868→| M5 — LMS ready | Week 18 |
+   869→| M6 — Finance ready | Week 21 |
+   870→| M7 — Integrations ready | Week 23 |
+   871→| M8 — QA/UAT approved | Week 26 |
+   872→| M9 — Production deployed | Week 28 |
+   873→| M10 — Full go-live | Week 32 |
+   874→
+   875→## 10. Security and Compliance Requirements
+   876→
+   877→Security must be part of the architecture from the beginning.
+   878→
+   879→- Role-Based Access Control.
+   880→- Multi-Factor Authentication.
+   881→- Secure password hashing.
+   882→- HTTPS everywhere.
+   883→- Encryption at rest for sensitive data.
+   884→- Secure file uploads.
+   885→- API rate limiting.
+   886→- CSRF and XSS protection.
+   887→- SQL injection protection.
+   888→- Session expiration.
+   889→- Login attempt monitoring.
+   890→- Audit trails.
+   891→- Data backup and recovery.
+   892→- Database isolation between schools.
+   893→- Restricted access to medical records.
+   894→- Parent-child relationship authorization.
+   895→- Financial transaction verification.
+   896→- Data privacy and retention policies.
+   897→- Security vulnerability assessments.
+   898→
+   899→## 11. Infrastructure and Deployment Architecture
+   900→
+   901→| Component | Purpose |
+   902→|---|---|
+   903→| Web server | Nginx |
+   904→| Frontend | Next.js |
+   905→| Backend | NestJS |
+   906→| Database | PostgreSQL |
+   907→| Cache | Redis |
+   908→| Storage | S3-compatible storage |
+   909→| Background workers | Queue processing |
+   910→| Monitoring | Prometheus and Grafana |
+   911→| Logging | Centralized log management |
+   912→| Backup | Automated database and file backup |
+   913→| Security | WAF, TLS, access controls |
+   914→
+   915→**Deployment options:**
+   916→
+   917→1. Cloud hosting.
+   918→2. Private virtual infrastructure.
+   919→3. Hybrid hosting.
+   920→4. On-premises school data center.
+   921→
+   922→For the first release, a modular monolith is recommended rather than starting with microservices. It simplifies development, deployment, and maintenance while leaving room for future service separation.
+   923→
+   924→## 12. Mobile Application Roadmap
+   925→
+   926→After the web platform is stable, develop dedicated mobile applications.
+   927→
+   928→**FAYA Parent App**
+   929→
+   930→- Attendance.
+   931→- Grades.
+   932→- Payments.
+   933→- Notifications.
+   934→- Teacher communication.
+   935→
+   936→**FAYA Student App**
+   937→
+   938→- Courses.
+   939→- Lessons.
+   940→- Homework.
+   941→- Examinations.
+   942→- Results.
+   943→
+   944→**Recommended technology:** React Native with Expo.
+   945→
+   946→**Mobile features:**
+   947→
+   948→- Arabic and English.
+   949→- Push notifications.
+   950→- Secure login.
+   951→- Biometric authentication where supported.
+   952→- Downloadable learning materials.
+   953→- Online lesson access.
+   954→- Assignment submission.
+   955→- Offline access to selected materials.
+   956→- Parent and student profiles.
+   957→
+   958→## 13. Future Advanced Features
+   959→
+   960→These should be separate future releases rather than requirements for the initial launch.
+   961→
+   962→- AI-powered student learning assistant.
+   963→- AI-generated quizzes.
+   964→- AI-assisted lesson planning.
+   965→- Intelligent student performance analytics.
+   966→- Early identification of academic difficulties.
+   967→- AI-powered educational recommendations.
+   968→- Voice-based Arabic learning assistant.
+   969→- Automated timetable optimization.
+   970→- Smart attendance analytics.
+   971→- Advanced parent engagement analytics.
+   972→- Gamification and achievement badges.
+   973→- Digital student portfolios.
+   974→- Learning recommendations based on performance.
+   975→
+   976→## 14. Recommended MVP Scope
+   977→
+   978→> Do not attempt to implement all 20 modules before the first launch.
+   979→
+   980→### FAYA MVP — Release 1.0 (initial production release)
+   981→
+   982→- [ ] Arabic and English interface with RTL/LTR
+   983→- [ ] Authentication and user permissions
+   984→- [ ] Admin dashboard
+   985→- [ ] Student registration and profiles
+   986→- [ ] Parent and teacher management
+   987→- [ ] Academic years, classes and subjects
+   988→- [ ] Attendance management
+   989→- [ ] Timetable management
+   990→- [ ] Homework and assignments
+   991→- [ ] Online learning materials
+   992→- [ ] Examinations and grades
+   993→- [ ] Student and parent portals
+   994→- [ ] Basic fee and payment management
+   995→- [ ] Notifications and announcements
+   996→- [ ] PDF report cards
+   997→- [ ] Audit logs and automated backups
+   998→
+   999→## 15. Development Team Requirements
+  1000→
+  1001→| Position | Suggested allocation |
+  1002→|---|---|
+  1003→| Project Manager | 1 |
+  1004→| Business Analyst | 1 |
+  1005→| UI/UX Designer | 1 |
+  1006→| Frontend Developers | 2 |
+  1007→| Backend Developers | 2 |
+  1008→| Database Engineer | 1 |
+  1009→| QA Engineer | 1 |
+  1010→| DevOps Engineer | 1 |
+  1011→| Technical Support | 1 |
+  1012→
+  1013→A smaller team can deliver the MVP, but the schedule may need to increase.
+  1014→
+  1015→## 16. Final Project Deliverables
+  1016→
+  1017→1. Complete source code.
+  1018→2. Frontend application.
+  1019→3. Backend API.
+  1020→4. Database schema and migrations.
+  1021→5. API documentation.
+  1022→6. Arabic and English translations.
+  1023→7. Responsive user interfaces.
+  1024→8. Admin dashboard.
+  1025→9. Teacher portal.
+  1026→10. Student portal.
+  1027→11. Parent portal.
+  1028→12. Finance portal.
+  1029→13. Automated testing suite.
+  1030→14. Docker configuration.
+  1031→15. Production deployment scripts.
+  1032→16. Database backup and restoration procedures.
+  1033→17. Security documentation.
+  1034→18. Technical documentation.
+  1035→19. User manuals.
+  1036→20. Training materials.
+  1037→21. Maintenance and support documentation.
+  1038→22. Release notes and version history.
+  1039→
+  1040→## 17. Recommended Implementation Instructions for AI Development Agent
+  1041→
+  1042→The following prompt can be used with a full-stack development agent such as Z.ai GLM.
+  1043→
+  1044→### FAYA-Online-School — Full-Stack Development Master Prompt
+  1045→
+  1046→Act as a Senior Full-Stack Software Architect, UI/UX Designer, Database Engineer, DevOps Engineer, and QA Engineer.
+  1047→
+  1048→Your task is to design and develop a production-ready bilingual School Management and Online Learning Platform named **FAYA-Online-School**.
+  1049→
+  1050→#### 1. Technology Stack
+  1051→
+  1052→- Frontend: Next.js, TypeScript, Tailwind CSS.
+  1053→- UI: shadcn/ui.
+  1054→- Backend: NestJS.
+  1055→- Database: PostgreSQL.
+  1056→- ORM: Prisma.
+  1057→- Cache: Redis.
+  1058→- Authentication: Secure authentication with RBAC and MFA support.
+  1059→- API: REST API with OpenAPI documentation.
+  1060→- Storage: S3-compatible object storage.
+  1061→- Realtime: WebSockets.
+  1062→- Deployment: Docker and Nginx.
+  1063→- Testing: Jest and Playwright.
+  1064→
+  1065→#### 2. Language Requirements
+  1066→
+  1067→Implement complete Arabic and English support.
+  1068→
+  1069→- Arabic RTL.
+  1070→- English LTR.
+  1071→- Language switching.
+  1072→- Localized messages and notifications.
+  1073→- Bilingual reports and certificates.
+  1074→- Arabic and English database content.
+  1075→- Responsive layouts.
+  1076→
+  1077→#### 3. User Roles
+  1078→
+  1079→Implement:
+  1080→
+  1081→- Super Administrator.
+  1082→- School Administrator.
+  1083→- Principal.
+  1084→- Academic Manager.
+  1085→- Teacher.
+  1086→- Student.
+  1087→- Parent/Guardian.
+  1088→- Accountant.
+  1089→- Admission Officer.
+  1090→- HR Manager.
+  1091→- Librarian.
+  1092→- IT Support.
+  1093→
+  1094→Implement granular role and permission management.
+  1095→
+  1096→#### 4. Main Modules
+  1097→
+  1098→Develop:
+  1099→
+  1100→1. Public School Website.
+  1101→2. Administration Dashboard.
+  1102→3. Student Information System.
+  1103→4. Parent Portal.
+  1104→5. Teacher Portal.
+  1105→6. Academic Management.
+  1106→7. Online Learning Management System.
+  1107→8. Attendance Management.
+  1108→9. Examination Management.
+  1109→10. Grades and Report Cards.
+  1110→11. Homework and Assignments.
+  1111→12. Financial Management.
+  1112→13. Library Management.
+  1113→14. Transportation Management.
+  1114→15. HR and Payroll.
+  1115→16. Notifications and Communication.
+  1116→17. Calendar and Events.
+  1117→18. Reports and Analytics.
+  1118→19. Document and Certificate Management.
+  1119→20. Security and System Administration.
+  1120→
+  1121→#### 5. Database Requirements
+  1122→
+  1123→Design a normalized PostgreSQL database with proper relationships, indexes, constraints, and migrations.
+  1124→
+  1125→Support multiple schools, branches, academic years, classes, teachers, students, and parents.
+  1126→
+  1127→Use secure tenant isolation and maintain historical academic and financial records.
+  1128→
+  1129→#### 6. Security
+  1130→
+  1131→Implement:
+  1132→
+  1133→- RBAC.
+  1134→- MFA support.
+  1135→- Secure password hashing.
+  1136→- HTTPS.
+  1137→- API validation.
+  1138→- Rate limiting.
+  1139→- Audit logging.
+  1140→- Secure file uploads.
+  1141→- Data encryption.
+  1142→- Automated backups.
+  1143→- Parent-child authorization.
+  1144→- Financial transaction validation.
+  1145→
+  1146→#### 7. UI/UX Requirements
+  1147→
+  1148→Build a modern professional school management interface. Include:
+  1149→
+  1150→- Responsive dashboard.
+  1151→- Sidebar navigation.
+  1152→- Header navigation.
+  1153→- Statistics cards.
+  1154→- Data tables.
+  1155→- Search and filters.
+  1156→- Pagination.
+  1157→- Charts.
+  1158→- Forms and validation.
+  1159→- Notifications.
+  1160→- Dark/light mode.
+  1161→- Arabic and English themes.
+  1162→
+  1163→#### 8. Development Methodology
+  1164→
+  1165→Develop the application incrementally.
+  1166→
+  1167→- Phase 1: Requirements and architecture.
+  1168→- Phase 2: Database and authentication.
+  1169→- Phase 3: Core administration.
+  1170→- Phase 4: Student and academic management.
+  1171→- Phase 5: Teacher, student, and parent portals.
+  1172→- Phase 6: LMS and examinations.
+  1173→- Phase 7: Finance and HR.
+  1174→- Phase 8: Integrations and notifications.
+  1175→- Phase 9: Testing and security.
+  1176→- Phase 10: Production deployment.
+  1177→
+  1178→#### 9. Development Rules
+  1179→
+  1180→- Do not create fake or nonfunctional buttons.
+  1181→- Do not use mock data in production features.
+  1182→- Implement real CRUD operations.
+  1183→- Validate every API request.
+  1184→- Implement proper loading, error, and empty states.
+  1185→- Use reusable components.
+  1186→- Maintain clean architecture.
+  1187→- Write migrations and seed scripts.
+  1188→- Document all APIs.
+  1189→- Add automated tests.
+  1190→- Never expose secrets in frontend code.
+  1191→- Ensure Arabic RTL works correctly.
+  1192→- Maintain a README and CHANGELOG.
+  1193→
+  1194→#### 10. Project Management
+  1195→
+  1196→Create:
+  1197→
+  1198→- PROJECT_PLAN.md
+  1199→- REQUIREMENTS.md
+  1200→- ARCHITECTURE.md
+  1201→- DATABASE_SCHEMA.md
+  1202→- API_DOCUMENTATION.md
+  1203→- DEVELOPMENT_ROADMAP.md
+  1204→- TASK_TRACKER.md
+  1205→- SECURITY.md
+  1206→- DEPLOYMENT.md
+  1207→- USER_MANUAL.md
+  1208→- CHANGELOG.md
+  1209→
+  1210→Maintain a task checklist and update it after each implementation milestone.
+  1211→
+  1212→#### 11. First Execution Task
+  1213→
+  1214→Start by analyzing the requirements and producing:
+  1215→
+  1216→1. Complete system architecture.
+  1217→2. Database ERD.
+  1218→3. Project directory structure.
+  1219→4. API module structure.
+  1220→5. Authentication and RBAC design.
+  1221→6. UI/UX page structure.
+  1222→7. Detailed development task breakdown.
+  1223→8. MVP implementation plan.
+  1224→
+  1225→Then implement the project phase by phase. Do not attempt to build the entire application in one unstructured operation.
+  1226→
+  1227→The final goal is a secure, scalable, maintainable, bilingual, production-ready school management and online learning platform.
+  1228→
+  1229→**Project Name: FAYA-Online-School**
+  1230→
+  1231→## 18. Project Success Criteria
+  1232→
+  1233→The project should be considered ready for production when:
+  1234→
+  1235→- All MVP modules work end-to-end.
+  1236→- Arabic and English interfaces work correctly.
+  1237→- All user roles have tested permissions.
+  1238→- Parents can access only authorized children.
+  1239→- Students can access their own academic records.
+  1240→- Teachers can manage assigned classes.
+  1241→- Financial records are consistent and auditable.
+  1242→- Backups can be restored successfully.
+  1243→- Critical security issues are resolved.
+  1244→- UAT has been approved.
+  1245→- Production monitoring and support are operational.
+  1246→
+  1247→> **Recommendation:** Build FAYA-Online-School as a multi-school platform from day one, even if the first customer is a single school. This avoids major architectural changes when expanding to additional schools and branches.
+  1248→
+  1249→The most important next step is to convert this specification into a complete development package containing the detailed task backlog, database ERD, API specifications, and implementation-ready project structure.

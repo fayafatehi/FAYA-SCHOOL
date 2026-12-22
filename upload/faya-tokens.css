@@ -1,0 +1,6 @@
+:root{
+  --teal:#0B4F4A; --saffron:#F2AE1C; --ink:#14232B; --mist:#EEF3F2; --paper:#FFFFFF; --danger:#A62B1F;
+  --font-display:Alexandria,sans-serif; --font-body:"IBM Plex Sans Arabic",sans-serif;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px;
+  --radius-control:8px; --radius-card:12px; --control-height:44px;
+}

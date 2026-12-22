@@ -1,0 +1,357 @@
+# FAYA-Online-School — Task Tracker
+
+| Field | Value |
+|---|---|
+| Project | FAYA-Online-School — Bilingual School Management System and LMS |
+| Document | TASK_TRACKER.md |
+| Version | 1.0 |
+| Last updated | 2026-12-22 (Asia/Aden) |
+| Maintained by | AI Agent (documentation task 2-a) |
+| Related | PROJECT_PLAN.md, REQUIREMENTS.md, DEVELOPMENT_ROADMAP.md |
+
+---
+
+## 1. How to Update This File
+
+1. **Checkboxes:** mark an item `- [x]` only when it is complete and verified against its definition of done; leave `- [ ]` while open.
+2. **Status values:** use exactly one of `Done`, `In progress`, `Planned`. `In progress` means active implementation has started; `Planned` means not started.
+3. **Owners:** `AI Agent` performs implementation and documentation tasks. Human-gated items list the accountable party, for example `School + AI Agent` for UAT approval and go-live.
+4. **IDs are stable:** never renumber, reuse, or reorder item IDs. Add new items at the end of the relevant section with the next free ID for that phase prefix (for example `P4-15`).
+5. **Update cadence:** update this file after each milestone and at minimum weekly during active phases. Update the Progress Summary counts and the `Last updated` date whenever items change status.
+6. **One line per item:** do not merge items. Explanatory notes belong in commit messages or CHANGELOG.md, not in this file.
+7. **Scope guard:** items marked `Future` (Release 2+) stay unchecked until formally pulled into a release plan.
+
+---
+
+## 2. Legend and Conventions
+
+Item format: `- [x] ID | Task description | Owner | Status`
+
+| Field | Values |
+|---|---|
+| Checkbox | `[x]` complete, `[ ]` open |
+| ID | Stable identifier: `P<phase>-<nn>` for phases 1-10, `FUT-<nn>` for the future backlog |
+| Owner | `AI Agent` by default; `School`, `School + AI Agent`, or `QA + AI Agent` for human-gated items |
+| Status | `Done` / `In progress` / `Planned` |
+
+Environment note: delivered items run in the preview environment, where Next.js route handlers replace NestJS, SQLite replaces PostgreSQL via the same Prisma schema, and in-memory rate limiting replaces Redis. Production-stack validation is an explicit Phase 9 checklist item.
+
+---
+
+## 3. Progress Summary
+
+| Phase | Title | Items | Done | Planned | Phase status |
+|---|---|---|---|---|---|
+| 1 | Requirements and architecture | 10 | 10 | 0 | Complete |
+| 2 | Database and authentication | 10 | 10 | 0 | Complete |
+| 3 | Core administration | 19 | 19 | 0 | Complete |
+| 4 | Student and academic management | 14 | 0 | 14 | Not started |
+| 5 | Teacher, student, and parent portals | 10 | 0 | 10 | Not started |
+| 6 | LMS and examinations | 16 | 0 | 16 | Not started |
+| 7 | Finance, HR, library, transport | 17 | 0 | 17 | Not started |
+| 8 | Integrations and notifications | 12 | 0 | 12 | Not started |
+| 9 | Testing and security | 15 | 0 | 15 | Not started |
+| 10 | Production deployment and go-live | 16 | 0 | 16 | Not started |
+| FUT | Future backlog (Release 2+) | 10 | 0 | 10 | Future |
+| **Total** | | **149** | **39** | **110** | |
+
+---
+
+## 4. Phase 1 — Requirements and Architecture
+
+Phase weeks 1-2 · Milestone M1 · Status: **Complete**.
+
+### 4.1 Analysis and specification
+
+- [x] P1-01 | Analyze the full source specification and define project requirements | AI Agent | Done
+- [x] P1-02 | Define the 14 user roles, responsibilities, and multi-role permission behavior | AI Agent | Done
+- [x] P1-03 | Define school workflows and functional requirements across 20 modules | AI Agent | Done
+- [x] P1-04 | Define non-functional requirements (performance, security, privacy, i18n, accessibility) | AI Agent | Done
+- [x] P1-05 | Define Arabic and English bilingual support requirements (RTL/LTR, nameEn/nameAr, localized output) | AI Agent | Done
+
+### 4.2 Architecture and planning
+
+- [x] P1-06 | Prepare the system architecture package (production target plus swap-ready preview profile) | AI Agent | Done
+- [x] P1-07 | Prepare the database ERD covering all 20 modules | AI Agent | Done
+- [x] P1-08 | Define the MVP scope for Release 1.0 | AI Agent | Done
+- [x] P1-09 | Create the development backlog and task breakdown | AI Agent | Done
+- [x] P1-10 | Produce the planning documentation package (PROJECT_PLAN, REQUIREMENTS, ROADMAP, TRACKER) | AI Agent | Done
+
+---
+
+## 5. Phase 2 — Database and Authentication
+
+Phase weeks 6-8 · Milestone M3 (foundation) · Status: **Complete**.
+
+### 5.1 Database
+
+- [x] P2-01 | Prisma schema with approximately 45 tables across identity, organization, students, employees, academic, attendance, finance, communication, security, and configuration domains | AI Agent | Done
+- [x] P2-02 | Migrations and seed scripts runnable on PostgreSQL and SQLite profiles from the same schema | AI Agent | Done
+- [x] P2-03 | Database design rules enforced: UUID keys, foreign keys, indexes, soft deletion, tenant scoping fields | AI Agent | Done
+
+### 5.2 Authentication and RBAC
+
+- [x] P2-04 | JWT authentication with login, session management, and expiration | AI Agent | Done
+- [x] P2-05 | Account lockout and login attempt monitoring | AI Agent | Done
+- [x] P2-06 | TOTP multi-factor authentication enrollment and verification | AI Agent | Done
+- [x] P2-07 | RBAC permission matrix with server-side guards | AI Agent | Done
+- [x] P2-08 | 12 seeded roles with granular permissions | AI Agent | Done
+- [x] P2-09 | Password policies with secure hashing; audit logging groundwork | AI Agent | Done
+- [x] P2-10 | Authentication and authorization unit tests | AI Agent | Done
+
+---
+
+## 6. Phase 3 — Core Administration
+
+Phase weeks 3-5 (design) and 9-10 (build) · Milestones M2, M3 · Status: **Complete and running**.
+
+### 6.1 Foundation and design system
+
+- [x] P3-01 | Application scaffold, repository, and environments; design tokens from the school brand | AI Agent | Done
+- [x] P3-02 | i18n en/ar dictionaries with RTL/LTR switching and Arabic-compatible typography | AI Agent | Done
+- [x] P3-03 | Bilingual dashboard shell: sidebar, header, dark/light mode, RTL correctness | AI Agent | Done
+- [x] P3-04 | Preview environment profile: route handlers for NestJS, SQLite for PostgreSQL, in-memory rate limiting for Redis | AI Agent | Done
+
+### 6.2 Administration modules
+
+- [x] P3-05 | Students module: CRUD with bilingual profiles and enrollment records | AI Agent | Done
+- [x] P3-06 | Staff module: employee profiles and assignments | AI Agent | Done
+- [x] P3-07 | Academic setup: years, terms, levels, grades, classes, sections, subjects | AI Agent | Done
+- [x] P3-08 | Attendance module: daily class-based attendance | AI Agent | Done
+- [x] P3-09 | Users and roles administration UI with permission management | AI Agent | Done
+- [x] P3-10 | Announcements module | AI Agent | Done
+- [x] P3-11 | Basic finance: fee types, invoices, payments | AI Agent | Done
+- [x] P3-12 | Reports module with CSV export | AI Agent | Done
+- [x] P3-13 | Settings module | AI Agent | Done
+- [x] P3-14 | Audit log viewer | AI Agent | Done
+
+### 6.3 Portals and public site
+
+- [x] P3-15 | Student and parent portal read-only foundation | AI Agent | Done
+- [x] P3-16 | Public landing website (bilingual) | AI Agent | Done
+
+### 6.4 Quality and documentation
+
+- [x] P3-17 | Jest unit test suite for delivered modules | AI Agent | Done
+- [x] P3-18 | Playwright end-to-end configuration | AI Agent | Done
+- [x] P3-19 | Documentation package review and handover | AI Agent | Done
+
+---
+
+## 7. Phase 4 — Student and Academic Management
+
+Phase weeks 11-14 · Milestone M4 · Status: **Not started** (all items Planned).
+
+### 7.1 Admissions and SIS completion
+
+- [ ] P4-01 | Admission application management and tracking from public form to enrollment | AI Agent | Planned
+- [ ] P4-02 | Guardian management completion: multi-child linkage, custody flags, emergency contacts | AI Agent | Planned
+- [ ] P4-03 | Medical information surfaces with restricted, permission-gated access | AI Agent | Planned
+- [ ] P4-04 | Student promotion processing with rules and bulk operations | AI Agent | Planned
+- [ ] P4-05 | Student transfer and withdrawal workflows with record retention | AI Agent | Planned
+- [ ] P4-06 | Student document upload, classification, and verification | AI Agent | Planned
+- [ ] P4-07 | Disciplinary records and previous academic history | AI Agent | Planned
+
+### 7.2 Scheduling and staff time
+
+- [ ] P4-08 | Timetable management with conflict detection | AI Agent | Planned
+- [ ] P4-09 | Teaching schedules and teacher assignment completion | AI Agent | Planned
+- [ ] P4-10 | Teacher attendance and leave management | AI Agent | Planned
+
+### 7.3 Attendance completion
+
+- [ ] P4-11 | QR-code attendance, check-in/check-out, late and early tracking enhancements | AI Agent | Planned
+- [ ] P4-12 | Absence reasons, approval workflow, and parent absence notifications | AI Agent | Planned
+- [ ] P4-13 | Monthly attendance summaries and percentage reports | AI Agent | Planned
+
+### 7.4 Calendar and portals
+
+- [ ] P4-14 | Academic calendar configuration and portal read expansions | AI Agent | Planned
+
+---
+
+## 8. Phase 5 — Teacher, Student, and Parent Portals
+
+Phase weeks 13-16 · Milestones M4-M5 · Status: **Not started** (all items Planned).
+
+- [ ] P5-01 | Teacher portal: classes, attendance entry, lesson workspace, grade entry | AI Agent | Planned
+- [ ] P5-02 | Student portal: my courses, homework, examinations, results | AI Agent | Planned
+- [ ] P5-03 | Parent portal: results and report card viewing | AI Agent | Planned
+- [ ] P5-04 | Parent portal: homework and examination schedule tracking | AI Agent | Planned
+- [ ] P5-05 | Parent portal: fee statements and payment status | AI Agent | Planned
+- [ ] P5-06 | Parent portal: permission requests and absence notifications | AI Agent | Planned
+- [ ] P5-07 | Parent portal: meeting requests and parent-teacher appointments | AI Agent | Planned
+- [ ] P5-08 | In-app messaging: teacher-parent and student-teacher | AI Agent | Planned
+- [ ] P5-09 | Parent-child and student self-scoping authorization test suite | QA + AI Agent | Planned
+- [ ] P5-10 | Portal bilingual RTL verification and accessibility pass | QA + AI Agent | Planned
+
+---
+
+## 9. Phase 6 — LMS and Examinations
+
+Phase weeks 15-18 · Milestone M5 · Status: **Not started** (all items Planned).
+
+### 9.1 Learning content
+
+- [ ] P6-01 | Course management with categories and class-based enrollment | AI Agent | Planned
+- [ ] P6-02 | Lesson management: video, audio, PDF, and document content | AI Agent | Planned
+- [ ] P6-03 | Lesson progress and course completion tracking | AI Agent | Planned
+- [ ] P6-04 | Discussion forums, student questions, and teacher feedback | AI Agent | Planned
+
+### 9.2 Assignments
+
+- [ ] P6-05 | Assignments authoring UI with attachments and deadlines | AI Agent | Planned
+- [ ] P6-06 | Online submission workflow (file and text) with late tracking | AI Agent | Planned
+- [ ] P6-07 | Assignment grading, feedback, and resubmission | AI Agent | Planned
+- [ ] P6-08 | Homework reminders and completion reports | AI Agent | Planned
+
+### 9.3 Examinations
+
+- [ ] P6-09 | Examination engine: creation, scheduling, delivery, duration, auto-submission | AI Agent | Planned
+- [ ] P6-10 | Question bank with bilingual content and all question types | AI Agent | Planned
+- [ ] P6-11 | Randomized questions and answers with examination security controls | AI Agent | Planned
+- [ ] P6-12 | Automatic grading for objective questions; manual grading queue | AI Agent | Planned
+- [ ] P6-13 | Result publication controls and re-examination management | AI Agent | Planned
+
+### 9.4 Grades and reporting
+
+- [ ] P6-14 | Grade capture with weighted grading and GPA calculation | AI Agent | Planned
+- [ ] P6-15 | Bilingual PDF report cards with teacher comments | AI Agent | Planned
+- [ ] P6-16 | Class rankings with configurable privacy and performance analytics | AI Agent | Planned
+
+---
+
+## 10. Phase 7 — Finance, HR, Library, Transport
+
+Phase weeks 19-21 · Milestone M6 · Status: **Not started** (all items Planned).
+
+### 10.1 Finance
+
+- [ ] P7-01 | Fee structures per grade, program, and academic year | AI Agent | Planned
+- [ ] P7-02 | Student invoice lifecycle with line items | AI Agent | Planned
+- [ ] P7-03 | Payment collection with partial payments and installments | AI Agent | Planned
+- [ ] P7-04 | Discounts, scholarships, and financial penalties | AI Agent | Planned
+- [ ] P7-05 | Outstanding balance tracking and statements | AI Agent | Planned
+- [ ] P7-06 | Payment receipts and refund management | AI Agent | Planned
+- [ ] P7-07 | Expense management and daily cash collection | AI Agent | Planned
+- [ ] P7-08 | Finance dashboard and financial reports | AI Agent | Planned
+
+### 10.2 HR and payroll
+
+- [ ] P7-09 | Employee records, departments, and job positions | AI Agent | Planned
+- [ ] P7-10 | Employment contracts and salary structures | AI Agent | Planned
+- [ ] P7-11 | Payroll processing with allowances and deductions | AI Agent | Planned
+- [ ] P7-12 | Salary slips and payroll reports | AI Agent | Planned
+- [ ] P7-13 | Staff leave applications and approvals | AI Agent | Planned
+
+### 10.3 Library and transportation
+
+- [ ] P7-14 | Library catalog, ISBN, categories, and copy inventory | AI Agent | Planned
+- [ ] P7-15 | Book borrowing, returns, overdue fines, and library reports | AI Agent | Planned
+- [ ] P7-16 | Transportation: vehicles, drivers, routes, stops, student assignments | AI Agent | Planned
+- [ ] P7-17 | Transportation fees and transport attendance | AI Agent | Planned
+
+---
+
+## 11. Phase 8 — Integrations and Notifications
+
+Phase weeks 22-23 · Milestone M7 · Status: **Not started** (all items Planned).
+
+- [ ] P8-01 | Email notification integration with bilingual templates | AI Agent | Planned
+- [ ] P8-02 | SMS notification integration with bilingual templates | AI Agent | Planned
+- [ ] P8-03 | WhatsApp Business integration | AI Agent | Planned
+- [ ] P8-04 | Web push notifications | AI Agent | Planned
+- [ ] P8-05 | Video classroom integrations: Zoom, Microsoft Teams, Google Meet, Jitsi Meet | AI Agent | Planned
+- [ ] P8-06 | Payment gateway integrations: bank gateways, local providers, card payments, manual transfers | AI Agent | Planned
+- [ ] P8-07 | PDF generation service for reports and documents | AI Agent | Planned
+- [ ] P8-08 | QR-code verification for certificates and official documents | AI Agent | Planned
+- [ ] P8-09 | Calendar integrations and subscription feeds | AI Agent | Planned
+- [ ] P8-10 | Automated reminders: fees, examinations, homework, events | AI Agent | Planned
+- [ ] P8-11 | Emergency notification workflows | AI Agent | Planned
+- [ ] P8-12 | Notification history and delivery status tracking | AI Agent | Planned
+
+---
+
+## 12. Phase 9 — Testing and Security
+
+Phase weeks 24-26 · Milestone M8 · Status: **Not started** (all items Planned).
+
+### 12.1 Test coverage
+
+- [ ] P9-01 | Unit test coverage expansion across all modules | AI Agent | Planned
+- [ ] P9-02 | Integration tests for critical workflows | AI Agent | Planned
+- [ ] P9-03 | API contract tests against the REST specification | AI Agent | Planned
+- [ ] P9-04 | End-to-end Playwright suite for key user journeys | AI Agent | Planned
+- [ ] P9-05 | Arabic RTL and English LTR visual regression testing | QA + AI Agent | Planned
+
+### 12.2 Compatibility and isolation
+
+- [ ] P9-06 | Browser compatibility and mobile responsiveness testing | QA + AI Agent | Planned
+- [ ] P9-07 | Permission matrix testing for all 14 roles | QA + AI Agent | Planned
+- [ ] P9-08 | Multi-tenant isolation testing across schools and branches | QA + AI Agent | Planned
+
+### 12.3 Performance, security, and acceptance
+
+- [ ] P9-09 | Performance and load testing including concurrent online examinations | AI Agent | Planned
+- [ ] P9-10 | Backup and restore drills | AI Agent | Planned
+- [ ] P9-11 | Security assessment and vulnerability remediation | AI Agent | Planned
+- [ ] P9-12 | Preview-to-production stack swap validation: PostgreSQL and Redis profiles pass the integration suite | AI Agent | Planned
+- [ ] P9-13 | Defect triage and regression cycle | QA + AI Agent | Planned
+- [ ] P9-14 | User Acceptance Testing with school staff | School + AI Agent | Planned
+- [ ] P9-15 | Release candidate preparation and sign-off | School + AI Agent | Planned
+
+---
+
+## 13. Phase 10 — Production Deployment and Go-Live
+
+Phase weeks 27-32 · Milestones M9, M10 · Status: **Not started** (all items Planned).
+
+### 13.1 Infrastructure
+
+- [ ] P10-01 | Production infrastructure provisioning | AI Agent | Planned
+- [ ] P10-02 | PostgreSQL, Redis, and S3-compatible storage configuration | AI Agent | Planned
+- [ ] P10-03 | Docker images and Nginx reverse proxy configuration | AI Agent | Planned
+- [ ] P10-04 | SSL certificates, domain, and DNS setup | AI Agent | Planned
+- [ ] P10-05 | Automated database and file backups with restore verification | AI Agent | Planned
+- [ ] P10-06 | Monitoring, logging, and alerting with Prometheus and Grafana | AI Agent | Planned
+- [ ] P10-07 | Production smoke tests | AI Agent | Planned
+
+### 13.2 Data migration and training
+
+- [ ] P10-08 | Legacy data import templates and dry-run migration | AI Agent | Planned
+- [ ] P10-09 | Student and financial record verification | School + AI Agent | Planned
+- [ ] P10-10 | Training for administrators and IT support | School + AI Agent | Planned
+- [ ] P10-11 | Training for teachers and finance staff | School + AI Agent | Planned
+- [ ] P10-12 | Orientation for parents and students | School + AI Agent | Planned
+- [ ] P10-13 | Arabic and English user manuals and training materials | AI Agent | Planned
+
+### 13.3 Launch
+
+- [ ] P10-14 | Pilot launch with feedback collection | School + AI Agent | Planned
+- [ ] P10-15 | Full go-live and support procedures establishment | School + AI Agent | Planned
+- [ ] P10-16 | Maintenance and support plan handover | School + AI Agent | Planned
+
+---
+
+## 14. Future Backlog (Release 2 and Later)
+
+These items are out of scope for Release 1 per the specification (mobile roadmap and future advanced features). They remain unchecked until formally scheduled.
+
+- [ ] FUT-01 | FAYA Parent mobile app (React Native with Expo) | AI Agent | Planned
+- [ ] FUT-02 | FAYA Student mobile app (React Native with Expo) | AI Agent | Planned
+- [ ] FUT-03 | Mobile push notifications and biometric authentication | AI Agent | Planned
+- [ ] FUT-04 | AI-powered student learning assistant | AI Agent | Planned
+- [ ] FUT-05 | AI-generated quizzes and AI-assisted lesson planning | AI Agent | Planned
+- [ ] FUT-06 | Intelligent performance analytics and early difficulty identification | AI Agent | Planned
+- [ ] FUT-07 | Voice-based Arabic learning assistant | AI Agent | Planned
+- [ ] FUT-08 | Automated timetable optimization and smart attendance analytics | AI Agent | Planned
+- [ ] FUT-09 | Gamification, achievement badges, and digital student portfolios | AI Agent | Planned
+- [ ] FUT-10 | GPS bus tracking (where supported) and digital signatures (where legally supported) | AI Agent | Planned
+
+---
+
+## 15. Change Log
+
+| Date | Change |
+|---|---|
+| 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |

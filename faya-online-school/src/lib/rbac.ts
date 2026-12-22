@@ -1,0 +1,178 @@
+// Granular permission catalog. Keys follow "module:action".
+// "*" wildcard is granted to SUPER_ADMIN.
+
+export interface PermissionDef {
+  key: string
+  name: string
+  nameAr: string
+  category: string
+}
+
+export const PERMISSION_CATEGORIES = [
+  "dashboard",
+  "students",
+  "staff",
+  "academics",
+  "attendance",
+  "learning",
+  "finance",
+  "communication",
+  "administration",
+] as const
+
+export const PERMISSIONS: PermissionDef[] = [
+  { key: "dashboard:read", name: "View dashboard", nameAr: "عرض لوحة التحكم", category: "dashboard" },
+
+  { key: "students:read", name: "View students", nameAr: "عرض الطلاب", category: "students" },
+  { key: "students:create", name: "Create students", nameAr: "إضافة طلاب", category: "students" },
+  { key: "students:update", name: "Edit students", nameAr: "تعديل الطلاب", category: "students" },
+  { key: "students:delete", name: "Delete students", nameAr: "حذف الطلاب", category: "students" },
+  { key: "students:export", name: "Export students", nameAr: "تصدير الطلاب", category: "students" },
+  { key: "guardians:read", name: "View guardians", nameAr: "عرض أولياء الأمور", category: "students" },
+  { key: "guardians:manage", name: "Manage guardians", nameAr: "إدارة أولياء الأمور", category: "students" },
+
+  { key: "staff:read", name: "View staff", nameAr: "عرض الموظفين", category: "staff" },
+  { key: "staff:create", name: "Create staff", nameAr: "إضافة موظفين", category: "staff" },
+  { key: "staff:update", name: "Edit staff", nameAr: "تعديل الموظفين", category: "staff" },
+  { key: "staff:delete", name: "Delete staff", nameAr: "حذف الموظفين", category: "staff" },
+  { key: "hr:read", name: "View HR", nameAr: "عرض الموارد البشرية", category: "staff" },
+  { key: "hr:manage", name: "Manage HR", nameAr: "إدارة الموارد البشرية", category: "staff" },
+
+  { key: "academic:read", name: "View academic setup", nameAr: "عرض الإعداد الأكاديمي", category: "academics" },
+  { key: "academic:manage", name: "Manage academic setup", nameAr: "إدارة الإعداد الأكاديمي", category: "academics" },
+  { key: "classes:read", name: "View classes", nameAr: "عرض الصفوف", category: "academics" },
+  { key: "classes:manage", name: "Manage classes", nameAr: "إدارة الصفوف", category: "academics" },
+  { key: "subjects:read", name: "View subjects", nameAr: "عرض المواد", category: "academics" },
+  { key: "subjects:manage", name: "Manage subjects", nameAr: "إدارة المواد", category: "academics" },
+  { key: "timetable:read", name: "View timetable", nameAr: "عرض الجدول", category: "academics" },
+  { key: "timetable:manage", name: "Manage timetable", nameAr: "إدارة الجدول", category: "academics" },
+  { key: "exams:read", name: "View exams", nameAr: "عرض الاختبارات", category: "academics" },
+  { key: "exams:manage", name: "Manage exams", nameAr: "إدارة الاختبارات", category: "academics" },
+  { key: "exams:grade", name: "Grade exams", nameAr: "رصد درجات الاختبارات", category: "academics" },
+  { key: "grades:read", name: "View grades", nameAr: "عرض الدرجات", category: "academics" },
+  { key: "grades:manage", name: "Manage grades", nameAr: "إدارة الدرجات", category: "academics" },
+
+  { key: "attendance:read", name: "View attendance", nameAr: "عرض الحضور", category: "attendance" },
+  { key: "attendance:mark", name: "Mark attendance", nameAr: "رصد الحضور", category: "attendance" },
+  { key: "attendance:export", name: "Export attendance", nameAr: "تصدير الحضور", category: "attendance" },
+
+  { key: "assignments:read", name: "View assignments", nameAr: "عرض الواجبات", category: "learning" },
+  { key: "assignments:manage", name: "Manage assignments", nameAr: "إدارة الواجبات", category: "learning" },
+  { key: "assignments:grade", name: "Grade assignments", nameAr: "تصحيح الواجبات", category: "learning" },
+  { key: "lms:read", name: "View courses", nameAr: "عرض المقررات", category: "learning" },
+  { key: "lms:manage", name: "Manage courses", nameAr: "إدارة المقررات", category: "learning" },
+
+  { key: "finance:read", name: "View finance", nameAr: "عرض المالية", category: "finance" },
+  { key: "finance:manage", name: "Manage finance", nameAr: "إدارة المالية", category: "finance" },
+  { key: "finance:export", name: "Export finance", nameAr: "تصدير المالية", category: "finance" },
+
+  { key: "announcements:read", name: "View announcements", nameAr: "عرض الإعلانات", category: "communication" },
+  { key: "announcements:manage", name: "Manage announcements", nameAr: "إدارة الإعلانات", category: "communication" },
+  { key: "calendar:read", name: "View calendar", nameAr: "عرض التقويم", category: "communication" },
+  { key: "calendar:manage", name: "Manage calendar", nameAr: "إدارة التقويم", category: "communication" },
+
+  { key: "reports:read", name: "View reports", nameAr: "عرض التقارير", category: "administration" },
+  { key: "users:read", name: "View users", nameAr: "عرض المستخدمين", category: "administration" },
+  { key: "users:create", name: "Create users", nameAr: "إضافة مستخدمين", category: "administration" },
+  { key: "users:update", name: "Edit users", nameAr: "تعديل المستخدمين", category: "administration" },
+  { key: "users:delete", name: "Delete users", nameAr: "حذف المستخدمين", category: "administration" },
+  { key: "roles:read", name: "View roles", nameAr: "عرض الأدوار", category: "administration" },
+  { key: "roles:manage", name: "Manage roles", nameAr: "إدارة الأدوار", category: "administration" },
+  { key: "settings:read", name: "View settings", nameAr: "عرض الإعدادات", category: "administration" },
+  { key: "settings:manage", name: "Manage settings", nameAr: "إدارة الإعدادات", category: "administration" },
+  { key: "audit:read", name: "View audit log", nameAr: "عرض سجل التدقيق", category: "administration" },
+]
+
+export const ALL_PERMISSION_KEYS = PERMISSIONS.map((p) => p.key)
+
+/** Role -> permission keys. "*" means all permissions (Super Administrator). */
+export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
+  SUPER_ADMIN: "*",
+  SCHOOL_ADMIN: [
+    "dashboard:read",
+    "students:read", "students:create", "students:update", "students:delete", "students:export",
+    "guardians:read", "guardians:manage",
+    "staff:read", "staff:create", "staff:update", "staff:delete",
+    "academic:read", "academic:manage", "classes:read", "classes:manage",
+    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
+    "exams:read", "grades:read", "grades:manage",
+    "attendance:read", "attendance:mark", "attendance:export",
+    "finance:read", "finance:manage", "finance:export",
+    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
+    "reports:read", "users:read", "users:create", "users:update", "users:delete",
+    "roles:read", "settings:read", "settings:manage", "audit:read",
+  ],
+  PRINCIPAL: [
+    "dashboard:read",
+    "students:read", "students:export", "guardians:read", "staff:read",
+    "academic:read", "classes:read", "subjects:read", "timetable:read",
+    "exams:read", "grades:read", "attendance:read", "attendance:export",
+    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
+    "reports:read", "audit:read",
+  ],
+  ACADEMIC_MANAGER: [
+    "dashboard:read",
+    "students:read", "guardians:read", "staff:read",
+    "academic:read", "academic:manage", "classes:read", "classes:manage",
+    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
+    "exams:read", "exams:manage", "grades:read", "grades:manage",
+    "assignments:read", "assignments:manage",
+    "attendance:read", "attendance:export",
+    "announcements:read", "calendar:read", "calendar:manage", "reports:read",
+  ],
+  TEACHER: [
+    "dashboard:read",
+    "students:read", "guardians:read", "classes:read", "timetable:read",
+    "attendance:read", "attendance:mark",
+    "assignments:read", "assignments:manage", "assignments:grade",
+    "exams:read", "exams:grade", "grades:read", "grades:manage",
+    "lms:read", "lms:manage",
+    "announcements:read", "calendar:read",
+  ],
+  STUDENT: [
+    "dashboard:read",
+    "assignments:read", "exams:read", "grades:read",
+    "lms:read", "announcements:read", "calendar:read",
+  ],
+  PARENT: [
+    "dashboard:read",
+    "students:read", "attendance:read", "grades:read", "finance:read",
+    "announcements:read", "calendar:read",
+  ],
+  ACCOUNTANT: [
+    "dashboard:read",
+    "students:read", "finance:read", "finance:manage", "finance:export", "reports:read",
+  ],
+  ADMISSION_OFFICER: [
+    "dashboard:read",
+    "students:read", "students:create", "students:update",
+    "guardians:read", "guardians:manage", "reports:read", "announcements:read",
+  ],
+  HR_MANAGER: [
+    "dashboard:read",
+    "staff:read", "staff:create", "staff:update", "staff:delete",
+    "hr:read", "hr:manage", "reports:read", "announcements:read",
+  ],
+  LIBRARIAN: [
+    "dashboard:read",
+    "students:read", "reports:read", "announcements:read",
+  ],
+  IT_SUPPORT: [
+    "dashboard:read",
+    "users:read", "users:create", "users:update", "users:delete",
+    "roles:read", "settings:read", "audit:read", "announcements:read",
+  ],
+}
+
+export function hasPermission(perms: string[], key: string): boolean {
+  if (!perms || perms.length === 0) return false
+  if (perms.includes("*")) return true
+  if (perms.includes(key)) return true
+  // module-level wildcard support e.g. "students:*"
+  const [module] = key.split(":")
+  return perms.includes(`${module}:*`)
+}
+
+export function hasAnyPermission(perms: string[], keys: string[]): boolean {
+  return keys.some((k) => hasPermission(perms, k))
+}

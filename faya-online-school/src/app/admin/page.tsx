@@ -1,0 +1,157 @@
+import { getSession } from "@/lib/auth/session"
+import { db } from "@/lib/prisma"
+import { getLocale, getDictionary } from "@/lib/i18n"
+import { hasPermission } from "@/lib/rbac"
+import { toDateString } from "@/lib/utils"
+import { ForbiddenScreen } from "@/components/app/forbidden"
+import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel } from "@/components/app/dashboard-panels"
+
+export const instant = false
+
+export default async function AdminDashboardPage() {
+  const session = await getSession()
+  const locale = await getLocale()
+  const dict = getDictionary(locale)
+
+  if (!session || !hasPermission(session.perms, "dashboard:read")) {
+    return <ForbiddenScreen />
+  }
+
+  const now = new Date()
+  const since = new Date(now)
+  since.setDate(since.getDate() - 13)
+  since.setHours(0, 0, 0, 0)
+
+  const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
+
+  const [school, studentCount, staffCount, activeClassCount, attendanceGroups, invoiceAgg, paymentAgg, gradeCounts, recentLogs, events, announcements] =
+    await Promise.all([
+      db.school.findFirst(),
+      db.student.count({ where: { status: "ACTIVE" } }),
+      db.employee.count({ where: { status: "ACTIVE" } }),
+      db.classRoom.count({ where: { isActive: true, academicYearId: activeYear?.id ?? undefined } }),
+      db.attendanceRecord.findMany({
+        where: { session: { date: { gte: since } } },
+        select: { status: true, session: { select: { date: true } } },
+      }),
+      db.invoice.aggregate({
+        where: { status: { notIn: ["CANCELLED", "DRAFT"] } },
+        _sum: { total: true },
+      }),
+      db.payment.aggregate({ _sum: { amount: true } }),
+      db.student.groupBy({
+        by: ["currentClassRoomId"],
+        where: { status: "ACTIVE", currentClassRoomId: { not: null } },
+        _count: { _all: true },
+      }),
+      db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { user: { select: { fullName: true } } } }),
+      db.event.findMany({ where: { startAt: { gte: now } }, orderBy: { startAt: "asc" }, take: 5 }),
+      db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishAt: "desc" }], take: 4 }),
+    ])
+
+  // Attendance trend per day
+  const dayBuckets = new Map<string, { present: number; total: number }>()
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(since)
+    d.setDate(d.getDate() + i)
+    dayBuckets.set(toDateString(d), { present: 0, total: 0 })
+  }
+  for (const r of attendanceGroups) {
+    const key = toDateString(r.session.date)
+    const b = dayBuckets.get(key)
+    if (!b) continue
+    b.total += 1
+    if (r.status === "PRESENT" || r.status === "LATE") b.present += 1
+  }
+  const attendanceTrend = Array.from(dayBuckets.entries()).map(([day, v]) => ({
+    day: day.slice(5), // MM-DD
+    rate: v.total > 0 ? Math.round((v.present / v.total) * 100) : 0,
+  }))
+  const marked = attendanceTrend.filter((d) => d.rate > 0)
+  const avgAttendance = marked.length > 0 ? Math.round(marked.reduce((s, d) => s + d.rate, 0) / marked.length) : 0
+
+  // Students by grade level
+  const classIds = gradeCounts.map((g) => g.currentClassRoomId as string)
+  const classes = classIds.length
+    ? await db.classRoom.findMany({
+        where: { id: { in: classIds } },
+        select: { id: true, gradeLevel: { select: { level: true, name: true, nameAr: true } } },
+      })
+    : []
+  const byLevel = new Map<number, number>()
+  for (const g of gradeCounts) {
+    const cls = classes.find((c) => c.id === g.currentClassRoomId)
+    if (!cls) continue
+    byLevel.set(cls.gradeLevel.level, (byLevel.get(cls.gradeLevel.level) ?? 0) + g._count._all)
+  }
+  const studentsByGrade = Array.from(byLevel.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([level, count]) => ({
+      grade: locale === "ar" ? `ص${level}` : `G${level}`,
+      students: count,
+    }))
+
+  // Finance
+  const invoicedTotal = invoiceAgg._sum.total ?? 0
+  const paidTotal = paymentAgg._sum.amount ?? 0
+  const outstanding = Math.max(0, invoicedTotal - paidTotal)
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight">{dict.dashboard.title}</h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          {dict.dashboard.greeting}, {locale === "ar" && session.nameAr ? session.nameAr : session.name}
+        </p>
+      </div>
+
+      <StatCards
+        locale={locale}
+        dict={dict}
+        stats={{
+          studentCount,
+          staffCount,
+          classCount: activeClassCount,
+          activeYear: activeYear ? activeYear.name : "—",
+          avgAttendance,
+          paidTotal,
+          outstanding,
+        }}
+      />
+
+      <DashboardCharts
+        locale={locale}
+        dict={dict}
+        attendanceTrend={attendanceTrend}
+        studentsByGrade={studentsByGrade}
+        collected={paidTotal}
+        outstanding={outstanding}
+      />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <ActivityPanel dict={dict} locale={locale} logs={recentLogs.map((l) => ({
+          id: l.id,
+          action: l.action,
+          entity: l.entity,
+          user: l.user?.fullName ?? null,
+          createdAt: l.createdAt.toISOString(),
+        }))} />
+        <EventsPanel dict={dict} locale={locale} events={events.map((e) => ({
+          id: e.id,
+          title: e.title,
+          titleAr: e.titleAr,
+          type: e.type,
+          startAt: e.startAt.toISOString(),
+        }))} />
+        <AnnouncementsPanel dict={dict} locale={locale} items={announcements.map((a) => ({
+          id: a.id,
+          title: a.title,
+          titleAr: a.titleAr,
+          body: a.body,
+          bodyAr: a.bodyAr,
+          pinned: a.pinned,
+        }))} />
+      </div>
+    </div>
+  )
+}
