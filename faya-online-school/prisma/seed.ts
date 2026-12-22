@@ -54,6 +54,7 @@ async function wipe() {
     "submission", "assignment", "lesson", "course",
     "attendanceRecord", "attendanceSession",
     "studentDocument", "disciplineRecord",
+    "permissionRequest", "appointment", // phase 5: portal requests (before student/employee/user wipe for FK order)
     "payment", "invoiceItem", "invoice", "expense", "scholarship", "feeType",
     "message", "notification", "announcement", "event",
     "timetableSlot", "classSubject",
@@ -1033,6 +1034,265 @@ async function main() {
     db.notification.create({ data: { userId: userByEmail["parent@faya.school"].id, title: "Absence notification", titleAr: "إشعار غياب", body: "Omar was marked late yesterday.", bodyAr: "تم تسجيل تأخر عمر بالأمس.", type: "INFO" } }),
   ])
 
+  // ------------------------------------------------- phase 5: portal demo (LMS courses, messages, permission requests, appointments)
+  const teacherUser = userByEmail["teacher@faya.school"]
+  const parentUser = userByEmail["parent@faya.school"]
+  const adminUser = userByEmail["admin@faya.school"]
+  const teacherEmp = employees.find((e) => e.userId === teacherUser.id)
+  if (!teacherEmp) throw new Error("Seed error: employee profile for teacher@faya.school not found")
+
+  // parent's linked children (same StudentGuardian wiring used for the guardian demo above)
+  const parentChildren = (
+    await db.studentGuardian.findMany({
+      where: { guardian: { userId: parentUser.id } },
+      include: { student: true },
+    })
+  ).map((l) => l.student)
+  const childA = parentChildren[0] ?? students[0]
+  const childB = parentChildren[1] ?? childA
+
+  let courseCount = 0
+  let lessonCount = 0
+
+  // courses live on the teacher's own classSubjects (English pack + Maths pack + one draft)
+  const teacherClassSubjects = await db.classSubject.findMany({
+    where: { teacherId: teacherEmp.id },
+    include: { subject: true, classRoom: true },
+  })
+  const anyCs =
+    teacherClassSubjects[0] ??
+    (await db.classSubject.findFirst({ include: { subject: true, classRoom: true } }))
+  const courseCsA = teacherClassSubjects.find((cs) => cs.subject.code === "EN") ?? anyCs
+  const courseCsB =
+    teacherClassSubjects.find((cs) => cs.subject.code === "MA" && cs.id !== courseCsA?.id) ??
+    teacherClassSubjects.find((cs) => cs.id !== courseCsA?.id && cs.classRoomId !== courseCsA?.classRoomId) ??
+    courseCsA
+  const courseCsDraft = teacherClassSubjects[2] ?? courseCsB
+
+  type LessonSeed = { title: string; titleAr: string; content: string; videoUrl: string; materialUrl: string }
+
+  const EN_LESSONS: LessonSeed[] = [
+    {
+      title: "Greetings & Classroom English",
+      titleAr: "التحيات وعبارات الصف",
+      content:
+        "In this lesson we learn how to greet classmates and teachers, introduce ourselves, and use polite expressions in everyday classroom situations. Watch the short dialogue video, then practise the phrases in pairs before completing the speaking worksheet.\n\nفي هذا الدرس نتعلّم كيف نحيّي زملاءنا ومعلمينا ونعرّف عن أنفسنا، ونستخدم العبارات المهذبة في مواقف الصف اليومية. شاهد مقطع الحوار ثم تدرّب على العبارات مع زميلك قبل حل ورقة العمل.",
+      videoUrl: "https://example.com/videos/greetings-classroom-english.mp4",
+      materialUrl: "https://example.com/materials/greetings-speaking-worksheet.pdf",
+    },
+    {
+      title: "Reading: The Little Bird",
+      titleAr: "قراءة: العصفور الصغير",
+      content:
+        "We read a short story about a little bird learning to fly and answer comprehension questions about the characters and events. Students then retell the story in their own words and write two sentences about its lesson.\n\nنقرأ قصة قصيرة عن عصفور صغير يتعلّم الطيران ونجيب عن أسئلة الفهم المتعلقة بالشخصيات والأحداث، ثم يعيد الطلاب سرد القصة بكلماتهم ويكتبون جملتين عن العبرة منها.",
+      videoUrl: "https://example.com/videos/reading-the-little-bird.mp4",
+      materialUrl: "https://example.com/materials/reading-comprehension-questions.pdf",
+    },
+    {
+      title: "Describing My Family",
+      titleAr: "وصف عائلتي",
+      content:
+        "Students build family vocabulary (parents, siblings, grandparents) and practise the verb 'to have' to describe their own families. The lesson ends with a short writing task: four sentences about your family, using the flashcard words.\n\nيتعلم الطلاب مفردات العائلة (الوالدان، الإخوة، الأجداد) ويتدربون على استخدام الفعل للملكية لوصف عائلاتهم، وينتهي الدرس بواجب كتابي قصير من أربع جمل باستخدام مفردات البطاقات.",
+      videoUrl: "https://example.com/videos/describing-my-family.mp4",
+      materialUrl: "https://example.com/materials/family-vocabulary-flashcards.pdf",
+    },
+  ]
+
+  const MA_LESSONS: LessonSeed[] = [
+    {
+      title: "Algebraic Fractions",
+      titleAr: "الكسور الجبرية",
+      content:
+        "We review how to simplify algebraic fractions by factoring numerators and denominators, then practise adding and subtracting fractions with different denominators. Follow the worked examples in the video and finish the practice set before the next lesson.\n\nنراجع تبسيط الكسور الجبرية بتحليل البسط والمقام، ثم نتدرب على جمع الكسور وطرحها بمقامات مختلفة. تابع الأمثلة المحلولة في الفيديو وأكمل مجموعة التمارين قبل الدرس القادم.",
+      videoUrl: "https://example.com/videos/algebraic-fractions.mp4",
+      materialUrl: "https://example.com/materials/algebraic-fractions-practice.pdf",
+    },
+    {
+      title: "Linear Equations in One Variable",
+      titleAr: "المعادلات الخطية بمتغير واحد",
+      content:
+        "This lesson shows how to solve linear equations step by step using inverse operations, including equations with brackets and fractions. Students check their answers by substitution and prepare two equations of their own for the class activity.\n\nيوضح هذا الدرس كيفية حل المعادلات الخطية خطوة بخطوة بالعمليات العكسية، بما فيها المعادلات التي تحتوي أقواساً وكسوراً، ويتحقق الطلاب من إجاباتهم بالتعويض ويعدّون معادلتين من إبداعهم لنشاط الصف.",
+      videoUrl: "https://example.com/videos/linear-equations-one-variable.mp4",
+      materialUrl: "https://example.com/materials/linear-equations-worksheet.pdf",
+    },
+  ]
+
+  const genericLessons = (name: string, nameAr: string): LessonSeed[] => [
+    {
+      title: `Introduction to ${name}`,
+      titleAr: `مقدمة في ${nameAr}`,
+      content:
+        `An opening lesson that maps out what we will study this term and why ${name} matters in daily life. Watch the overview video and complete the warm-up questions in the worksheet.\n\nدرس تمهيدي يحدد ما سندرسه هذا الدور وأهمية ${nameAr} في حياتنا اليومية. شاهد الفيديو التعريفي ثم أجب عن أسئلة التهيئة في ورقة العمل.`,
+      videoUrl: `https://example.com/videos/introduction-${name.toLowerCase().replace(/\s+/g, "-")}.mp4`,
+      materialUrl: `https://example.com/materials/warm-up-questions.pdf`,
+    },
+    {
+      title: `${name} in Daily Life`,
+      titleAr: `${nameAr} في الحياة اليومية`,
+      content:
+        `We connect the key ideas of ${name} to real situations at home and school, then work through three guided examples as a class.\n\nنربط الأفكار الأساسية في ${nameAr} بمواقف حقيقية في المنزل والمدرسة، ثم نحل ثلاثة أمثلة موجهة معاً كصف.`,
+      videoUrl: `https://example.com/videos/${name.toLowerCase().replace(/\s+/g, "-")}-in-daily-life.mp4`,
+      materialUrl: `https://example.com/materials/guided-examples.pdf`,
+    },
+  ]
+
+  const courseDescription = (cs: (typeof teacherClassSubjects)[number]) =>
+    `Term 1 ${cs.subject.name} course for ${cs.classRoom.name}: weekly lessons with videos, worksheets and revision notes.\nمقرر ${cs.subject.nameAr} للدور الأول لهذا الصف: دروس أسبوعية مع مقاطع مرئية وأوراق عمل وملاحظات مراجعة.`
+
+  const createCourse = async (
+    cs: (typeof teacherClassSubjects)[number],
+    status: "PUBLISHED" | "DRAFT",
+    lessons: LessonSeed[]
+  ) => {
+    const course = await db.course.create({
+      data: {
+        schoolId: school.id,
+        classRoomId: cs.classRoomId,
+        subjectId: cs.subjectId,
+        teacherId: teacherEmp.id,
+        title: `${cs.subject.name} · ${cs.classRoom.name}`,
+        titleAr: `${cs.subject.nameAr} · ${cs.classRoom.nameAr}`,
+        description: courseDescription(cs),
+        status,
+      },
+    })
+    for (const [i, l] of lessons.entries()) {
+      await db.lesson.create({
+        data: {
+          courseId: course.id,
+          title: l.title,
+          titleAr: l.titleAr,
+          content: l.content,
+          videoUrl: l.videoUrl,
+          materialUrl: l.materialUrl,
+          orderIndex: i,
+        },
+      })
+    }
+    courseCount++
+    lessonCount += lessons.length
+  }
+
+  if (courseCsA && courseCsB && courseCsDraft) {
+    await createCourse(courseCsA, "PUBLISHED", courseCsA.subject.code === "EN" ? EN_LESSONS : genericLessons(courseCsA.subject.name, courseCsA.subject.nameAr))
+    await createCourse(courseCsB, "PUBLISHED", courseCsB.subject.code === "MA" ? MA_LESSONS : genericLessons(courseCsB.subject.name, courseCsB.subject.nameAr))
+    await createCourse(courseCsDraft, "DRAFT", genericLessons(courseCsDraft.subject.name, courseCsDraft.subject.nameAr))
+  }
+
+  // direct messages between the demo parent and the demo teacher
+  const messageData = [
+    {
+      senderId: parentUser.id,
+      recipientId: teacherUser.id,
+      subject: "Question about Omar's homework — سؤال عن واجب عمر",
+      body: "Hello Ms. Sara,\nOmar mentioned there is a reading worksheet due this week. Could you share the instructions so we can finish it at home?\n\nمرحباً أستاذة سارة،\nذكر عمر أن هناك ورقة عمل للقراءة يجب تسليمها هذا الأسبوع. هل يمكنك مشاركة التعليمات حتى ننهيها في المنزل؟",
+      readAt: null,
+      createdAt: daysAgo(1),
+    },
+    {
+      senderId: teacherUser.id,
+      recipientId: parentUser.id,
+      subject: "Omar's progress this week — تقدم عمر هذا الأسبوع",
+      body: "Dear Mr. Khalid,\nOmar participated well in our reading circle today. Please make sure he brings his story book on Sunday for the reading log check.\n\nالأستاذ خالد المحترم،\nشارك عمر بفاعلية في حلقة القراءة اليوم. نرجو التأكد من إحضار كتاب القصة يوم الأحد لمراجعة سجل القراءة.",
+      readAt: null,
+      createdAt: daysAgo(0),
+    },
+    {
+      senderId: parentUser.id,
+      recipientId: teacherUser.id,
+      subject: "Absence last Thursday — الغياب الخميس الماضي",
+      body: "Hello Ms. Sara,\nOmar stayed home last Thursday because of a fever. He is fine now. Kindly let us know which lessons we should review.\n\nمرحباً أستاذة سارة،\nبقي عمر في المنزل الخميس الماضي بسبب ارتفاع في الحرارة، وهو بخير الآن. نرجو إفادنا بالدروس التي ينبغي مراجعتها.",
+      readAt: daysAgo(6),
+      createdAt: daysAgo(7),
+    },
+    {
+      senderId: teacherUser.id,
+      recipientId: parentUser.id,
+      subject: "Welcome to the new term — أهلاً بكم في الدور الجديد",
+      body: "Dear parents,\nWelcome to the new term. My office hours are Sunday and Wednesday from 10 to 11 AM, and I am happy to meet you at the main campus.\n\nأولياء الأمور الكرام،\nأهلاً بكم في الدور الجديد. ساعات استقبالي الأحد والأربعاء من 10 إلى 11 صباحاً، ويسعدني لقاؤكم في الحرم الرئيسي.",
+      readAt: daysAgo(5),
+      createdAt: daysAgo(6),
+    },
+  ]
+  const messageCount = (await Promise.all(messageData.map((m) => db.message.create({ data: m })))).length
+
+  // permission requests from the parent (2 pending + 1 approved by the school admin)
+  const permissionRequestCount = (
+    await db.permissionRequest.createMany({
+      data: [
+        {
+          schoolId: school.id,
+          studentId: childA.id,
+          requestedById: parentUser.id,
+          type: "EARLY_PICKUP",
+          details: "Family travel on Sunday — requesting early pickup at 12:30 PM.\nسفر عائلي يوم الأحد — نطلب الاستلام المبكر الساعة 12:30 ظهراً.",
+          status: "PENDING",
+          createdAt: daysAgo(1),
+        },
+        {
+          schoolId: school.id,
+          studentId: childB.id,
+          requestedById: parentUser.id,
+          type: "VISITOR",
+          details: "Requesting a visitor pass for the student's uncle to attend the morning assembly.\nطلب تصريح دخول لعم الطالب لحضور الطابور الصباحي.",
+          status: "PENDING",
+          createdAt: daysAgo(0),
+        },
+        {
+          schoolId: school.id,
+          studentId: childA.id,
+          requestedById: parentUser.id,
+          type: "LEAVE",
+          details: "Requesting two days of leave for a family wedding out of the city.\nطلب إجازة يومين لحضور زواج عائلي خارج المدينة.",
+          status: "APPROVED",
+          decisionNote: "Approved — please collect the homework pack from the homeroom teacher.\nتمت الموافقة — يرجى استلام حزمة الواجبات من معلم الصف.",
+          decidedById: adminUser.id,
+          decidedAt: daysAgo(1),
+          createdAt: daysAgo(3),
+        },
+      ],
+    })
+  ).count
+
+  // parent-teacher meeting appointments (pending / approved / rescheduled)
+  const appointmentCount = (
+    await db.appointment.createMany({
+      data: [
+        {
+          schoolId: school.id,
+          teacherId: teacherEmp.id,
+          parentId: parentUser.id,
+          studentId: childA.id,
+          preferredAt: daysAhead(3, 10),
+          reason: "Discuss Omar's reading level and homework routine.\nمناقشة مستوى القراءة وروتين الواجبات.",
+          status: "PENDING",
+        },
+        {
+          schoolId: school.id,
+          teacherId: teacherEmp.id,
+          parentId: parentUser.id,
+          studentId: childB.id,
+          preferredAt: daysAhead(7, 11),
+          reason: "Discuss writing progress and the Term 1 project.\nمناقشة تقدم الكتابة ومشروع الدور الأول.",
+          status: "APPROVED",
+          responseNote: "Confirmed — please come to the teachers' room at the main campus.\nتم التأكيد — يرجى الحضور إلى غرفة المعلمين في الحرم الرئيسي.",
+          decidedAt: daysAgo(0),
+        },
+        {
+          schoolId: school.id,
+          teacherId: teacherEmp.id,
+          parentId: parentUser.id,
+          studentId: childA.id,
+          preferredAt: daysAhead(5, 9),
+          reason: "Request to discuss classroom participation.\nطلب مناقشة المشاركة داخل الصف.",
+          status: "RESCHEDULED",
+          proposedAt: daysAhead(6, 12),
+          responseNote: "Teacher has a training workshop — proposing Sunday at 12 PM instead.\nلدى المعلمة ورشة تدريبية — يُقترح الأحد الساعة 12 ظهراً بدلاً من ذلك.",
+        },
+      ],
+    })
+  ).count
+
   // ---------------------------------------------------------- library & transport (schema demo rows)
   const books = await Promise.all(
     (
@@ -1069,6 +1329,7 @@ async function main() {
   console.log("Seed complete:")
   console.log(`  users: ${userRecords.length}, roles: ${roleRecords.length}, permissions: ${permRecords.length}`)
   console.log(`  classes: ${classes.length}, students: ${students.length} (${activeStudents.length} active), invoices: ${invoiceCounter}, payments: ${receiptCounter}`)
+  console.log(`  phase5: courses: ${courseCount}, lessons: ${lessonCount}, messages: ${messageCount}, permissionRequests: ${permissionRequestCount}, appointments: ${appointmentCount}`)
 }
 
 main()

@@ -4,6 +4,23 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
+/** GET /api/v1/terms?academicYearId? — term list for portal pickers (any session). */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "dashboard:read")
+    if (isGuardFailure(g)) return g.response
+
+    const url = new URL(req.url)
+    const academicYearId = url.searchParams.get("academicYearId")
+    const terms = await db.term.findMany({
+      where: academicYearId ? { academicYearId } : undefined,
+      orderBy: [{ isActive: "desc" }, { startDate: "asc" }],
+      select: { id: true, name: true, nameAr: true, startDate: true, endDate: true, isActive: true },
+    })
+    return ok({ items: terms })
+  })
+}
+
 const createSchema = z.object({
   academicYearId: z.string(),
   name: z.string().trim().min(1).max(60),

@@ -1,0 +1,70 @@
+// Parent view of a child's finance: invoices + payments (student-scoped via the
+// invoice relation). Admins must use the admin finance pages.
+import { db } from "@/lib/prisma"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { getParentChildren, isChildOfParent } from "@/lib/portal"
+
+/** GET /api/v1/portal/fees?studentId= — PARENT only. */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "dashboard:read")
+    if (isGuardFailure(g)) return g.response
+    if (!g.session.roles.includes("PARENT")) {
+      return fail("FORBIDDEN", "Parent access only; admins use the finance pages", 403)
+    }
+
+    const url = new URL(req.url)
+    const studentIdParam = url.searchParams.get("studentId") || ""
+
+    const children = await getParentChildren(g.session.sub)
+    if (children.length === 0) {
+      return fail("NOT_FOUND", "No children linked to this account", 404)
+    }
+
+    // Default: first (primary) child.
+    let child = children[0]
+    if (studentIdParam) {
+      if (!isChildOfParent(children, studentIdParam)) {
+        return fail("FORBIDDEN", "Student is not your child", 403)
+      }
+      child = children.find((c) => c.studentId === studentIdParam) ?? children[0]
+    }
+
+    const [invoices, payments] = await Promise.all([
+      db.invoice.findMany({
+        where: { studentId: child.studentId },
+        orderBy: { issueDate: "desc" },
+        select: { id: true, invoiceNo: true, issueDate: true, dueDate: true, total: true, paid: true, status: true },
+      }),
+      // Payments reach the student through their invoices.
+      db.payment.findMany({
+        where: { invoice: { studentId: child.studentId } },
+        orderBy: { paidAt: "desc" },
+        take: 50,
+        select: { id: true, receiptNo: true, amount: true, method: true, reference: true, paidAt: true },
+      }),
+    ])
+
+    return ok({
+      child: { studentId: child.studentId, fullName: child.fullName },
+      invoices: invoices.map((i) => ({
+        id: i.id,
+        invoiceNo: i.invoiceNo,
+        issueDate: i.issueDate,
+        dueDate: i.dueDate,
+        total: i.total,
+        paid: i.paid,
+        balance: i.total - i.paid,
+        status: i.status,
+      })),
+      payments: payments.map((p) => ({
+        id: p.id,
+        receiptNo: p.receiptNo,
+        amount: p.amount,
+        method: p.method,
+        reference: p.reference,
+        createdAt: p.paidAt,
+      })),
+    })
+  })
+}
