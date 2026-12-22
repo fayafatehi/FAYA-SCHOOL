@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DataTable } from "@/components/app/data-table"
 import { PageHeader } from "@/components/app/page-header"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { StaffAttendancePanel, LeaveRequestsPanel } from "@/components/app/staff-attendance-panels"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm, deleteResource } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
@@ -52,7 +54,15 @@ const emptyForm = {
   status: "ACTIVE",
 }
 
-export function StaffClient({ departments, can }: { departments: DepartmentOption[]; can: { create: boolean; update: boolean; delete: boolean } }) {
+export function StaffClient({
+  departments,
+  can,
+  canHr,
+}: {
+  departments: DepartmentOption[]
+  can: { create: boolean; update: boolean; delete: boolean }
+  canHr: { read: boolean; manage: boolean }
+}) {
   const t = useT()
   const { locale } = useLocale()
   const { confirm, confirmDialog } = useConfirm()
@@ -162,6 +172,14 @@ export function StaffClient({ departments, can }: { departments: DepartmentOptio
         }
       />
 
+      <Tabs defaultValue="directory">
+        <TabsList className="mb-4 flex-wrap">
+          <TabsTrigger value="directory">{t.staff.title}</TabsTrigger>
+          {canHr.read && <TabsTrigger value="attendance">{t.staffAttendance.title}</TabsTrigger>}
+          {canHr.read && <TabsTrigger value="leave">{t.staffAttendance.leaveRequests}</TabsTrigger>}
+        </TabsList>
+
+        <TabsContent value="directory">
       <Card className="py-0">
         <CardContent className="py-0">
           <div className="flex flex-wrap items-center gap-2 border-b py-3">
@@ -221,6 +239,20 @@ export function StaffClient({ departments, can }: { departments: DepartmentOptio
           />
         </CardContent>
       </Card>
+        </TabsContent>
+
+        {canHr.read && (
+          <TabsContent value="attendance">
+            <StaffAttendancePanel canManage={canHr.manage} />
+          </TabsContent>
+        )}
+
+        {canHr.read && (
+          <TabsContent value="leave">
+            <LeaveRequestsPanel />
+          </TabsContent>
+        )}
+      </Tabs>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">

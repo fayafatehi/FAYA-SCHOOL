@@ -6,7 +6,6 @@ import { toDateString } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel } from "@/components/app/dashboard-panels"
 
-export const instant = false
 
 export default async function AdminDashboardPage() {
   const session = await getSession()

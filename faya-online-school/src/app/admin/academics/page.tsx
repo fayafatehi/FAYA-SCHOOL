@@ -5,7 +5,6 @@ import { hasPermission } from "@/lib/rbac"
 import { AcademicsClient } from "@/components/app/academics-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function AcademicsPage() {
   const session = await getSession()

@@ -3,7 +3,6 @@ import { hasAnyPermission } from "@/lib/rbac"
 import { ReportsClient } from "@/components/app/reports-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function ReportsPage() {
   const session = await getSession()

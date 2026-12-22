@@ -9,8 +9,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PageHeader } from "@/components/app/page-header"
+import { AbsenceApprovalPanel, MonthlySummaryPanel, QrCheckinPanel } from "@/components/app/attendance-panels"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
 import { cn, toDateString } from "@/lib/utils"
@@ -41,7 +43,17 @@ const STATUS_STYLES: Record<Status, string> = {
   EXCUSED: "bg-sky-600 text-white",
 }
 
-export function AttendanceClient({ classes, canMark, initialClassId }: { classes: ClassOption[]; canMark: boolean; initialClassId?: string }) {
+export function AttendanceClient({
+  classes,
+  canMark,
+  canApprove,
+  initialClassId,
+}: {
+  classes: ClassOption[]
+  canMark: boolean
+  canApprove: boolean
+  initialClassId?: string
+}) {
   const t = useT()
   const a = t.attendance
   const { locale } = useLocale()
@@ -108,6 +120,15 @@ export function AttendanceClient({ classes, canMark, initialClassId }: { classes
     <div>
       <PageHeader title={a.title} subtitle={a.subtitle} />
 
+      <Tabs defaultValue="daily">
+        <TabsList className="mb-4 flex-wrap">
+          <TabsTrigger value="daily">{a.tabDaily}</TabsTrigger>
+          {canApprove && <TabsTrigger value="absences">{a.tabAbsences}</TabsTrigger>}
+          <TabsTrigger value="summary">{a.tabSummary}</TabsTrigger>
+          {canMark && <TabsTrigger value="qr">{a.tabQr}</TabsTrigger>}
+        </TabsList>
+
+        <TabsContent value="daily">
       <Card>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3 border-b pb-4">
@@ -201,6 +222,24 @@ export function AttendanceClient({ classes, canMark, initialClassId }: { classes
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        {canApprove && (
+          <TabsContent value="absences">
+            <AbsenceApprovalPanel />
+          </TabsContent>
+        )}
+
+        <TabsContent value="summary">
+          <MonthlySummaryPanel classes={classes} />
+        </TabsContent>
+
+        {canMark && (
+          <TabsContent value="qr">
+            <QrCheckinPanel classes={classes} />
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
   )
 }

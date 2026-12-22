@@ -8,7 +8,6 @@ import { PageHeader } from "@/components/app/page-header"
 import { formatDateTime } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 const ACTION_VARIANT: Record<string, "default" | "destructive" | "secondary" | "success" | "info" | "warning"> = {
   LOGIN: "default",

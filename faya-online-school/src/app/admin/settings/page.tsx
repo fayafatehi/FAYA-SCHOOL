@@ -4,7 +4,6 @@ import { hasPermission } from "@/lib/rbac"
 import { SettingsClient } from "@/components/app/settings-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function SettingsPage() {
   const session = await getSession()

@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { DataTable } from "@/components/app/data-table"
 import { PageHeader } from "@/components/app/page-header"
+import { PromoteButton } from "@/components/app/promote-dialog"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm, deleteResource } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
@@ -192,11 +193,14 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
         title={t.students.title}
         subtitle={t.students.subtitle}
         actions={
-          can.create ? (
-            <Button onClick={openCreate}>
-              <Plus className="size-4" /> {t.students.add}
-            </Button>
-          ) : null
+          <div className="flex items-center gap-2">
+            <PromoteButton canPromote={can.update} />
+            {can.create ? (
+              <Button onClick={openCreate}>
+                <Plus className="size-4" /> {t.students.add}
+              </Button>
+            ) : null}
+          </div>
         }
       />
 

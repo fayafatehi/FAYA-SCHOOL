@@ -4,7 +4,6 @@ import { hasPermission } from "@/lib/rbac"
 import { FinanceClient } from "@/components/app/finance-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function FinancePage() {
   const session = await getSession()

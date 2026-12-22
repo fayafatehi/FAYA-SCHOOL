@@ -36,7 +36,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
 
-    let classRoomId = body.classRoomId || null
+    const classRoomId: string | null = body.classRoomId || null
     if (classRoomId) {
       const cls = await db.classRoom.findUnique({ where: { id: classRoomId } })
       if (!cls) return fail("VALIDATION_ERROR", "Selected class not found", 422)

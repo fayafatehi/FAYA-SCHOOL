@@ -4,7 +4,6 @@ import { hasPermission } from "@/lib/rbac"
 import { AttendanceClient } from "@/components/app/attendance-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function AttendancePage() {
   const session = await getSession()
@@ -31,5 +30,11 @@ export default async function AttendancePage() {
       .then((cs) => cs.map((c) => ({ id: c.id, name: c.name, nameAr: c.nameAr })))
   }
 
-  return <AttendanceClient classes={classes} canMark={hasPermission(session.perms, "attendance:mark")} />
+  return (
+    <AttendanceClient
+      classes={classes}
+      canMark={hasPermission(session.perms, "attendance:mark")}
+      canApprove={hasPermission(session.perms, "attendance:approve")}
+    />
+  )
 }

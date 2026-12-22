@@ -1,9 +1,13 @@
 "use client"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import Link from "next/link"
+import { QrCode } from "lucide-react"
 import { useT, type Dictionary } from "@/components/app/locale-provider"
 import { formatDate, formatMoney } from "@/lib/utils"
+import { SCHOOL_DAYS } from "@/lib/timetable"
 
 interface GradeRow {
   id: string
@@ -18,6 +22,17 @@ interface AssignmentRow {
   subject: string
   due: string | null
   status: string
+}
+interface TimetableSlotRow {
+  id: string
+  dayOfWeek: number
+  startTime: string
+  endTime: string
+  room: string | null
+  subject: string
+  subjectAr: string
+  teacherName: string | null
+  teacherNameAr: string | null
 }
 interface ChildRow {
   id: string
@@ -50,6 +65,7 @@ export function PortalClient({
       grades: GradeRow[]
       assignments: AssignmentRow[]
     } | null
+    timetable?: TimetableSlotRow[]
     children?: ChildRow[]
     announcements: { id: string; title: string; titleAr: string; body: string; bodyAr: string; pinned: boolean }[]
   }
@@ -127,6 +143,53 @@ export function PortalClient({
               </CardContent>
             </Card>
           </div>
+
+          {/* my timetable (read-only) */}
+          {(data.timetable ?? []).length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
+                  {p.myTimetable}
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/check-in">
+                      <QrCode className="size-3.5" /> {p.checkIn}
+                    </Link>
+                  </Button>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                {SCHOOL_DAYS.map((day) => {
+                  const daySlots = (data.timetable ?? []).filter((s) => s.dayOfWeek === day)
+                  return (
+                    <div key={day} className="rounded-lg border">
+                      <div className="bg-muted/60 rounded-t-lg border-b px-3 py-2 text-xs font-semibold">
+                        {dict.timetable[`days${day}` as keyof typeof dict.timetable] as string}
+                      </div>
+                      <div className="space-y-1.5 p-2">
+                        {daySlots.length === 0 && <div className="text-muted-foreground py-2 text-center text-xs">—</div>}
+                        {daySlots.map((s) => (
+                          <div key={s.id} className="rounded-md border px-2.5 py-1.5">
+                            <div className="flex items-baseline justify-between gap-2" dir="ltr">
+                              <span className="font-mono text-[11px] font-semibold">
+                                {s.startTime}–{s.endTime}
+                              </span>
+                              {s.room && <span className="text-muted-foreground text-[10px]">{s.room}</span>}
+                            </div>
+                            <div className="mt-0.5 truncate text-sm font-medium">{locale === "ar" ? s.subjectAr : s.subject}</div>
+                            {s.teacherName && (
+                              <div className="text-muted-foreground truncate text-[11px]">
+                                {locale === "ar" && s.teacherNameAr ? s.teacherNameAr : s.teacherName}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 

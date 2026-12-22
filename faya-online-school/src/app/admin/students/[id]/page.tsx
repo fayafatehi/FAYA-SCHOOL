@@ -11,9 +11,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GuardiansPanel } from "@/components/app/guardians-panel"
+import { DocumentsPanel, DisciplinePanel, StatusActions } from "@/components/app/student-documents-discipline"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 const INVOICE_VARIANT: Record<string, "success" | "warning" | "destructive" | "info" | "secondary"> = {
   PAID: "success",
@@ -45,6 +45,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
   if (!student) notFound()
 
   const canSeeMedical = hasPermission(session.perms, "students:update")
+  const canManageStatus = hasPermission(session.perms, "students:update")
+  const canManageDocs = hasPermission(session.perms, "documents:manage")
+  const canManageDiscipline = hasPermission(session.perms, "discipline:manage")
   const invoiceTotal = student.invoices.reduce((s, i) => s + i.total, 0)
   const outstanding = student.invoices.reduce((s, i) => s + (i.total - i.paid), 0)
 
@@ -64,9 +67,12 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             {student.studentNo}
           </p>
         </div>
-        <Badge variant={student.status === "ACTIVE" ? "success" : "secondary"}>
-          {t[`st${student.status.charAt(0)}${student.status.slice(1).toLowerCase()}` as keyof typeof t]}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={student.status === "ACTIVE" ? "success" : "secondary"}>
+            {t[`st${student.status.charAt(0)}${student.status.slice(1).toLowerCase()}` as keyof typeof t]}
+          </Badge>
+          {canManageStatus && <StatusActions studentId={student.id} status={student.status} />}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -163,6 +169,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             ))}
           </CardContent>
         </Card>
+
+        <DocumentsPanel studentId={student.id} canManage={canManageDocs} />
+        <DisciplinePanel studentId={student.id} canManage={canManageDiscipline} />
       </div>
     </div>
   )

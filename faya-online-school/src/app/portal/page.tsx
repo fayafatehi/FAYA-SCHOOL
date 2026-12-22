@@ -10,7 +10,6 @@ import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { UserMenu } from "@/components/app/user-menu"
 
-export const instant = false
 
 export default async function PortalPage() {
   const session = await getSession()
@@ -40,6 +39,21 @@ export default async function PortalPage() {
         submissions: { include: { assignment: { include: { subject: true } } }, orderBy: { assignment: { dueDate: "asc" } }, take: 8 },
       },
     })
+
+    const timetableSlots = student?.currentClassRoomId
+      ? await db.timetableSlot.findMany({
+          where: { classRoomId: student.currentClassRoomId },
+          include: {
+            classSubject: {
+              include: {
+                subject: { select: { name: true, nameAr: true } },
+                teacher: { select: { fullName: true, fullNameAr: true } },
+              },
+            },
+          },
+          orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+        })
+      : []
 
     const announcements = await db.announcement.findMany({
       where: { audience: { in: ["ALL", "STUDENTS"] } },
@@ -88,6 +102,17 @@ export default async function PortalPage() {
                 }
               : null,
             announcements: announcements.map((a) => ({ id: a.id, title: a.title, titleAr: a.titleAr, body: a.body, bodyAr: a.bodyAr, pinned: a.pinned })),
+            timetable: timetableSlots.map((s) => ({
+              id: s.id,
+              dayOfWeek: s.dayOfWeek,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              room: s.room,
+              subject: s.classSubject.subject.name,
+              subjectAr: s.classSubject.subject.nameAr,
+              teacherName: s.classSubject.teacher?.fullName ?? null,
+              teacherNameAr: s.classSubject.teacher?.fullNameAr ?? null,
+            })),
           }}
         />
       </PortalShell>

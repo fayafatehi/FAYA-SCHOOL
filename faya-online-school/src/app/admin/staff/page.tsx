@@ -4,7 +4,6 @@ import { hasPermission } from "@/lib/rbac"
 import { StaffClient } from "@/components/app/staff-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function StaffPage() {
   const session = await getSession()
@@ -19,6 +18,10 @@ export default async function StaffPage() {
         create: hasPermission(session.perms, "staff:create"),
         update: hasPermission(session.perms, "staff:update"),
         delete: hasPermission(session.perms, "staff:delete"),
+      }}
+      canHr={{
+        read: hasPermission(session.perms, "hr:read"),
+        manage: hasPermission(session.perms, "hr:manage"),
       }}
     />
   )

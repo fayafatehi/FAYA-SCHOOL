@@ -7,8 +7,6 @@ import { getLocale, getDictionary } from "@/lib/i18n"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { formatDate, formatMoney } from "@/lib/utils"
 
-export const instant = false
-
 export default function PublicHomePage() {
   return (
     <Suspense fallback={<PublicSiteSkeleton />}>
@@ -32,12 +30,10 @@ function PublicSiteSkeleton() {
 }
 
 async function getCopyrightYear(): Promise<number> {
-  "use cache"
   return new Date().getFullYear()
 }
 
 async function getUpcomingEvents() {
-  "use cache"
   const events = await db.event.findMany({
     where: { startAt: { gte: new Date() } },
     orderBy: { startAt: "asc" },

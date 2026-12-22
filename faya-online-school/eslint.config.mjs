@@ -5,6 +5,14 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // This app loads page data from the API inside effects via `load()` callbacks
+  // (setLoading/setRows fire synchronously). That is an intentional fetch-on-mount
+  // pattern shared by every list page, so the cascading-render heuristic is off.
+  {
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

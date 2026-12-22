@@ -3,7 +3,6 @@ import { hasPermission } from "@/lib/rbac"
 import { CalendarClient } from "@/components/app/calendar-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
-export const instant = false
 
 export default async function CalendarPage() {
   const session = await getSession()
