@@ -2,7 +2,7 @@
 
 Bilingual (Arabic RTL / English LTR) School Management System + Learning Management System — a single secure platform connecting administrators, teachers, students, parents and finance.
 
-**Status: Phase 1–7 delivered; Phase 8 core delivered (notification center, email/SMS/WhatsApp adapters, reminders, webhooks).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
+**Status: Phase 1–8 delivered (notification center, adapters, webhooks, live classrooms, online payments, QR verification, web push, ICS feeds, print service).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
 
 ## Quick start
 
@@ -34,7 +34,7 @@ Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRE
 
 > Demo credentials only — rotate before any real deployment. MFA (TOTP) can be enabled per user; accounts lock for 15 minutes after 5 failed attempts.
 
-## What is implemented (Phase 1–8 core)
+## What is implemented (Phase 1–8)
 
 - **Public website** — bilingual hero, stats, programs, announcements, events, contact (all DB-driven).
 - **Authentication** — JWT httpOnly session, bcrypt passwords, account lockout, TOTP MFA, login audit.
@@ -54,7 +54,8 @@ Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRE
 - **Grades & report cards (Phase 6)** — weighted assessment averages (configurable per class-subject), 4.0 GPA + letter grades, bilingual printable report cards (print-to-PDF) with rank and teacher comments, class performance analytics.
 - **Operations (Phase 7)** — fee structures + invoice generation, refunds with approval workflow, student statements, employee salaries/contracts, payroll runs & payslips, leave approvals, library (catalog/borrowing/fines), transportation (vehicles/routes/stops/assignments).
 - **Integrations (Phase 8 core)** — notification center with bilingual templates, emergency broadcasts and delivery history; email/SMS/WhatsApp adapters (console + HTTP gateway, retry/backoff); automated fee/exam/homework/event reminders; HMAC-signed outbound webhooks with delivery log and retry.
-- **Quality** — 173 Jest unit tests (RBAC, i18n parity, TOTP, finance/CSV math, grading engine, GPA bands, deterministic shuffling), Playwright smoke spec, seed script, audit trail on all mutations.
+- **Live ops & documents (Phase 8 completion)** — live video sessions (Zoom/Teams/Meet/Jitsi with auto Jitsi rooms), ICS calendar subscription feed, online payment intents with finance confirmation, QR-verified printable receipts and report cards, web push notifications, print/PDF document service.
+- **Quality** — 195 Jest unit tests (RBAC, i18n parity, TOTP, finance/CSV math, grading engine, GPA bands, deterministic shuffling), Playwright smoke spec, seed script, audit trail on all mutations.
 
 ## Tech stack
 

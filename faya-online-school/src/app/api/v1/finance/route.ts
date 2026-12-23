@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
+import { getStudentScope, getParentChildren } from "@/lib/portal"
 
 const feeTypeSchema = z.object({
   code: z.string().trim().min(1).max(10).toUpperCase(),
@@ -49,9 +50,29 @@ export async function GET(req: Request) {
     const status = url.searchParams.get("status") ?? ""
     const studentId = url.searchParams.get("studentId") ?? ""
 
+    // Portal scoping (Phase 8 fix): STUDENT/PARENT callers see only invoices
+    // of their own student / children, even though they hold finance:read.
+    // Staff roles with finance:read are admin-family and stay unrestricted.
+    let portalStudentIds: string[] | null = null
+    if (g.session.roles.includes("STUDENT") || g.session.roles.includes("PARENT")) {
+      const ids: string[] = []
+      if (g.session.roles.includes("STUDENT")) {
+        const scope = await getStudentScope(g.session.sub)
+        if (scope) ids.push(scope.studentId)
+      }
+      if (g.session.roles.includes("PARENT")) {
+        const children = await getParentChildren(g.session.sub)
+        ids.push(...children.map((c) => c.studentId))
+      }
+      portalStudentIds = ids
+      if (portalStudentIds.length === 0) {
+        return ok({ meta: listMeta(0, p), items: [] })
+      }
+    }
+
     const where = {
       status: status || undefined,
-      studentId: studentId || undefined,
+      ...(portalStudentIds ? { studentId: { in: portalStudentIds } } : { studentId: studentId || undefined }),
       OR: p.search ? [{ invoiceNo: { contains: p.search } }, { student: { fullName: { contains: p.search } } }, { student: { studentNo: { contains: p.search } } }] : undefined,
     }
 

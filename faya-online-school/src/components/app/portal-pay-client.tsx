@@ -1,0 +1,247 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
+import Link from "next/link"
+import { ArrowLeft, CreditCard } from "lucide-react"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { type Dictionary } from "@/components/app/locale-provider"
+import { useLocale } from "@/components/app/locale-provider"
+import { apiRequest, ApiError } from "@/components/app/api-client"
+import { formatDate, formatMoney } from "@/lib/utils"
+
+type InvoiceRow = {
+  id: string
+  invoiceNo: string
+  studentName: string
+  studentNameAr: string | null
+  remaining: number
+  dueDate: string | null
+  status: string
+}
+type IntentRow = {
+  id: string
+  invoiceNo: string
+  amount: number
+  method: string
+  status: string
+  reference: string | null
+  createdAt: string
+}
+
+const METHODS = ["BANK_TRANSFER", "MANUAL", "CARD"] as const
+
+function statusBadge(status: string): "success" | "warning" | "info" | "destructive" | "secondary" {
+  if (status === "COMPLETED") return "success"
+  if (status === "AWAITING_CONFIRMATION") return "warning"
+  if (status === "PENDING") return "info"
+  if (status === "FAILED" || status === "CANCELLED") return "destructive"
+  return "secondary"
+}
+
+export function PortalPayClient({
+  dict,
+  locale,
+  invoices,
+  intents,
+}: {
+  dict: Dictionary
+  locale: string
+  invoices: InvoiceRow[]
+  intents: IntentRow[]
+}) {
+  const op = dict.onlinePay
+  const router = useRouter()
+  const [openInvoice, setOpenInvoice] = useState<InvoiceRow | null>(null)
+  const [method, setMethod] = useState<(typeof METHODS)[number]>("BANK_TRANSFER")
+  const [amount, setAmount] = useState("")
+  const [reference, setReference] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  const methodLabel = useMemo(
+    () => ({ BANK_TRANSFER: op.methodBankTransfer, MANUAL: op.methodManual, CARD: op.methodCard }),
+    [op]
+  )
+
+  async function submitIntent() {
+    if (!openInvoice) return
+    const value = Number(amount)
+    if (!value || value <= 0 || value > openInvoice.remaining + 0.001) {
+      toast.error(dict.common.errorGeneric)
+      return
+    }
+    if (method === "BANK_TRANSFER" && reference.trim().length < 3) {
+      toast.error(dict.common.errorGeneric)
+      return
+    }
+    setBusy(true)
+    try {
+      await apiRequest("/api/v1/online-payments/intents", {
+        method: "POST",
+        body: JSON.stringify({
+          invoiceId: openInvoice.id,
+          amount: value,
+          method,
+          ...(reference.trim() ? { reference: reference.trim() } : {}),
+        }),
+      })
+      toast.success(op.intentCreated)
+      setOpenInvoice(null)
+      setAmount("")
+      setReference("")
+      router.refresh()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : dict.common.errorGeneric)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/portal">
+              <ArrowLeft className="size-4" />
+            </Link>
+          </Button>
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight">{op.title}</h1>
+            <p className="text-muted-foreground mt-1 text-sm">{op.payOnlineHint}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{op.payNow}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {invoices.length === 0 && <p className="text-muted-foreground text-sm">{dict.common.noResults}</p>}
+            {invoices.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs" dir="ltr">{inv.invoiceNo}</span>
+                    <Badge variant="outline">{inv.status}</Badge>
+                  </div>
+                  <div className="text-muted-foreground mt-0.5 text-xs">
+                    {locale === "ar" && inv.studentNameAr ? inv.studentNameAr : inv.studentName}
+                    {inv.dueDate ? ` · ${formatDate(inv.dueDate, locale)}` : ""}
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-display font-bold">{formatMoney(inv.remaining, locale)}</span>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setOpenInvoice(inv)
+                      setMethod("BANK_TRANSFER")
+                      setAmount(String(inv.remaining))
+                      setReference("")
+                    }}
+                  >
+                    <CreditCard className="size-3.5" /> {op.payNow}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{op.tabIntents}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {intents.length === 0 && <p className="text-muted-foreground text-sm">{op.noIntents}</p>}
+            {intents.map((it) => (
+              <div key={it.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm last:border-0">
+                <div className="min-w-0">
+                  <span className="font-mono text-xs" dir="ltr">{it.invoiceNo}</span>
+                  <div className="text-muted-foreground text-xs">
+                    {methodLabel[it.method as keyof typeof methodLabel] ?? it.method}
+                    {it.reference ? ` · ${it.reference}` : ""} · {formatDate(it.createdAt, locale)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-display font-semibold">{formatMoney(it.amount, locale)}</span>
+                  <Badge variant={statusBadge(it.status)}>{it.status}</Badge>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={!!openInvoice} onOpenChange={(v) => !v && setOpenInvoice(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{op.newIntent}</DialogTitle>
+          </DialogHeader>
+          {openInvoice && (
+            <div className="space-y-3">
+              <p className="text-muted-foreground text-sm">
+                <span className="font-mono" dir="ltr">{openInvoice.invoiceNo}</span> · {op.remainingDue}:{" "}
+                <span className="font-display font-semibold">{formatMoney(openInvoice.remaining, locale)}</span>
+              </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="intent-method">{op.method}</Label>
+                <Select value={method} onValueChange={(v) => setMethod(v as (typeof METHODS)[number])}>
+                  <SelectTrigger id="intent-method">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {METHODS.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {methodLabel[m]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="intent-amount">{op.amount}</Label>
+                <Input
+                  id="intent-amount"
+                  type="number"
+                  min={1}
+                  max={openInvoice.remaining}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="intent-reference">{op.reference}</Label>
+                <Input
+                  id="intent-reference"
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                  placeholder={method === "BANK_TRANSFER" ? "TRF-2026-0001" : "—"}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpenInvoice(null)}>
+              {dict.common.cancel}
+            </Button>
+            <Button onClick={submitIntent} disabled={busy}>
+              {op.submitIntent}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

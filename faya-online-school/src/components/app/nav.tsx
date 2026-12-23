@@ -8,12 +8,14 @@ import {
   Library,
   PlugZap,
   UsersRound,
+  Video,
   Webhook,
   LayoutDashboard,
   Users,
   BriefcaseBusiness,
   BookOpenText,
   ClipboardCheck,
+  CreditCard,
   ClipboardList,
   CalendarClock,
   Wallet,
@@ -35,7 +37,7 @@ import { cn } from "@/lib/utils"
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon
   permission?: string
 }
@@ -71,9 +73,11 @@ export const NAV: NavGroup[] = [
     labelKey: "gOperations",
     items: [
       { href: "/admin/finance", labelKey: "finance", icon: Wallet, permission: "finance:read" },
+      { href: "/admin/online-payments", labelKey: "onlinePay", icon: CreditCard, permission: "finance:read" },
       { href: "/admin/library", labelKey: "library", icon: Library, permission: "library:read" },
       { href: "/admin/transport", labelKey: "transport", icon: Bus, permission: "transport:read" },
       { href: "/admin/hr", labelKey: "hr", icon: UsersRound, permission: "hr:read" },
+      { href: "/admin/sessions", labelKey: "sessions", icon: Video, permission: "live:read" },
       { href: "/admin/integrations", labelKey: "integrations", icon: PlugZap, permission: "notify:read" },
       { href: "/admin/webhooks", labelKey: "webhooks", icon: Webhook, permission: "webhooks:read" },
       { href: "/admin/reports", labelKey: "reports", icon: FileBarChart2, permission: "reports:read" },

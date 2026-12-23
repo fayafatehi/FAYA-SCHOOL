@@ -1,0 +1,95 @@
+import { redirect } from "next/navigation"
+import { getSession } from "@/lib/auth/session"
+import { getDictionary, getLocale } from "@/lib/i18n"
+import { db } from "@/lib/prisma"
+import { getStudentScope, getParentChildren } from "@/lib/portal"
+import { PortalPayClient } from "@/components/app/portal-pay-client"
+
+// Phase 8: portal online payments — submit payment intents for unpaid
+// invoices (manual / bank transfer / card via the configured gateway).
+export default async function PortalPayPage() {
+  const session = await getSession()
+  if (!session) redirect("/login?next=/portal/pay")
+
+  const isStudent = session.roles.includes("STUDENT")
+  const isParent = session.roles.includes("PARENT")
+  if (!isStudent && !isParent) redirect("/admin")
+
+  const studentIds: string[] = []
+  const names = new Map<string, { en: string; ar: string | null }>()
+
+  if (isStudent) {
+    const scope = await getStudentScope(session.sub)
+    if (scope) {
+      const student = await db.student.findUnique({
+        where: { id: scope.studentId },
+        select: { id: true, fullName: true, fullNameAr: true },
+      })
+      if (student) {
+        studentIds.push(student.id)
+        names.set(student.id, { en: student.fullName, ar: student.fullNameAr })
+      }
+    }
+  } else {
+    const children = await getParentChildren(session.sub)
+    for (const c of children) {
+      studentIds.push(c.studentId)
+      names.set(c.studentId, { en: c.fullName, ar: c.fullNameAr ?? null })
+    }
+  }
+
+  const invoices = studentIds.length
+    ? await db.invoice.findMany({
+        where: { studentId: { in: studentIds }, status: { notIn: ["PAID", "CANCELLED"] } },
+        orderBy: { dueDate: "asc" },
+        include: { student: { select: { fullName: true, fullNameAr: true } } },
+      })
+    : []
+
+  // remaining = total - paid - active intents (PENDING / AWAITING_CONFIRMATION)
+  const activeIntentSums = await db.paymentIntent.groupBy({
+    by: ["invoiceId"],
+    where: { invoiceId: { in: invoices.map((i) => i.id) }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
+    _sum: { amount: true },
+  })
+  const reserved = new Map(activeIntentSums.map((g) => [g.invoiceId, g._sum.amount ?? 0]))
+
+  const invoiceRows = invoices
+    .map((inv) => {
+      const remaining = Math.max(0, inv.total - inv.paid - (reserved.get(inv.id) ?? 0))
+      return {
+        id: inv.id,
+        invoiceNo: inv.invoiceNo,
+        studentName: inv.student.fullName,
+        studentNameAr: inv.student.fullNameAr,
+        remaining,
+        dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
+        status: inv.status,
+      }
+    })
+    .filter((r) => r.remaining > 0)
+
+  const intents = studentIds.length
+    ? await db.paymentIntent.findMany({
+        where: { invoice: { studentId: { in: studentIds } } },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        include: { invoice: { select: { invoiceNo: true } } },
+      })
+    : []
+
+  const intentRows = intents.map((it) => ({
+    id: it.id,
+    invoiceNo: it.invoice.invoiceNo,
+    amount: it.amount,
+    method: it.method,
+    status: it.status,
+    reference: it.reference,
+    createdAt: it.createdAt.toISOString(),
+  }))
+
+  const t = getDictionary(await getLocale())
+  const locale = await getLocale()
+
+  return <PortalPayClient dict={t} locale={locale} invoices={invoiceRows} intents={intentRows} />
+}

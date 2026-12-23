@@ -259,6 +259,19 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
+## [Delivered] — 0.8.0 (Phase 8 completion)
+
+Delivered 2026-12-23 (three-agent workflow).
+
+- Live sessions (P8-05): Zoom/Teams/Meet/Jitsi/OTHER providers, auto-generated Jitsi rooms, admin management + portal join view with role-scoped visibility.
+- Calendar subscription feed (P8-09): per-user rotating token, RFC 5545 ICS feed (sessions, exams, events) usable from Google/Apple/Outlook calendars.
+- Online payments (P8-06): manual/bank-transfer/card payment intents, amount validation against remaining due, finance confirmation flow (records payment, updates invoice, fires payment.recorded webhook + bilingual in-app notification), gateway settings (masked secrets, https-only gateway URL).
+- QR document verification (P8-08): HMAC doc codes for receipts and report cards, public rate-limited /verify page, QR boxes embedded on print documents.
+- Web push (P8-04): VAPID keys, service worker, subscription API with cleanup of expired endpoints, PUSH channel in broadcasts delivers real web-push.
+- Print/PDF service (P8-07): bilingual receipt and report-card print pages (browser print-to-PDF) with embedded verification QR.
+- FIX: finance invoice list is now portal-scoped — parents/students see only their own invoices (Phase 7 gap found by the Phase 8 smoke).
+- New: `web-push` dependency, VAPID env keys, `.env.example`.
+
 ## [Delivered] — 0.7.0 (Integrations and Notifications core)
 
 Delivered 2026-12-22 (Phase 8 core, multi-agent workflow).

@@ -1,12 +1,14 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { School, ArrowLeft } from "lucide-react"
+import { School, ArrowLeft, Video, CreditCard } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { UserMenu } from "@/components/app/user-menu"
+import { PushSubscribeButton } from "@/components/app/push-subscribe-button"
+import { type Dictionary } from "@/components/app/locale-provider"
 import { TeacherPortal } from "@/components/app/portal/teacher-portal"
 import { StudentPortal } from "@/components/app/portal/student-portal"
 import { ParentPortal } from "@/components/app/portal/parent-portal"
@@ -51,6 +53,8 @@ export default async function PortalPage() {
       sessionRoles={session.roles}
       adminLinkLabel={t.portal.adminLink}
       showAdminLink={isTeacher}
+      showPayLink={isStudent || isParent}
+      dict={t}
     >
       {isTeacher ? <TeacherPortal /> : isStudent ? <StudentPortal /> : <ParentPortal />}
     </PortalShell>
@@ -65,6 +69,8 @@ function PortalShell({
   sessionRoles,
   adminLinkLabel,
   showAdminLink,
+  showPayLink = false,
+  dict,
 }: {
   children: React.ReactNode
   sessionName: string
@@ -73,6 +79,8 @@ function PortalShell({
   sessionRoles: string[]
   adminLinkLabel: string
   showAdminLink: boolean
+  showPayLink?: boolean
+  dict: Dictionary
 }) {
   return (
     <div className="min-h-screen">
@@ -89,6 +97,15 @@ function PortalShell({
             <ArrowLeft className="size-3.5 rtl:rotate-180" /> {adminLinkLabel}
           </Link>
         )}
+        <Link href="/portal/live" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
+          <Video className="size-3.5" /> {dict.liveSessions.title}
+        </Link>
+        {showPayLink && (
+          <Link href="/portal/pay" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
+            <CreditCard className="size-3.5" /> {dict.onlinePay.title}
+          </Link>
+        )}
+        <PushSubscribeButton />
         <div className="[&_button]:text-sidebar-foreground [&_button:hover]:bg-white/10">
           <LanguageSwitcher />
         </div>

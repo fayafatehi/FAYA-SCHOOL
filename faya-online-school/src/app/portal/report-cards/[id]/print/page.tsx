@@ -3,12 +3,14 @@
 // document. Access mirrors the report-cards API: students see their own
 // published card, parents their child's, teachers their classes, admins all.
 import { redirect } from "next/navigation"
+import QRCode from "qrcode"
 
 import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { getLocale } from "@/lib/i18n"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
+import { docCode } from "@/lib/verify"
 import { PrintButton } from "@/components/app/print-button"
 
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -84,6 +86,18 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
 
   const school = await db.school.findFirst()
   const gpa = gpaFromPct(card.average)
+
+  // Document verification (P8-07): QR encodes the public verify URL
+  // /verify/<code> so anyone with the printed copy can check authenticity.
+  const reportCode = docCode("REPORT", card.id)
+  const appUrl = process.env.APP_URL ?? "http://localhost:3000"
+  const qrDataUrl = await QRCode.toDataURL(`${appUrl}/verify/${encodeURIComponent(reportCode)}`, {
+    errorCorrectionLevel: "M",
+    margin: 2,
+    width: 320,
+    color: { dark: "#14232B", light: "#FFFFFF" },
+  })
+
   const t = {
     title: rtl ? "شهادة درجات" : "Student Report Card",
     school: rtl ? (school?.nameAr ?? school?.name ?? "FAYA School") : (school?.name ?? "FAYA School"),
@@ -109,6 +123,7 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
     teacher: rtl ? "معلم الصف" : "Homeroom Teacher",
     parent: rtl ? "ولي الأمر" : "Parent / Guardian",
     notPublished: rtl ? "غير منشورة" : "Not published",
+    verifiedByQr: rtl ? "امسح رمز QR للتحقق من هذا المستند إلكترونياً" : "Scan the QR code to verify this document online",
   }
 
   return (
@@ -203,6 +218,13 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
           <section className="mt-5">
             <h2 className="text-sm font-semibold text-teal-800">{t.comment}</h2>
             <p className="mt-1 min-h-16 rounded-md border border-neutral-300 p-3 text-sm">{t.commentText}</p>
+          </section>
+
+          <section className="mt-6 flex flex-col items-center gap-2 border-t border-neutral-200 pt-5 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qrDataUrl} alt={t.verifiedByQr} className="h-28 w-28" />
+            <p className="font-mono text-[11px] tracking-wide text-neutral-500">{reportCode}</p>
+            <p className="text-xs text-neutral-500">{t.verifiedByQr}</p>
           </section>
 
           <footer className="mt-8 grid grid-cols-3 gap-4 text-center text-xs text-neutral-600">

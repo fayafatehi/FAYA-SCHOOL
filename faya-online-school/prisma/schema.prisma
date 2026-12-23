@@ -67,6 +67,8 @@ permissionRequests PermissionRequest[]
   messageTemplates   MessageTemplate[]
   notificationDeliveries NotificationDelivery[]
   webhookSubscriptions   WebhookSubscription[]
+  liveSessions     LiveSession[]
+  paymentIntents   PaymentIntent[]
 }
 
 model Branch {
@@ -146,6 +148,8 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   refundsRequested    Refund[]               @relation("RefundRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
   deliveries          NotificationDelivery[]
+  calendarToken       String?                @unique
+  pushSubscriptions   PushSubscription[]
 }
 
 model Role {
@@ -677,6 +681,7 @@ model Course {
   teacher   Employee?  @relation(fields: [teacherId], references: [id])
   lessons   Lesson[]
   threads   DiscussionThread[]
+  liveSessions LiveSession[]
 
   @@index([schoolId])
 }
@@ -959,6 +964,7 @@ model Invoice {
   student  Student       @relation(fields: [studentId], references: [id])
   items    InvoiceItem[]
   payments Payment[]
+  paymentIntents PaymentIntent[]
 
   @@index([studentId])
   @@index([status])
@@ -1100,6 +1106,67 @@ model Event {
   school School @relation(fields: [schoolId], references: [id])
 
   @@index([startAt])
+}
+
+// -----------------------------------------------------------------------------
+// Domain: Phase 8 completion — live sessions, web push, online payments
+// -----------------------------------------------------------------------------
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model LiveSession {
+  id          String   @id @default(cuid())
+  schoolId    String
+  courseId    String
+  title       String
+  titleAr     String?
+  provider    String   @default("JITSI") // ZOOM | TEAMS | MEET | JITSI | OTHER
+  joinUrl     String
+  scheduledAt DateTime
+  durationMin Int      @default(45)
+  status      String   @default("SCHEDULED") // SCHEDULED | LIVE | ENDED | CANCELLED
+  notes       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id])
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@index([courseId])
+  @@index([scheduledAt])
+}
+
+model PaymentIntent {
+  id             String    @id @default(cuid())
+  schoolId       String
+  invoiceId      String
+  amount         Float
+  method         String    // MANUAL | BANK_TRANSFER | CARD
+  provider       String    @default("MANUAL") // MANUAL | HTTP
+  reference      String?
+  status         String    @default("PENDING") // PENDING | AWAITING_CONFIRMATION | COMPLETED | FAILED | CANCELLED
+  gatewayPayload String?   // JSON
+  createdById    String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@index([status])
 }
 
 // -----------------------------------------------------------------------------

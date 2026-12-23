@@ -47,6 +47,7 @@ const DEMO_PASSWORD = "Faya@2026"
 // ---------------------------------------------------------------- wipe (FK order)
 async function wipe() {
   const tables = [
+    "paymentIntent", "liveSession", "pushSubscription",
     "webhookDelivery", "webhookSubscription",
     "notificationDelivery", "messageTemplate",
     "payslip", "payrollRun", "leaveRequest", "employeeAttendance",
@@ -97,6 +98,8 @@ const PERMISSIONS = [
   ["hr:read", "View HR", "عرض الموارد البشرية", "staff"],
   ["hr:manage", "Manage HR", "إدارة الموارد البشرية", "staff"],
   ["academic:read", "View academic setup", "عرض الإعداد الأكاديمي", "academics"],
+  ["live:read", "View live sessions", "عرض الحصص المباشرة", "academics"],
+  ["live:manage", "Manage live sessions", "إدارة الحصص المباشرة", "academics"],
   ["academic:manage", "Manage academic setup", "إدارة الإعداد الأكاديمي", "academics"],
   ["classes:read", "View classes", "عرض الصفوف", "academics"],
   ["classes:manage", "Manage classes", "إدارة الصفوف", "academics"],
@@ -155,7 +158,8 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "admissions:read", "admissions:manage", "documents:manage",
     "discipline:read", "discipline:manage",
     "staff:read", "staff:create", "staff:update", "staff:delete",
-    "academic:read", "academic:manage", "classes:read", "classes:manage",
+    "academic:read", "academic:manage",
+    "live:read", "live:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "grades:read", "grades:manage",
     "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
@@ -171,6 +175,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "dashboard:read", "students:read", "students:export", "guardians:read", "staff:read",
     "admissions:read", "discipline:read", "discipline:manage",
     "academic:read", "classes:read", "subjects:read", "timetable:read",
+    "live:read", "live:manage",
     "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "library:read", "transport:read", "hr:read",
     "notify:read", "notify:send",
@@ -183,6 +188,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "academic:read", "academic:manage", "classes:read", "classes:manage",
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "exams:manage", "grades:read", "grades:manage",
+    "live:read", "live:manage",
     "assignments:read", "assignments:manage",
     "attendance:read", "attendance:export",
     "library:read", "transport:read",
@@ -196,6 +202,7 @@ const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "assignments:read", "assignments:manage", "assignments:grade",
     "exams:read", "exams:grade", "grades:read", "grades:manage",
     "lms:read", "lms:manage",
+    "live:read", "live:manage",
     "announcements:read", "calendar:read",
   ],
   STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
@@ -1671,6 +1678,75 @@ async function main() {
       },
     ],
   })
+
+  // ---------------------------------------- phase 8 completion: live sessions, gateway config, demo intent, calendar token
+  const courses = await db.course.findMany({ orderBy: { title: "asc" } })
+  if (courses.length > 0) {
+    await db.liveSession.createMany({
+      data: courses.slice(0, 2).map((c, i) => ({
+        schoolId: school.id,
+        courseId: c.id,
+        title: `Live lesson ${i + 1} — ${c.title}`,
+        titleAr: `حصة مباشرة ${i + 1} — ${c.titleAr ?? c.title}`,
+        provider: "JITSI",
+        joinUrl: `https://meet.jit.si/faya-${(c.id ?? "x").slice(-8)}-${i + 1}`,
+        scheduledAt: daysAhead(3 + i * 2, 10),
+        durationMin: 45,
+        status: "SCHEDULED",
+        createdById: userByEmail["admin@faya.school"].id,
+      })),
+    })
+    await db.liveSession.create({
+      data: {
+        schoolId: school.id,
+        courseId: courses[0].id,
+        title: "Completed live lesson — " + courses[0].title,
+        titleAr: "حصة مباشرة منتهية — " + (courses[0].titleAr ?? courses[0].title),
+        provider: "JITSI",
+        joinUrl: "https://meet.jit.si/faya-past-1",
+        scheduledAt: daysAgo(4),
+        durationMin: 45,
+        status: "ENDED",
+        createdById: userByEmail["admin@faya.school"].id,
+      },
+    })
+  }
+
+  await db.setting.upsert({
+    where: { key: "finance.gateway" },
+    create: {
+      key: "finance.gateway",
+      value: JSON.stringify({
+        provider: "MANUAL",
+        bankName: "Bank of Yemen and Gulf",
+        accountNo: "1234567-88",
+        iban: "YE41BOYF1234567-88",
+        instructions: "Transfer to the school account and submit the transfer reference here. The finance office confirms payments against the bank statement.\nحوّل إلى حساب المدرسة ثم أرسل رقم المرجع هنا ليقوم مكتب المالية بالتأكيد مقابل كشف الحساب.",
+      }),
+    },
+    update: {},
+  })
+
+  const openInvoice = await db.invoice.findFirst({ where: { status: { notIn: ["PAID", "CANCELLED"] } }, orderBy: { dueDate: "asc" } })
+  if (openInvoice) {
+    const paidAgg = await db.payment.aggregate({ where: { invoiceId: openInvoice.id }, _sum: { amount: true } })
+    const remaining = Math.max(0, openInvoice.total - (paidAgg._sum.amount ?? 0))
+    await db.paymentIntent.create({
+      data: {
+        schoolId: school.id,
+        invoiceId: openInvoice.id,
+        amount: Math.min(remaining, 100000),
+        method: "BANK_TRANSFER",
+        provider: "MANUAL",
+        reference: "TRF-2026-0117",
+        status: "AWAITING_CONFIRMATION",
+        createdById: userByEmail["admin@faya.school"].id,
+      },
+    })
+  }
+
+  await db.user.update({ where: { email: "admin@faya.school" }, data: { calendarToken: "cal_" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) } })
+  await db.user.update({ where: { email: "parent@faya.school" }, data: { calendarToken: "cal_" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) } })
 
   await db.setting.create({
     data: { schoolId: school.id, key: "platform", value: JSON.stringify({ launchedAt: new Date().toISOString(), version: "0.1.0", seeded: true }) },

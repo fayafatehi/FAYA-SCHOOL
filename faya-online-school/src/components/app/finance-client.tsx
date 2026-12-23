@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Plus, Trash2, Wallet, Receipt, Landmark, Wand2, Pencil, Check, X, Banknote } from "lucide-react"
+import { Plus, Trash2, Wallet, Receipt, Landmark, Wand2, Pencil, Check, X, Banknote, Printer } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -664,23 +664,33 @@ export function FinanceClient({
                     key: "actions",
                     header: t.common.actions,
                     className: "w-28",
-                    render: (r) =>
-                      canManage && r.balance > 0 ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setPayDialog(r)
-                            setPayForm({ amount: r.balance, method: "CASH", reference: "" })
-                          }}
-                        >
-                          <Wallet className="size-3.5" /> {f.recordPayment}
-                        </Button>
-                      ) : (
-                        <Button size="sm" variant="ghost" onClick={() => setReceipt({ receiptNo: r.payments[0]?.receiptNo ?? "—", invoice: r, amount: r.payments[0]?.amount ?? 0, method: r.payments[0]?.method ?? "CASH", paidAt: r.payments[0]?.paidAt ?? r.issueDate })}>
-                          <Receipt className="size-3.5" /> {f.receiptNo}
-                        </Button>
-                      ),
+                    render: (r) => (
+                      <div className="flex flex-col items-start gap-1">
+                        {canManage && r.balance > 0 ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setPayDialog(r)
+                              setPayForm({ amount: r.balance, method: "CASH", reference: "" })
+                            }}
+                          >
+                            <Wallet className="size-3.5" /> {f.recordPayment}
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="ghost" onClick={() => setReceipt({ receiptNo: r.payments[0]?.receiptNo ?? "—", invoice: r, amount: r.payments[0]?.amount ?? 0, method: r.payments[0]?.method ?? "CASH", paidAt: r.payments[0]?.paidAt ?? r.issueDate })}>
+                            <Receipt className="size-3.5" /> {f.receiptNo}
+                          </Button>
+                        )}
+                        {r.payments.map((p) => (
+                          <Button key={p.id} asChild variant="ghost" size="sm">
+                            <a href={`/admin/print/receipt/${p.id}`}>
+                              <Printer className="size-3.5" /> {t.printDocs.print}
+                            </a>
+                          </Button>
+                        ))}
+                      </div>
+                    ),
                   },
                 ]}
               />

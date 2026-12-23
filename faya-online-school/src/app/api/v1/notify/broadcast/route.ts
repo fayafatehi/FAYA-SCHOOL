@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { sendInApp, sendChannelMessage } from "@/lib/notify"
+import { sendPushToUser, vapidConfigured } from "@/lib/push"
 import {
   audienceLocaleFallback,
   broadcastVars,
@@ -117,6 +118,57 @@ export async function POST(req: Request) {
     let skipped = 0
     for (const channel of channels) {
       if (channel === "IN_APP") continue
+
+      // PUSH goes through the Web Push API (P8-04) instead of sendChannelMessage:
+      // one real browser notification per linked user plus a delivery row
+      // recording the outcome (SIMULATED/disabled when VAPID is not configured).
+      if (channel === "PUSH") {
+        const pushEnabled = vapidConfigured()
+        for (const recipient of recipients) {
+          if (!recipient.userId) {
+            skipped++
+            continue
+          }
+          const pushBody = recipient.locale === "ar" ? body.messageAr : body.messageEn
+          const pushResult = await sendPushToUser(recipient.userId, {
+            title: body.subject?.trim() || pushBody.slice(0, 60),
+            body: pushBody,
+            url: "/portal",
+            tag: "broadcast",
+          })
+          const pushStatus = !pushEnabled
+            ? "SIMULATED"
+            : pushResult.sent > 0
+              ? "SENT"
+              : pushResult.failed > 0
+                ? "FAILED"
+                : "SIMULATED"
+          const deliveryError = !pushEnabled
+            ? null
+            : pushResult.failed > 0
+              ? `${pushResult.failed} device(s) failed`
+              : pushResult.sent === 0
+                ? "no subscribed devices"
+                : null
+          await db.notificationDelivery.create({
+            data: {
+              schoolId: school.id,
+              userId: recipient.userId,
+              channel: "PUSH",
+              provider: pushEnabled ? "web-push" : "disabled",
+              subject: body.subject?.trim() || null,
+              body: pushBody,
+              status: pushStatus,
+              error: deliveryError,
+              attempts: 1,
+              sentAt: pushStatus === "SENT" ? new Date() : null,
+            },
+          })
+          deliveries++
+        }
+        continue
+      }
+
       for (const recipient of recipients) {
         const contact = contactForChannel(recipient, channel)
         if (!contact) {
