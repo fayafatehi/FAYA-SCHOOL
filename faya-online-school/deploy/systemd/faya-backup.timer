@@ -1,0 +1,10 @@
+[Unit]
+Description=FAYA-Online-School nightly backup schedule (01:00 Asia/Aden)
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 Asia/Aden
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

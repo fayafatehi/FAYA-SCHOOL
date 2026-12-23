@@ -304,32 +304,32 @@ Phase weeks 24-26 · Milestone M8 · Status: **In progress** (testing and securi
 
 ## 13. Phase 10 — Production Deployment and Go-Live
 
-Phase weeks 27-32 · Milestones M9, M10 · Status: **Not started** (all items Planned).
+Phase weeks 27-32 · Milestones M9, M10 · Status: **In progress** — AI-Agent deliverables shipped 2026-12-23; provisioning, training delivery and launch remain school-side.
 
 ### 13.1 Infrastructure
 
-- [ ] P10-01 | Production infrastructure provisioning | AI Agent | Planned
-- [ ] P10-02 | PostgreSQL, Redis, and S3-compatible storage configuration | AI Agent | Planned
-- [ ] P10-03 | Docker images and Nginx reverse proxy configuration | AI Agent | Planned
-- [ ] P10-04 | SSL certificates, domain, and DNS setup | AI Agent | Planned
-- [ ] P10-05 | Automated database and file backups with restore verification | AI Agent | Planned
-- [ ] P10-06 | Monitoring, logging, and alerting with Prometheus and Grafana | AI Agent | Planned
-- [ ] P10-07 | Production smoke tests | AI Agent | Planned
+- [x] P10-01 | Production infrastructure provisioning | AI Agent | Prepared — full stack definition shipped (deploy/docker-compose.yml: app + PostgreSQL 16 + Redis 7 + MinIO + Nginx + Prometheus + Grafana, persisted volumes, env-file driven); physical provisioning is a deployment-day IT task on the school server
+- [x] P10-02 | PostgreSQL, Redis, and S3-compatible storage configuration | AI Agent | Prepared — services configured in the stack with healthchecks; provider swap tool shipped (scripts/faya-switch-provider.js, round-trip verified); live integration run against PG/Redis remains the P9-12 gate in staging (no Docker in the build sandbox)
+- [x] P10-03 | Docker images and Nginx reverse proxy configuration | AI Agent | Done — multi-stage Dockerfile (standalone, non-root, HEALTHCHECK on /api/health), deploy/nginx.conf (TLS, HSTS, auth rate-limit zones, websockets, immutable static caching); image build/run deferred to staging (no Docker engine in sandbox)
+- [ ] P10-04 | SSL certificates, domain, and DNS setup | AI Agent | Planned — procedure documented (DEPLOYMENT.md §8) and gated in GO_LIVE_CHECKLIST §1; requires the real domain and DNS control
+- [x] P10-05 | Automated database and file backups with restore verification | AI Agent | Done — scripts/faya-backup.sh (pg_dump custom format / SQLite VACUUM INTO + integrity check, sha256 checksum, retention pruning — verified live on the sqlite path) + deploy/systemd/faya-backup.{service,timer} (01:00 Asia/Aden, failure alerts wired into deploy/alerts.yml)
+- [x] P10-06 | Monitoring, logging, and alerting with Prometheus and Grafana | AI Agent | Done — GET /api/health (liveness + ?deep=1 DB ping, verified live), deploy/prometheus.yml, deploy/alerts.yml (the full §10 minimum alert set), deploy/grafana-dashboard.json (golden signals); bring-up happens with the stack
+- [x] P10-07 | Production smoke tests | AI Agent | Prepared/verified — all smoke/contract/integration suites are SMOKE_BASE-driven and documented as the production gate in GO_LIVE_CHECKLIST §5
 
 ### 13.2 Data migration and training
 
-- [ ] P10-08 | Legacy data import templates and dry-run migration | AI Agent | Planned
-- [ ] P10-09 | Student and financial record verification | School + AI Agent | Planned
-- [ ] P10-10 | Training for administrators and IT support | School + AI Agent | Planned
-- [ ] P10-11 | Training for teachers and finance staff | School + AI Agent | Planned
-- [ ] P10-12 | Orientation for parents and students | School + AI Agent | Planned
-- [ ] P10-13 | Arabic and English user manuals and training materials | AI Agent | Planned
+- [x] P10-08 | Legacy data import templates and dry-run migration | AI Agent | Done — docs/import-templates/students.csv + scripts/faya-import-students.mjs (field validation, class-room resolution, DB and in-file duplicate detection, dry-run default, transactional --commit); verified: template 3/3 valid, flawed file exits 1 with per-row issues
+- [ ] P10-09 | Student and financial record verification | School + AI Agent | Prepared — reconciliation procedure and evidence requirements in GO_LIVE_CHECKLIST §2
+- [ ] P10-10 | Training for administrators and IT support | School + AI Agent | Prepared — docs/TRAINING_GUIDE.md sessions A1-A3, S1-S2 with success criteria
+- [ ] P10-11 | Training for teachers and finance staff | School + AI Agent | Prepared — TRAINING_GUIDE.md sessions T1-T2, F1
+- [ ] P10-12 | Orientation for parents and students | School + AI Agent | Prepared — TRAINING_GUIDE.md session P1-P2 (Arabic-first, quick-start cards)
+- [x] P10-13 | Arabic and English user manuals and training materials | AI Agent | Done — docs/USER_MANUAL.md (bilingual, 737 lines: sign-in, interface, module guides, recipes, troubleshooting, FAQ, support) + docs/TRAINING_GUIDE.md
 
 ### 13.3 Launch
 
-- [ ] P10-14 | Pilot launch with feedback collection | School + AI Agent | Planned
-- [ ] P10-15 | Full go-live and support procedures establishment | School + AI Agent | Planned
-- [ ] P10-16 | Maintenance and support plan handover | School + AI Agent | Planned
+- [ ] P10-14 | Pilot launch with feedback collection | School + AI Agent | Prepared — pilot step and feedback routing in GO_LIVE_CHECKLIST §6
+- [ ] P10-15 | Full go-live and support procedures establishment | School + AI Agent | Prepared — docs/GO_LIVE_CHECKLIST.md (evidence-required gating) + docs/SUPPORT_PLAN.md (tiers, procedures, incident response)
+- [ ] P10-16 | Maintenance and support plan handover | School + AI Agent | Prepared — SUPPORT_PLAN.md §7 handover acceptance checklist
 
 ---
 

@@ -1,0 +1,50 @@
+# FAYA-Online-School — Prometheus scrape + alert configuration.
+# Prometheus scrapes: the app via blackbox probes of /api/health, the host via
+# node_exporter, PostgreSQL via postgres_exporter, Redis via redis_exporter.
+# The Next.js app intentionally ships no /metrics dependency; golden signals of
+# latency come from Nginx access logs via log exporter, availability from
+# blackbox — this keeps the app image dependency-free.
+
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files: ["/etc/prometheus/alerts.yml"]
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # Availability + latency of the app behind Nginx (blackbox exporter).
+  - job_name: blackbox-faya
+    metrics_path: /probe
+    params: { module: [http_2xx] }
+    static_configs:
+      - targets:
+          - http://nginx/api/health
+          - http://nginx/api/health?deep=1
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: node
+    static_configs:
+      - targets: ["node:9100"]
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: nginx
+    static_configs:
+      - targets: ["nginx-exporter:9113"]

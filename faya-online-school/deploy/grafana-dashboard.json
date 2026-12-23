@@ -1,0 +1,74 @@
+{
+  "title": "FAYA-Online-School — Golden Signals",
+  "uid": "faya-golden",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Availability (blackbox /api/health)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [{ "expr": "min(probe_success{job=\"blackbox-faya\"})", "refId": "A" }],
+      "fieldConfig": { "defaults": { "thresholds": { "steps": [ { "color": "red", "value": 0 }, { "color": "green", "value": 1 } ] }, "mappings": [ { "type": "value", "options": { "0": { "text": "DOWN" }, "1": { "text": "UP" } } } ] } }
+    },
+    {
+      "id": 2,
+      "title": "Database reachable (deep probe)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [{ "expr": "min(probe_success{instance=~\".*deep=1.*\"})", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "title": "Health probe duration (p50/p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        { "expr": "histogram_quantile(0.5, sum(rate(probe_duration_seconds_bucket[5m])) by (le))", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum(rate(probe_duration_seconds_bucket[5m])) by (le))", "refId": "B" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "TLS certificate remaining days",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [{ "expr": "(probe_ssl_earliest_cert_expiry - time()) / 86400", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "d" } }
+    },
+    {
+      "id": 5,
+      "title": "Disk usage (root)",
+      "type": "gauge",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 12 },
+      "targets": [{ "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}", "refId": "A" }]
+    },
+    {
+      "id": 6,
+      "title": "PostgreSQL connections",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 12 },
+      "targets": [{ "expr": "sum(pg_stat_activity_count)", "refId": "A" }]
+    },
+    {
+      "id": 7,
+      "title": "Redis memory used",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 12 },
+      "targets": [{ "expr": "redis_memory_used_bytes", "refId": "A" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" } }
+    },
+    {
+      "id": 8,
+      "title": "Host memory / CPU",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 12 },
+      "targets": [
+        { "expr": "1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes", "refId": "A" },
+        { "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))", "refId": "B" }
+      ]
+    }
+  ]
+}

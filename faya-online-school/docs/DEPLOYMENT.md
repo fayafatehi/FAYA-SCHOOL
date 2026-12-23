@@ -73,8 +73,23 @@ publicly.
 
 ## 3. docker-compose.yml (Production Stack Reference)
 
-Reference snippet shipped with the repository under `deploy/`; values in `${...}` come from
-`.env` (never committed). Healthchecks gate startup order; volumes persist all state.
+Shipped and versioned in the repository since Phase 10:
+
+- `Dockerfile` — multi-stage Next.js standalone build (non-root, built-in HEALTHCHECK
+  probing `/api/health`).
+- `deploy/docker-compose.yml` — the runnable stack for the CURRENT single-service app:
+  `web` (this app) + `postgres:16` + `redis:7` + `minio` + `nginx` + `prometheus` +
+  `grafana`, all volumes persisted, `env_file` driven.
+- `deploy/nginx.conf` — TLS termination, HSTS + hardening headers, edge rate-limit
+  zones for auth endpoints, websocket-friendly live-session location, immutable static
+  caching.
+- `.env.production.example` — every variable the stack needs, with generation hints.
+
+The NestJS two-service topology (web + api below) remains the documented target for
+the Phase 10 stack swap (P9-12/P10-02); swap `provider` first with
+`scripts/faya-switch-provider.js postgres` and gate with the integration suite.
+Values in `${...}` come from `.env` (never committed). Healthchecks gate startup
+order; volumes persist all state.
 
 ```yaml
 name: faya-school
@@ -281,6 +296,11 @@ migrations.
 
 ## 9. Backups and Restore Drills
 
+Automation shipped (Phase 10): `scripts/faya-backup.sh` (pg_dump custom format for
+PostgreSQL, VACUUM INTO + integrity check for the SQLite preview), checksum file,
+retention pruning; scheduled by `deploy/systemd/faya-backup.service` +
+`faya-backup.timer` (01:00 Asia/Aden, alert on failure wired in `deploy/alerts.yml`).
+
 - **Nightly database backup:** `pg_dump -Fc` (custom format, compressed) at 01:00
   Asia/Aden to `BACKUP_DIR`, named `faya-YYYYMMDD.dump`, with a checksum file written
   alongside.
@@ -302,6 +322,11 @@ migrations.
 ## 10. Monitoring and Alerts
 
 Prometheus scrapes exporters, Grafana provides dashboards, Alertmanager routes alerts.
+Configs shipped (Phase 10): `deploy/prometheus.yml` (blackbox probes of `/api/health`
+— liveness and a `?deep=1` database ping — plus node/postgres/redis/nginx exporters),
+`deploy/alerts.yml` (the full minimum alert set below), and
+`deploy/grafana-dashboard.json` ("FAYA Golden Signals"). The app exposes
+`GET /api/health` (200 with `ok:true`; add `?deep=1` to ping the database).
 Dashboards cover API golden signals, web SSR latency, database connections, Redis memory and
 queues, disk and memory, certificate expiry, and login attempts.
 

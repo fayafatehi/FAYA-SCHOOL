@@ -259,6 +259,18 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
+## [Delivered] — 0.10.0 (Phase 10 — deployment readiness)
+
+Delivered 2026-12-23.
+
+- Deployment stack (P10-01/02/03): versioned `Dockerfile` (multi-stage Next.js standalone, non-root, HEALTHCHECK), `deploy/docker-compose.yml` (app + PostgreSQL 16 + Redis 7 + MinIO + Nginx + Prometheus + Grafana), `deploy/nginx.conf` (TLS/HSTS, auth rate-limit zones, websocket-safe live location, static caching), `.env.production.example`.
+- Monitoring (P10-06): `GET /api/health` (liveness + `?deep=1` database ping), `deploy/prometheus.yml` (blackbox + exporters), `deploy/alerts.yml` (full minimum alert set incl. backup-failure alert), `deploy/grafana-dashboard.json` (FAYA Golden Signals).
+- Backup automation (P10-05): `scripts/faya-backup.sh` (pg_dump/VACUUM INTO + checksum + retention, verified live on the SQLite path) scheduled via `deploy/systemd/faya-backup.{service,timer}`.
+- Data migration (P10-08): `docs/import-templates/students.csv` + `scripts/faya-import-students.mjs` (dry-run validation with class resolution and duplicate detection, transactional commit; verified 3/3 valid on template, 2 defect classes caught on a flawed file).
+- Provider swap gate (P9-12 support): `scripts/faya-switch-provider.js` (SQLite ↔ PostgreSQL, round-trip verified).
+- Runbooks (P10-04/07/09/14/15/16): `docs/GO_LIVE_CHECKLIST.md` (evidence-gated go-live), `docs/SUPPORT_PLAN.md` (support tiers, procedures, incident response, handover acceptance); DEPLOYMENT.md updated to reference the shipped artifacts.
+- Training (P10-10/11/12/13): `docs/USER_MANUAL.md` (bilingual) + `docs/TRAINING_GUIDE.md` (admin/IT/teacher/finance/parent session outlines with success criteria).
+
 ## [Delivered] — 0.9.0 (Phase 9 — Testing and Security)
 
 Delivered 2026-12-23.

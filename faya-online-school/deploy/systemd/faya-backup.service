@@ -1,0 +1,12 @@
+[Unit]
+Description=FAYA-Online-School nightly database backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Environment file must define DATABASE_URL, BACKUP_DIR, BACKUP_RETENTION_DAYS.
+EnvironmentFile=/etc/faya/backup.env
+ExecStart=/opt/faya/faya-online-school/scripts/faya-backup.sh
+# A failed backup alerts via node_systemd_unit_state (deploy/alerts.yml).
+LogLevelMax=notice
