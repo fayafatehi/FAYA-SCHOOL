@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
 
-    const where = {
+    const where: Prisma.StudentWhereInput = {
       schoolId: school.id,
       status: status ? status : undefined,
       currentClassRoomId: classId ? classId : undefined,
@@ -46,6 +47,15 @@ export async function GET(req: Request) {
             { studentNo: { contains: p.search } },
           ]
         : undefined,
+    }
+
+    // Phase 9 security remediation: parents may only see their own children
+    // (students:read is granted to PARENT for the guardian portal lookup).
+    if (g.session.roles.includes("PARENT") && g.session.roles.length === 1) {
+      const guardian = await db.guardian.findUnique({ where: { userId: g.session.sub } })
+      where.guardians = {
+        some: { guardian: { userId: guardian?.userId ?? "__none__" } },
+      }
     }
 
     const [total, rows] = await Promise.all([

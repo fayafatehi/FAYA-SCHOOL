@@ -1,0 +1,147 @@
+
+Running 22 tests using 1 worker
+
+(node:17894) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/auth.spec.ts:28:1 › login page renders the app title and the sign-in form (575ms)
+  ✓   2 [chromium] › e2e/auth.spec.ts:36:1 › wrong password shows an inline error and stays on /login (770ms)
+  ✓   3 [chromium] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible (1.4s)
+  ✓   4 [chromium] › e2e/auth.spec.ts:57:1 › sign out returns to /login (2.2s)
+  ✓   5 [chromium] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (672ms)
+  ✓   6 [chromium] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (3.5s)
+  ✓   7 [chromium] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (3.3s)
+  ✓   8 [chromium] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (3.7s)
+  ✓   9 [chromium] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (3.1s)
+  ✓  10 [chromium] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (876ms)
+  ✘  11 [chromium] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (15.7s)
+(node:18164) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  12 [chromium] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (retry #1) (802ms)
+  ✓  13 [chromium] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (retry #1) (4.4s)
+  ✓  14 [chromium] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (retry #1) (4.3s)
+  ✓  15 [chromium] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (retry #1) (4.5s)
+  ✓  16 [chromium] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (retry #1) (3.5s)
+  ✓  17 [chromium] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (retry #1) (1.3s)
+  ✘  18 [chromium] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (retry #1) (15.6s)
+(node:18398) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  19 [mobile] › e2e/auth.spec.ts:28:1 › login page renders the app title and the sign-in form (663ms)
+  ✓  20 [mobile] › e2e/auth.spec.ts:36:1 › wrong password shows an inline error and stays on /login (776ms)
+  -  21 [mobile] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible
+  ✓  22 [mobile] › e2e/auth.spec.ts:57:1 › sign out returns to /login (2.4s)
+  ✓  23 [mobile] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (615ms)
+  ✓  24 [mobile] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (3.5s)
+  ✓  25 [mobile] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (3.4s)
+  ✓  26 [mobile] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (3.8s)
+  ✓  27 [mobile] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (3.1s)
+  ✓  28 [mobile] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (1.8s)
+  ✘  29 [mobile] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (15.6s)
+(node:18669) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  30 [mobile] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (retry #1) (839ms)
+  ✓  31 [mobile] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (retry #1) (4.3s)
+  ✓  32 [mobile] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (retry #1) (3.9s)
+  ✓  33 [mobile] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (retry #1) (4.9s)
+  ✘  34 [mobile] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (retry #1) (17.9s)
+  -  35 [mobile] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (retry #1)
+  -  36 [mobile] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (retry #1)
+
+
+  1) [chromium] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login 
+
+    TimeoutError: page.waitForURL: Timeout 15000ms exceeded.
+    =========================== logs ===========================
+    waiting for navigation until "load"
+      navigated to "http://localhost:3000/dashboard"
+    ============================================================
+
+      61 |   test("unauthenticated portal access bounces to login", async ({ page }) => {
+      62 |     await page.goto("/dashboard")
+    > 63 |     await page.waitForURL(/login/, { timeout: 15_000 })
+         |                ^
+      64 |     await expect(page).toHaveURL(/login/)
+      65 |   })
+      66 | })
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:63:16
+
+    Error Context: e2e/artifacts/journeys-key-journeys-unau-f6c7a-tal-access-bounces-to-login-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: page.waitForURL: Timeout 15000ms exceeded.
+    =========================== logs ===========================
+    waiting for navigation until "load"
+      navigated to "http://localhost:3000/dashboard"
+    ============================================================
+
+      61 |   test("unauthenticated portal access bounces to login", async ({ page }) => {
+      62 |     await page.goto("/dashboard")
+    > 63 |     await page.waitForURL(/login/, { timeout: 15_000 })
+         |                ^
+      64 |     await expect(page).toHaveURL(/login/)
+      65 |   })
+      66 | })
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:63:16
+
+    Error Context: e2e/artifacts/journeys-key-journeys-unau-f6c7a-tal-access-bounces-to-login-chromium-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/artifacts/journeys-key-journeys-unau-f6c7a-tal-access-bounces-to-login-chromium-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/artifacts/journeys-key-journeys-unau-f6c7a-tal-access-bounces-to-login-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [mobile] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login 
+
+    TimeoutError: page.waitForURL: Timeout 15000ms exceeded.
+    =========================== logs ===========================
+    waiting for navigation until "load"
+      navigated to "http://localhost:3000/dashboard"
+    ============================================================
+
+      61 |   test("unauthenticated portal access bounces to login", async ({ page }) => {
+      62 |     await page.goto("/dashboard")
+    > 63 |     await page.waitForURL(/login/, { timeout: 15_000 })
+         |                ^
+      64 |     await expect(page).toHaveURL(/login/)
+      65 |   })
+      66 | })
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:63:16
+
+    Error Context: e2e/artifacts/journeys-key-journeys-unau-f6c7a-tal-access-bounces-to-login-mobile/error-context.md
+
+  3) [mobile] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal 
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    TimeoutError: page.waitForResponse: Timeout 15000ms exceeded while waiting for event "response"
+
+      11 |   for (let attempt = 0; attempt < 4; attempt++) {
+      12 |     await page.locator('button[type="submit"]').first().click()
+    > 13 |     const resp = await page.waitForResponse((r) => r.url().includes("/api/v1/auth/login"), { timeout: 15_000 })
+         |                             ^
+      14 |     if (resp.status() !== 429) break
+      15 |     await page.waitForTimeout(12_000)
+      16 |     await page.locator('input[type="email"]').fill(email)
+        at login (/home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:13:29)
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:52:5
+
+    Error Context: e2e/artifacts/journeys-key-journeys-pare-292e4-reaches-the-guardian-portal-mobile-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/artifacts/journeys-key-journeys-pare-292e4-reaches-the-guardian-portal-mobile-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/artifacts/journeys-key-journeys-pare-292e4-reaches-the-guardian-portal-mobile-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login 
+    [mobile] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login 
+  1 flaky
+    [mobile] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal 
+  1 skipped
+  18 passed (2.4m)

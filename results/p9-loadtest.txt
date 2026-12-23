@@ -1,0 +1,26 @@
+logging in actors (paced for the auth rate limit)...
+exam under load: English Online Quiz (cmxzg9hdf01ybpnbc0yfajktj)
+
+=== LATENCY PROFILE (25 sequential requests each) ===
+student /auth/me     n=25 p50=7ms p95=9ms max=10ms
+PASS  student /auth/me p95 < 1500ms — p95=9ms
+student /exams       n=25 p50=10ms p95=11ms max=13ms
+PASS  student /exams p95 < 1500ms — p95=11ms
+student /grades      n=25 p50=7ms p95=22ms max=29ms
+PASS  student /grades p95 < 1500ms — p95=22ms
+teacher /classes     n=25 p50=12ms p95=20ms max=26ms
+PASS  teacher /classes p95 < 1500ms — p95=20ms
+admin /students      n=25 p50=9ms p95=12ms max=21ms
+PASS  admin /students p95 < 1500ms — p95=12ms
+admin /finance       n=25 p50=8ms p95=9ms max=19ms
+PASS  admin /finance p95 < 1500ms — p95=9ms
+
+=== CONCURRENCY: 25 parallel mixed reads x 5 rounds ===
+PASS  no 5xx under concurrency
+PASS  concurrent p95 < 1500ms — n=125 p50=79ms p95=234ms max=322.21756999999707ms
+
+=== EXAM FLOW: 25 parallel attempt starts/reads on "English Online Quiz" ===
+PASS  exam flow no 5xx — 0 of 75 requests 5xx
+PASS  exam flow completes — 75 requests in 933ms
+
+RESULT: LOAD TEST PASS

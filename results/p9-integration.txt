@@ -1,0 +1,66 @@
+ok   login admin
+ok   login teacher
+ok   login student
+ok   login parent
+ok   student scope resolved
+ok   teacher employee found
+ok   parent children resolved
+ok   teacher class-subject in student's class
+
+--- workflow 1: admissions -> enrollment -> attendance
+ok   W1 application created (public form)
+ok   W1 NEW->APPROVED rejected (state machine)
+ok   W1 NEW->UNDER_REVIEW
+ok   W1 UNDER_REVIEW->APPROVED
+ok   W1 approved application enrolled
+ok   W1 roster includes enrolled student
+ok   W1 attendance session opened+marked
+ok   W1 session persisted SUBMITTED
+ok   W1 record for new student PRESENT
+ok   W1 record count == roster count
+ok   W1 session id stable
+
+--- workflow 2: grades
+     teacher exams:manage denied, creating as admin
+ok   W2 exam created by admin
+ok   W2 exam detail has attached questions
+ok   W2 exam totalScore synced to question points
+ok   W2 attempt started
+ok   W2 questions hide correct answers
+ok   W2 answers prepared for all questions
+ok   W2 answers saved
+ok   W2 attempt submitted + auto-graded
+ok   W2 grading queue shows the attempt
+ok   W2 teacher graded the attempt
+ok   W2 results published
+ok   W2 student sees published grade (bestScore)
+ok   W2 student grades list endpoint returns items[]
+
+--- workflow 3: finance
+ok   W3 invoice created
+ok   W3 parent sees own invoice (portal-scoped)
+ok   W3 parent submitted payment intent
+ok   W3 parent cannot confirm intent (finance:manage)
+ok   W3 finance confirmed intent
+ok   W3 invoice status reflects payment (PAID)
+ok   W3 receipt linked to invoice payment
+ok   W3 intent listed COMPLETED with receipt
+
+--- workflow 4: LMS
+ok   W4 teacher created course
+ok   W4 teacher created lesson
+ok   W4 student sees course lessons
+ok   W4 teacher created assignment
+ok   W4 student submitted assignment
+ok   W4 teacher sees submission in roster
+ok   W4 teacher graded submission
+ok   W4 student sees GRADED result
+
+--- workflow 5: communication
+ok   W5 broadcast sent to parents (IN_APP)
+ok   W5 recipient sees broadcast notification
+ok   W5 unread count increased
+ok   W5 notification marked read
+ok   W5 read notification left unread list
+
+P9-02 INTEGRATION PASSED (53 checks, 0 skipped)

@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { verifyCheckinToken, minutesSince } from "@/lib/qr"
+import { rateLimit } from "@/lib/rate-limit"
 
 const checkinSchema = z.object({
   token: z.string().min(10).max(200),
@@ -16,6 +17,13 @@ const checkinSchema = z.object({
  */
 export async function POST(req: Request) {
   return handle(async () => {
+    // Phase 9 remediation: throttle QR self check-in attempts (P9-03 warning).
+    const ip = getClientIp(req)
+    const limiter = rateLimit(`checkin:${ip}`, 30, 60_000)
+    if (!limiter.allowed) {
+      return fail("RATE_LIMITED", "Too many attempts. Try again later.", 429)
+    }
+
     const g = await guard(req)
     if (isGuardFailure(g)) return g.response
     if (!g.session.roles.includes("STUDENT")) {

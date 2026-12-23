@@ -7,10 +7,18 @@ import { defineConfig, devices } from "@playwright/test"
  */
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 30_000,
+  // Dev-mode tolerance: Next compiles each route on first hit, so keep generous
+  // budgets (60s per test, 10s expect polling) and one worker for file order.
+  timeout: 60_000,
   retries: 1,
+  expect: { timeout: 10_000 },
+  workers: 1,
+  fullyParallel: false,
+  outputDir: "./e2e/artifacts",
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    actionTimeout: 15_000,
+    navigationTimeout: 45_000,
     trace: "on-first-retry",
   },
   projects: [

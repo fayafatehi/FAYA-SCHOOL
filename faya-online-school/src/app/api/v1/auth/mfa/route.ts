@@ -7,6 +7,7 @@ import { verifyMfaToken, signSession, SESSION_COOKIE, MFA_COOKIE } from "@/lib/a
 import { verifyTotp } from "@/lib/auth/totp"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { fail, handle } from "@/lib/api"
+import { rateLimit } from "@/lib/rate-limit"
 import { ROLE_PERMISSIONS } from "@/lib/rbac"
 
 const schema = z.object({ code: z.string().trim().regex(/^\d{6}$/) })
@@ -23,6 +24,13 @@ function resolvePerms(roleKeys: string[]): string[] {
 
 export async function POST(req: Request) {
   return handle(async () => {
+    // Phase 9 remediation: throttle TOTP attempts (static scan P9-03 warning).
+    const ip = getClientIp(req)
+    const limiter = rateLimit(`mfa:${ip}`, 10, 60_000)
+    if (!limiter.allowed) {
+      return fail("RATE_LIMITED", "Too many attempts. Try again later.", 429)
+    }
+
     const jar = await cookies()
     const mfaToken = jar.get(MFA_COOKIE)?.value
     if (!mfaToken) return fail("MFA_EXPIRED", "MFA session expired, sign in again", 401)

@@ -259,6 +259,22 @@ authentication and RBAC, core administration). Later phases are listed as planne
 
 ---
 
+## [Delivered] — 0.9.0 (Phase 9 — Testing and Security)
+
+Delivered 2026-12-23.
+
+- Unit test expansion (P9-01): 30 Jest suites / 261 tests green — new suites for session token lifecycle (sign/verify, tamper + expiry rejection, MFA audience separation), API envelope and list-parameter contracts, QR document verification codes, exam viewer classification, CSV serialization.
+- Integration tests (P9-02): 53 checks across 5 end-to-end workflows — admissions→enrollment→attendance, exam create→online attempt→grading, invoice→payment intent→finance confirm, course→lesson→assignment→submission→grade, broadcast→notification delivery.
+- API contract tests (P9-03): static route-hygiene scan (136 routes: 100% handle()-wrapped, 100% zod-parsed mutations, 108/110 guard-protected with documented exemptions, rate-limit contract 4/4) plus a runtime envelope suite (57 checks: uniform ok/error shapes, pagination meta, 401/403/404/422 codes, security headers on pages and API).
+- E2E Playwright suite (P9-04/05/06): journeys for admin/teacher/parent/student sign-in and portal access, RTL/LTR flip verification, mobile Pixel-7 viewport checks (no horizontal overflow), verify-page negative case, unauthenticated bounce-to-login.
+- Permission matrix (P9-07): 12 seeded role users × 14 endpoints probed live against the invariant set — ALL PASS; parent scoping runtime check included.
+- Tenant isolation audit (P9-08): 42 files with schoolId filters, portal endpoints userId/student-scoped, platform tables permission-gated; single-school assumption documented.
+- Performance/load test (P9-09): six-endpoint latency profile (p95 ≤ 22 ms), 25-way concurrent mixed reads (p95 234 ms, no 5xx), concurrent examination flow (75 requests in 933 ms, no 5xx).
+- Backup/restore drill (P9-10): VACUUM INTO backup with integrity_check on backup and restored copy, row-count parity, orphan check, 5-backup retention (`scripts/faya-backup-drill.mjs`).
+- Security assessment + remediation (P9-11): findings and fixes recorded in docs/SECURITY.md §10 — security response headers on every route (CSP, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS), PARENT /students IDOR fixed (scoped to own children), rate limits added to auth/mfa and attendance/checkin, and /admin area role gate added (student/parent/teacher sessions are redirected to /portal instead of browsing the admin shell).
+- UAT preparation (P9-14): docs/UAT_PLAN.md with five rounds of bilingual staff test scripts and a defect triage guide.
+- Regression cycle (P9-13): full Jest suite + `tsc --noEmit` green after every remediation.
+
 ## [Delivered] — 0.8.0 (Phase 8 completion)
 
 Delivered 2026-12-23 (three-agent workflow).

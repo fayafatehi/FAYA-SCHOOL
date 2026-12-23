@@ -395,6 +395,63 @@ A full runbook is planned for 1.0.0. Interim guidance:
 
 ---
 
-## 10. Document Control
+## 10. Phase 9 Security Assessment (2026-12-23)
+
+Scope: full codebase audit + live probing of the running preview build. Method:
+(1) static scans — route hygiene scan (`scripts/p9-contract-static.js`: auth, input
+validation, error handling, rate-limit contract on all 136 routes), session/cookie
+review, upload handling review, tenant-isolation scan (schoolId/user scoping);
+(2) runtime probes — permission matrix across all 12 seeded roles × 14 endpoints
+(`scripts/faya-perm-matrix.js`), envelope/contract suite (`scripts/p9-contract.js`,
+57 checks), 5 critical-workflow integration flows (`scripts/p9-integration.js`,
+53 checks), concurrency load (`scripts/faya-loadtest.mjs`).
+
+### 10.1 Findings and remediation (all fixed in this phase)
+
+| # | Severity | Finding | Remediation |
+| --- | --- | --- | --- |
+| F-1 | High | `GET /api/v1/students` returned the whole school roster to any session holding `students:read` — PARENT sessions could enumerate all students including guardian phone numbers (IDOR) | Route now scopes parent sessions to their own children via the `StudentGuardian`→`Guardian.userId` link; enforced by runtime check in the permission matrix (parent=5 rows vs admin=40) |
+| F-2 | Medium | No security response headers (CSP, frame, sniffing, referrer) | Baseline headers added for every route in `next.config.ts`: CSP (self-restricting, Next-compatible), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geo off), HSTS |
+| F-3 | Medium | `POST /api/v1/auth/mfa` (TOTP verification) and `POST /api/v1/attendance/checkin` (QR self check-in) had no rate limiting — brute-forceable | `rateLimit()` added: mfa 10/min/IP, checkin 30/min/IP; static scan contract now 4/4 |
+| F-4 | Low | Two mutating routes authenticated via raw `getSession()` instead of `guard()` | Verified both are intentional (logout cookie-clear; notifications read-all for own session); documented in the route-hygiene exemption list |
+| F-5 | High | `/admin/*` layout gated authentication only — teacher/student/parent sessions could browse the entire admin UI shell (APIs still enforced permissions, so data stayed protected) | `src/app/admin/layout.tsx` now bounces portal-only roles (STUDENT/PARENT/TEACHER) to `/portal`; verified live (teacher → 307 /portal, admin → 200) and locked by an e2e regression test |
+
+### 10.2 Controls verified working (no change needed)
+
+- **Sessions**: HS256 JWT in httpOnly/SameSite=Lax cookie, `secure` in production,
+  8 h TTL, tamper rejection verified by unit test (`tests/session.test.ts`).
+- **Account lockout**: 5 failed logins → 15 min lock; login rate limit 10/min/IP
+  (observed live during testing — the matrix tool itself was throttled).
+- **MFA**: TOTP (RFC 6238) for privileged roles, 5-minute staging token, now rate-limited.
+- **RBAC**: 12 roles, permission keys checked per route via `guard(req, perm)`; the
+  live matrix confirmed deny-by-default for cross-domain access (e.g. teacher↔HR,
+  accountant↔grades, admission↔finance) and by-design exceptions (PRINCIPAL
+  `hr:read`, SCHOOL_ADMIN `hr:*`) matching `src/lib/rbac.ts`.
+- **Input validation**: 110/110 mutating routes zod-parse their bodies; list params
+  clamped (pageSize ≤ 100); upload endpoints enforce 10 MB cap + MIME allowlist +
+  ownership checks.
+- **SQL injection**: all data access via Prisma parameterized queries; no raw
+  string interpolation found.
+- **Tenant isolation**: 42 files scope by `schoolId`; portal endpoints scope by
+  userId/student/employee; platform-level tables (users, roles, reports) are
+  permission-gated. Single-school deployment assumption documented for those tables.
+- **Audit trail**: sensitive mutations write `AuditLog` entries with actor + IP.
+- **QR/document codes**: HMAC-signed with AUTH_SECRET, Crockford base32, tamper
+  rejection verified by unit tests (`tests/verify-docs.test.ts`).
+
+### 10.3 Residual recommendations (pre-production)
+
+1. Replace the baseline CSP with nonce-based `script-src` once on a stable build.
+2. Add `middleware.ts` for centralized auth redirects (currently per-page checks).
+3. Add `schoolId` scoping to users/roles/reports queries when multi-tenant
+   deployment begins (schema already carries School + schoolId everywhere).
+4. Rotate `AUTH_SECRET` and all demo credentials before go-live; store in a
+   managed secret store (see §7.1).
+5. Move upload storage from local disk to the S3-compatible object storage
+   provisioned for production.
+
+---
+
+## 11. Document Control
 
 - Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.

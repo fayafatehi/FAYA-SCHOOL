@@ -13,6 +13,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const session = await getSession()
   if (!session) redirect("/login?next=/admin")
 
+  // Phase 9 security remediation (F-5): the admin area is staff-only. Portal-only
+  // roles (student/parent/teacher) are bounced to their portal — previously any
+  // authenticated session could browse the admin shell.
+  const PORTAL_ONLY_ROLES = new Set(["STUDENT", "PARENT", "TEACHER"])
+  if (session.roles.length > 0 && session.roles.every((r) => PORTAL_ONLY_ROLES.has(r))) {
+    redirect("/portal")
+  }
+
   const [school, notifications] = await Promise.all([
     db.school.findFirst(),
     db.notification.findMany({

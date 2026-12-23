@@ -1,0 +1,70 @@
+probe ids: {
+  termId: 'cmxzg9gts009gpnbckhnuzkpd',
+  classSubjectId: 'cmxzg9gus00c0pnbc4r8s32tx',
+  teacherCsId: 'cmxzg9gux00cgpnbcgzgh3pxc',
+  ownStudentId: 'cmxzg9gwi00i4pnbc4vn7ck1b',
+  childStudentId: 'cmxzg9gwi00i4pnbc4vn7ck1b',
+  anyStudentId: 'cmxzg9gwi00i4pnbc4vn7ck1b'
+}
+ROLE              auth/me      students     admissions   classes      grades       attendance/s finance      finance/stat hr/salaries  hr/payroll-r library/book exams        events       notification 
+SUPER_ADMIN       ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        
+SCHOOL_ADMIN      ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        
+PRINCIPAL         ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        DENY         DENY         ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        
+ACADEMIC_MANAGER  ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        ALLOW        DENY         DENY         DENY         DENY         ALLOW        ALLOW        ALLOW        ALLOW        
+TEACHER           ALLOW        ALLOW        DENY         ALLOW        ALLOW        ALLOW        DENY         DENY         DENY         DENY         DENY         ALLOW        ALLOW        ALLOW        
+STUDENT           ALLOW        DENY         DENY         DENY         ALLOW        DENY         DENY         DENY         DENY         DENY         DENY         ALLOW        ALLOW        ALLOW        
+PARENT            ALLOW        ALLOW        DENY         DENY         ALLOW        ALLOW        ALLOW        ALLOW        DENY         DENY         DENY         ALLOW        ALLOW        ALLOW        
+ACCOUNTANT        ALLOW        ALLOW        DENY         DENY         DENY         DENY         ALLOW        ALLOW        DENY         DENY         DENY         DENY         DENY         ALLOW        
+ADMISSION_OFFICER ALLOW        ALLOW        ALLOW        DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         ALLOW        
+HR_MANAGER        ALLOW        DENY         DENY         DENY         DENY         DENY         DENY         DENY         ALLOW        ALLOW        DENY         DENY         DENY         ALLOW        
+LIBRARIAN         ALLOW        ALLOW        DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         ALLOW        DENY         DENY         ALLOW        
+IT_SUPPORT        ALLOW        DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         DENY         ALLOW        
+
+=== INVARIANT CHECKS ===
+PASS  SUPER_ADMIN students expect=allow actual=ALLOW
+PASS  SUPER_ADMIN finance expect=allow actual=ALLOW
+PASS  SUPER_ADMIN hr/salaries expect=allow actual=ALLOW
+PASS  SUPER_ADMIN library/books expect=allow actual=ALLOW
+PASS  SUPER_ADMIN admissions expect=allow actual=ALLOW
+PASS  SUPER_ADMIN grades expect=allow actual=ALLOW
+PASS  SCHOOL_ADMIN students expect=allow actual=ALLOW
+PASS  SCHOOL_ADMIN finance expect=allow actual=ALLOW
+PASS  SCHOOL_ADMIN admissions expect=allow actual=ALLOW
+PASS  SCHOOL_ADMIN hr/salaries expect=allow actual=ALLOW
+PASS  PRINCIPAL students expect=allow actual=ALLOW
+PASS  PRINCIPAL grades expect=allow actual=ALLOW
+PASS  PRINCIPAL hr/salaries expect=allow actual=ALLOW
+PASS  PRINCIPAL finance/statements expect=deny actual=DENY
+PASS  ACADEMIC_MANAGER grades expect=allow actual=ALLOW
+PASS  ACADEMIC_MANAGER exams expect=allow actual=ALLOW
+PASS  ACADEMIC_MANAGER hr/salaries expect=deny actual=DENY
+PASS  TEACHER grades expect=allow actual=ALLOW
+PASS  TEACHER hr/salaries expect=deny actual=DENY
+PASS  TEACHER finance/statements expect=deny actual=DENY
+PASS  STUDENT students expect=deny actual=DENY
+PASS  STUDENT hr/salaries expect=deny actual=DENY
+PASS  STUDENT finance expect=deny actual=DENY
+PASS  STUDENT admissions expect=deny actual=DENY
+PASS  STUDENT grades expect=allow actual=ALLOW
+PASS  PARENT hr/salaries expect=deny actual=DENY
+PASS  PARENT admissions expect=deny actual=DENY
+PASS  PARENT grades expect=allow actual=ALLOW
+PASS  ACCOUNTANT finance expect=allow actual=ALLOW
+PASS  ACCOUNTANT finance/statements expect=allow actual=ALLOW
+PASS  ACCOUNTANT hr/salaries expect=deny actual=DENY
+PASS  ACCOUNTANT grades expect=deny actual=DENY
+PASS  ADMISSION_OFFICER admissions expect=allow actual=ALLOW
+PASS  ADMISSION_OFFICER hr/salaries expect=deny actual=DENY
+PASS  ADMISSION_OFFICER finance expect=deny actual=DENY
+PASS  HR_MANAGER hr/salaries expect=allow actual=ALLOW
+PASS  HR_MANAGER hr/payroll-runs expect=allow actual=ALLOW
+PASS  HR_MANAGER grades expect=deny actual=DENY
+PASS  LIBRARIAN library/books expect=allow actual=ALLOW
+PASS  LIBRARIAN hr/salaries expect=deny actual=DENY
+PASS  LIBRARIAN grades expect=deny actual=DENY
+PASS  IT_SUPPORT hr/salaries expect=deny actual=DENY
+PASS  IT_SUPPORT finance expect=deny actual=DENY
+PASS  IT_SUPPORT students expect=deny actual=DENY
+PASS  PARENT /students scoped to own children: parent=5 admin=40
+
+RESULT: ALL INVARIANTS PASS

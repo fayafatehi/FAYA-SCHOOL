@@ -1,0 +1,228 @@
+
+Running 20 tests using 1 worker
+
+(node:14586) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/auth.spec.ts:28:1 › login page renders the app title and the sign-in form (632ms)
+  ✓   2 [chromium] › e2e/auth.spec.ts:36:1 › wrong password shows an inline error and stays on /login (762ms)
+  ✓   3 [chromium] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible (1.7s)
+  ✓   4 [chromium] › e2e/auth.spec.ts:53:1 › sign out returns to /login (2.0s)
+  ✓   5 [chromium] › e2e/journeys.spec.ts:13:3 › key journeys › public login page renders in both locales (628ms)
+  ✘   6 [chromium] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard (6.3s)
+  -   7 [chromium] › e2e/journeys.spec.ts:27:3 › key journeys › teacher signs in and reaches their dashboard
+  -   8 [chromium] › e2e/journeys.spec.ts:32:3 › key journeys › parent signs in and reaches the guardian portal
+  -   9 [chromium] › e2e/journeys.spec.ts:37:3 › key journeys › verify page rejects a malformed document code
+  -  10 [chromium] › e2e/journeys.spec.ts:42:3 › key journeys › unauthenticated portal access bounces to login
+(node:14752) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  11 [chromium] › e2e/journeys.spec.ts:13:3 › key journeys › public login page renders in both locales (retry #1) (836ms)
+  ✘  12 [chromium] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard (retry #1) (7.2s)
+  -  13 [chromium] › e2e/journeys.spec.ts:27:3 › key journeys › teacher signs in and reaches their dashboard (retry #1)
+  -  14 [chromium] › e2e/journeys.spec.ts:32:3 › key journeys › parent signs in and reaches the guardian portal (retry #1)
+  -  15 [chromium] › e2e/journeys.spec.ts:37:3 › key journeys › verify page rejects a malformed document code (retry #1)
+  -  16 [chromium] › e2e/journeys.spec.ts:42:3 › key journeys › unauthenticated portal access bounces to login (retry #1)
+(node:14850) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  17 [mobile] › e2e/auth.spec.ts:28:1 › login page renders the app title and the sign-in form (571ms)
+  ✓  18 [mobile] › e2e/auth.spec.ts:36:1 › wrong password shows an inline error and stays on /login (769ms)
+  ✘  19 [mobile] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible (6.4s)
+(node:14969) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  20 [mobile] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible (retry #1) (7.3s)
+(node:15055) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  21 [mobile] › e2e/auth.spec.ts:53:1 › sign out returns to /login (2.0s)
+  ✓  22 [mobile] › e2e/journeys.spec.ts:13:3 › key journeys › public login page renders in both locales (503ms)
+  ✘  23 [mobile] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard (20.7s)
+  -  24 [mobile] › e2e/journeys.spec.ts:27:3 › key journeys › teacher signs in and reaches their dashboard
+  -  25 [mobile] › e2e/journeys.spec.ts:32:3 › key journeys › parent signs in and reaches the guardian portal
+  -  26 [mobile] › e2e/journeys.spec.ts:37:3 › key journeys › verify page rejects a malformed document code
+  -  27 [mobile] › e2e/journeys.spec.ts:42:3 › key journeys › unauthenticated portal access bounces to login
+(node:15171) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  28 [mobile] › e2e/journeys.spec.ts:13:3 › key journeys › public login page renders in both locales (retry #1) (734ms)
+  ✘  29 [mobile] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard (retry #1) (7.1s)
+  -  30 [mobile] › e2e/journeys.spec.ts:27:3 › key journeys › teacher signs in and reaches their dashboard (retry #1)
+  -  31 [mobile] › e2e/journeys.spec.ts:32:3 › key journeys › parent signs in and reaches the guardian portal (retry #1)
+  -  32 [mobile] › e2e/journeys.spec.ts:37:3 › key journeys › verify page rejects a malformed document code (retry #1)
+  -  33 [mobile] › e2e/journeys.spec.ts:42:3 › key journeys › unauthenticated portal access bounces to login (retry #1)
+
+
+  1) [chromium] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /dashboard/
+    Received string:  "http://localhost:3000/admin"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en" dir="ltr" class="light">…</html>
+           - unexpected value "http://localhost:3000/admin"
+
+
+      21 |   test("admin signs in and reaches the dashboard", async ({ page }) => {
+      22 |     await login(page, "admin@faya.school", "Faya@2026")
+    > 23 |     await expect(page).toHaveURL(/dashboard/)
+         |                        ^
+      24 |     await expect(page.locator("body")).toContainText(/FAYA|لوحة|Dashboard|dashboard/i)
+      25 |   })
+      26 |
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:23:24
+
+    Error Context: test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /dashboard/
+    Received string:  "http://localhost:3000/admin"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en" dir="ltr" class="light">…</html>
+           - unexpected value "http://localhost:3000/admin"
+
+
+      21 |   test("admin signs in and reaches the dashboard", async ({ page }) => {
+      22 |     await login(page, "admin@faya.school", "Faya@2026")
+    > 23 |     await expect(page).toHaveURL(/dashboard/)
+         |                        ^
+      24 |     await expect(page.locator("body")).toContainText(/FAYA|لوحة|Dashboard|dashboard/i)
+      25 |   })
+      26 |
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:23:24
+
+    Error Context: test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-chromium-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-chromium-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [mobile] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible ───────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  locator('aside').getByText('School Management')
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" locator('aside').getByText('School Management') with timeout 5000ms
+      - waiting for locator('aside').getByText('School Management')
+        14 × locator resolved to <div class="text-white/60 text-[11px]">School Management</div>
+           - unexpected value "hidden"
+
+
+      45 |   await expect(page).toHaveURL(/\/admin/)
+      46 |   // Desktop sidebar (aside, hidden md:flex) with the "School Management" tagline.
+    > 47 |   await expect(page.locator("aside").getByText("School Management")).toBeVisible()
+         |                                                                      ^
+      48 |   // Nav is really rendered (first entry is the Dashboard link).
+      49 |   await expect(page.locator("aside").getByRole("link", { name: "Dashboard" })).toBeVisible()
+      50 |   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+        at /home/z/my-project/faya-school/faya-online-school/e2e/auth.spec.ts:47:70
+
+    Error Context: test-results/auth-admin-login-lands-on-admin-with-the-sidebar-visible-mobile/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  locator('aside').getByText('School Management')
+    Expected: visible
+    Received: hidden
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeVisible" locator('aside').getByText('School Management') with timeout 5000ms
+      - waiting for locator('aside').getByText('School Management')
+        13 × locator resolved to <div class="text-white/60 text-[11px]">School Management</div>
+           - unexpected value "hidden"
+
+
+      45 |   await expect(page).toHaveURL(/\/admin/)
+      46 |   // Desktop sidebar (aside, hidden md:flex) with the "School Management" tagline.
+    > 47 |   await expect(page.locator("aside").getByText("School Management")).toBeVisible()
+         |                                                                      ^
+      48 |   // Nav is really rendered (first entry is the Dashboard link).
+      49 |   await expect(page.locator("aside").getByRole("link", { name: "Dashboard" })).toBeVisible()
+      50 |   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible()
+        at /home/z/my-project/faya-school/faya-online-school/e2e/auth.spec.ts:47:70
+
+    Error Context: test-results/auth-admin-login-lands-on-admin-with-the-sidebar-visible-mobile-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/auth-admin-login-lands-on-admin-with-the-sidebar-visible-mobile-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/auth-admin-login-lands-on-admin-with-the-sidebar-visible-mobile-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [mobile] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard 
+
+    TimeoutError: page.waitForURL: Timeout 20000ms exceeded.
+    =========================== logs ===========================
+    waiting for navigation until "load"
+    ============================================================
+
+       7 |   await page.locator('input[type="password"]').fill(password)
+       8 |   await page.locator('button[type="submit"]').first().click()
+    >  9 |   await page.waitForURL(/dashboard|admin|parent|portal|teacher/, { timeout: 20_000 })
+         |              ^
+      10 | }
+      11 |
+      12 | test.describe.serial("key journeys", () => {
+        at login (/home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:9:14)
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:22:5
+
+    Error Context: test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-mobile/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /dashboard/
+    Received string:  "http://localhost:3000/admin"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 5000ms
+        14 × locator resolved to <html lang="en" dir="ltr" class="light">…</html>
+           - unexpected value "http://localhost:3000/admin"
+
+
+      21 |   test("admin signs in and reaches the dashboard", async ({ page }) => {
+      22 |     await login(page, "admin@faya.school", "Faya@2026")
+    > 23 |     await expect(page).toHaveURL(/dashboard/)
+         |                        ^
+      24 |     await expect(page.locator("body")).toContainText(/FAYA|لوحة|Dashboard|dashboard/i)
+      25 |   })
+      26 |
+        at /home/z/my-project/faya-school/faya-online-school/e2e/journeys.spec.ts:23:24
+
+    Error Context: test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-mobile-retry1/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-mobile-retry1/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/journeys-key-journeys-admi-42c33-n-and-reaches-the-dashboard-mobile-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [chromium] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard 
+    [mobile] › e2e/auth.spec.ts:42:1 › admin login lands on /admin with the sidebar visible ────────
+    [mobile] › e2e/journeys.spec.ts:21:3 › key journeys › admin signs in and reaches the dashboard ─
+  8 did not run
+  9 passed (1.2m)

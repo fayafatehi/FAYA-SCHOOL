@@ -1,0 +1,60 @@
+ok   401 envelope (no cookie)
+ok   401 is JSON UNAUTHENTICATED (not HTML/stack)
+ok   401 envelope on list endpoint (no cookie)
+ok   login envelope admin
+ok   login admin
+ok   login envelope teacher
+ok   login teacher
+ok   login envelope student
+ok   login student
+ok   login envelope parent
+ok   login parent
+ok   401 envelope (bad password)
+ok   envelope admin /api/v1/auth/me
+ok   envelope admin /api/v1/terms
+ok   envelope admin /api/v1/classes
+ok   envelope admin /api/v1/subjects
+ok   envelope admin /api/v1/students?pageSize=5
+ok   list meta admin /api/v1/students?pageSize=5
+ok   envelope admin /api/v1/staff?pageSize=5
+ok   list meta admin /api/v1/staff?pageSize=5
+ok   envelope admin /api/v1/admissions?pageSize=5
+ok   list meta admin /api/v1/admissions?pageSize=5
+ok   envelope admin /api/v1/finance?kind=invoices&pageSize=5
+ok   list meta admin /api/v1/finance?kind=invoices&pageSize=5
+ok   envelope admin /api/v1/question-bank?pageSize=5
+ok   list meta admin /api/v1/question-bank?pageSize=5
+ok   envelope admin /api/v1/attendance/summary
+ok   envelope teacher /api/v1/assignments
+ok   envelope teacher /api/v1/exams
+ok   envelope student /api/v1/courses
+ok   envelope student /api/v1/exams
+ok   envelope student /api/v1/notifications
+ok   envelope parent /api/v1/portal/summary
+ok   envelope parent /api/v1/finance?kind=invoices
+ok   envelope student /api/v1/assignments
+ok   notifications items array (no meta by design)
+ok   403 envelope parent POST /students
+ok   403 code FORBIDDEN
+ok   403 envelope teacher POST /finance?kind=invoice
+ok   403 envelope student POST /users
+ok   422 envelope POST /sessions {}
+ok   422 code VALIDATION_ERROR + zod details
+ok   422 envelope public POST /admissions invalid
+ok   422 envelope POST /question-bank invalid enum
+ok   404 envelope unknown student id
+ok   404 code NOT_FOUND
+ok   404 envelope unknown exam id
+ok   404 envelope public verify bogus code
+DEVIATION unknown /api/v1/* route — Next returns 404 text/html (HTML), not the JSON envelope — documented deviation, not fixable app-side
+ok   unknown route is 404 non-envelope HTML (documented)
+ok   header X-Frame-Options=DENY on /login
+ok   header X-Content-Type-Options=nosniff on /login
+ok   header Referrer-Policy=strict-origin-when-cross-origin on /login
+ok   header CSP present on /login
+ok   header X-Frame-Options=DENY on API route
+ok   header X-Content-Type-Options=nosniff on API route
+ok   header Referrer-Policy=strict-origin-when-cross-origin on API route
+ok   header CSP present on API route
+deviation: unknown /api/v1/* route: Next returns 404 text/html (HTML), not the JSON envelope — documented deviation, not fixable app-side
+P9-03 CONTRACT PASSED (57 checks, 0 skipped, 1 deviation)

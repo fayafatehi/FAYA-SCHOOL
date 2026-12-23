@@ -1,0 +1,23 @@
+
+Running 14 tests using 1 worker
+
+(node:19876) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (654ms)
+  ✓   2 [chromium] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (3.5s)
+  ✓   3 [chromium] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (3.5s)
+  ✓   4 [chromium] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (3.8s)
+  ✓   5 [chromium] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (3.1s)
+  ✓   6 [chromium] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (902ms)
+  ✓   7 [chromium] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (698ms)
+(node:20080) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   8 [mobile] › e2e/journeys.spec.ts:25:3 › key journeys › public login page renders in both locales (606ms)
+  ✓   9 [mobile] › e2e/journeys.spec.ts:33:3 › key journeys › admin signs in and reaches the dashboard (3.5s)
+  ✓  10 [mobile] › e2e/journeys.spec.ts:39:3 › key journeys › teacher signs in and reaches their dashboard (3.4s)
+  ✓  11 [mobile] › e2e/journeys.spec.ts:44:3 › key journeys › teacher visiting /admin is bounced to the portal (F-5 regression) (3.7s)
+  ✓  12 [mobile] › e2e/journeys.spec.ts:51:3 › key journeys › parent signs in and reaches the guardian portal (3.5s)
+  ✓  13 [mobile] › e2e/journeys.spec.ts:56:3 › key journeys › verify page rejects a malformed document code (1.5s)
+  ✓  14 [mobile] › e2e/journeys.spec.ts:61:3 › key journeys › unauthenticated portal access bounces to login (664ms)
+
+  14 passed (34.6s)
