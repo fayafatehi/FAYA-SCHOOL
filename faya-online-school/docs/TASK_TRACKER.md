@@ -335,14 +335,17 @@ Phase weeks 27-32 · Milestones M9, M10 · Status: **In progress** — AI-Agent 
 
 ## 14. Future Backlog (Release 2 and Later)
 
-These items are out of scope for Release 1 per the specification (mobile roadmap and future advanced features). They remain unchecked until formally scheduled.
+These items were out of scope for Release 1 per the specification. FUT-06 was
+scheduled on 2026-12-23 by owner instruction (repeated "commit and push and keep
+going" after RC1 completion with no open Release 1 items) and is being delivered in
+batches; the rest remain unchecked until scheduled.
 
 - [ ] FUT-01 | FAYA Parent mobile app (React Native with Expo) | AI Agent | Planned
 - [ ] FUT-02 | FAYA Student mobile app (React Native with Expo) | AI Agent | Planned
 - [ ] FUT-03 | Mobile push notifications and biometric authentication | AI Agent | Planned
-- [ ] FUT-04 | AI-powered student learning assistant | AI Agent | Planned
+- [ ] FUT-04 | AI-powered student learning assistant | AI Agent | Planned — will consume FUT-06 difficulty signals as context
 - [ ] FUT-05 | AI-generated quizzes and AI-assisted lesson planning | AI Agent | Planned
-- [ ] FUT-06 | Intelligent performance analytics and early difficulty identification | AI Agent | Planned
+- [~] FUT-06 | Intelligent performance analytics and early difficulty identification | AI Agent | **Scheduled 2026-12-23 — batch 1 DELIVERED** (scoring engine `src/lib/early-warning.ts` with 5 documented signals/weights, role-scoped `GET /api/v1/analytics/early-warning` reusing portal scoping helpers, 12 unit tests; live-verified admin 41 / parent 5 / student self scoping). Batch 2 planned: admin analytics dashboard section + teacher/parent portal cards (bilingual), batch 3: notification hooks for HIGH risk.
 - [ ] FUT-07 | Voice-based Arabic learning assistant | AI Agent | Planned
 - [ ] FUT-08 | Automated timetable optimization and smart attendance analytics | AI Agent | Planned
 - [ ] FUT-09 | Gamification, achievement badges, and digital student portfolios | AI Agent | Planned

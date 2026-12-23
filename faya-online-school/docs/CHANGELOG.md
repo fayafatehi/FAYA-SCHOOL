@@ -1,5 +1,32 @@
 # Changelog
 
+## [Delivered] — 0.11.0 (Release 2 batch 1: FUT-06 early-warning engine)
+
+Delivered 2026-12-23. FUT-06 scheduled by owner instruction after RC1 completion
+(recorded in TASK_TRACKER §14).
+
+- **Scoring engine** `src/lib/early-warning.ts`: pure, deterministic,
+  explainable — 5 documented signals (low attendance, overdue assignments with
+  a point cap, missing-submission ratio, grade decline vs overall, low
+  average) with exported thresholds/weights and stable signal ordering; every
+  signal carries its observed value, threshold and point contribution so the
+  UI can render bilingual explanations.
+- **Role-scoped API** `GET /api/v1/analytics/early-warning` (permission
+  `grades:read`): STUDENT → self, PARENT → linked children only, TEACHER →
+  their classes (via the portal scoping helpers), admin family → all active
+  students capped at 200, strongest signals first. Metrics gathered in three
+  batched queries (30-day attendance, all grade records, 90-day past-due
+  assignments with submissions).
+- **12 unit tests** (`tests/early-warning.test.ts`): thresholds, boundaries
+  (50 HIGH / 25 MEDIUM / strict-greater rules), caps, null-data behavior,
+  cumulative worst case = 125 points HIGH.
+- **Live verification:** admin sees 41 students (3 MEDIUM, riskiest first),
+  parent exactly their 5 children, student exactly self. Full gates: 31/31
+  suites, 273/273 tests, tsc clean, contract 57/57 with 0 deviations, e2e
+  smoke 5/5.
+- Batch 2 (next): admin analytics dashboard section + bilingual teacher/parent
+  portal cards; batch 3: HIGH-risk notification hooks.
+
 ## [Delivered] — 0.10.4 (last contract deviation closed)
 
 Delivered 2026-12-23.
