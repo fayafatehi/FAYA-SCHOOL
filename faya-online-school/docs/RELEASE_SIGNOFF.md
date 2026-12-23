@@ -24,7 +24,7 @@ is claimed without a recorded result.
 | --- | --- | --- |
 | Unit tests | `npx jest` | 30/30 suites, 261/261 tests PASS |
 | Type safety | `npx tsc --noEmit` | clean |
-| API contract (live) | `scripts/p9-contract.js` vs running app | 57/57 PASS (1 documented deviation: unknown paths → HTML 404, framework-level) |
+| API contract (live) | `scripts/p9-contract.js` vs running app | 57/57 PASS, **0 deviations** (unknown `/api/v1/*` paths return the JSON envelope via the catch-all route — deviation closed 2026-12-23) |
 | Contract (static) | `scripts/p9-contract-static.js` | 0 violations, 0 warnings |
 | Integration workflows | `scripts/p9-integration.js` (SQLite profile) | 53/53 PASS — admissions→enrollment→attendance, exam create→attempt→grade, invoice→payment→confirm, course→lesson→assignment→grade, broadcast→notification |
 | **PostgreSQL swap gate** | schema switched, `prisma db push` + seed on real PostgreSQL 17, app on PG | integration 53/53 PASS, contract 57/57 PASS, deep health `database ok` |
@@ -40,8 +40,9 @@ is claimed without a recorded result.
 
 ## 2. Known deviations and accepted limitations
 
-1. Unknown `/api/v1/*` paths return HTML 404, not the JSON envelope — Next.js
-   framework-level behavior, documented (contract suite reports it as a deviation).
+1. ~~Unknown `/api/v1/*` paths return HTML 404, not the JSON envelope~~ — CLOSED
+   2026-12-23: catch-all `src/app/api/v1/[...path]/route.ts` now returns the uniform
+   envelope; contract suite reports 0 deviations.
 2. Antivirus scanning of uploads is a go-live checklist item, not yet wired (ClamAV or
    storage-side scanning before student/staff uploads open).
 3. WAL archiving (RPO below 24 h) planned for 1.0.1; current RPO 24 h via nightly dumps.

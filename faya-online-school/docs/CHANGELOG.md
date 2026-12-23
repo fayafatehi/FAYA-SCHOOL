@@ -1,5 +1,20 @@
 # Changelog
 
+## [Delivered] — 0.10.4 (last contract deviation closed)
+
+Delivered 2026-12-23.
+
+- **Catch-all API envelope:** new `src/app/api/v1/[...path]/route.ts` returns the uniform
+  REST envelope (`{ ok:false, error:{code:"NOT_FOUND",...} }`) for unknown `/api/v1/*`
+  paths — previously the framework returned HTML there, the one documented contract
+  deviation. Concrete routes always take precedence; existing endpoints unaffected.
+- Contract suite now **57/57 PASS with 0 deviations** (was 57/57 + 1 deviation).
+- Regression: tsc clean, e2e smoke 5/5, known paths still 401 unauthenticated.
+- Environment note (sandbox ops, not code): after a workspace recycle the untracked
+  `.env` must be recreated from `.env.example`; the committed relative
+  `file:./db/custom.db` resolves against `prisma/`, so use an absolute path for local
+  runs (e.g. `file:/home/z/my-project/faya-school/db/custom.db`).
+
 ## [Delivered] — 0.10.3 (RC hardening: session-trust fix)
 
 Delivered 2026-12-23.
