@@ -1,5 +1,23 @@
 # Changelog
 
+## [Delivered] — 0.10.2 (Release candidate 1.0.0 RC1)
+
+Delivered 2026-12-23.
+
+- **P9-15 AI share delivered:** `docs/RELEASE_NOTES.md` — bilingual release notes
+  covering every module that ships in 1.0.0 (platform, academics, LMS/exams, finance/HR/
+  library/transport, communication, security/operations), verified quality gates, and
+  known limitations.
+- `docs/RELEASE_SIGNOFF.md` — evidence-based RC package: all automated gates with their
+  recorded results (unit 30/30 suites + 261/261 tests, tsc clean, contract 57/57 live +
+  static 0 violations, integration 53/53 on SQLite **and** real PostgreSQL 17, e2e smoke
+  5/5, permission matrix ALL PASS, load profile, backup/restore drills, health probes),
+  documented deviations, outstanding school-side blockers, and a three-signature
+  sign-off block.
+- Final RC sanity on the release commit: e2e smoke 5/5 PASS (7.3 s), Jest 30/30 +
+  261/261, tsc clean, deep health ok.
+- Tracker: P9-15 → Prepared (awaiting school owner + IT signatures).
+
 ## [Delivered] — 0.10.1 (PostgreSQL swap gate closed)
 
 Delivered 2026-12-23.

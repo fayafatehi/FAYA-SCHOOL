@@ -298,7 +298,7 @@ Phase weeks 24-26 · Milestone M8 · Status: **Complete** (2026-12-23) — remai
 - [x] P9-12 | Preview-to-production stack swap validation: PostgreSQL and Redis profiles pass the integration suite | AI Agent | Done (2026-12-23) — schema switched to PostgreSQL via scripts/faya-switch-provider.js, `prisma db push` + full seed on a real PostgreSQL 17 (embedded binaries), app booted on PG and the gate re-run live: P9-02 integration 53/53 PASS, P9-03 contract 57/57 PASS (+static 0 violations), deep health `database ok`. Redis not exercised: the current Next.js build has no Redis dependency (it enters with the NestJS swap). Provider-switch regex bug found and fixed during the run (comment line shadowed the datasource match); SQLite profile restored and re-verified
 - [x] P9-13 | Defect triage and regression cycle | AI Agent | Done — defects found and fixed during the campaign: PARENT /students IDOR (F-1), missing security headers (F-2), missing rate limits on auth/mfa + attendance/checkin (F-3); e2e test expectation bugs fixed (admin lands on /admin not /dashboard, desktop-only sidebar, login rate-limit pacing, /admin→/portal bounce race); regression after every fix: 30/30 Jest suites, 261/261 tests, tsc clean
 - [ ] P9-14 | User Acceptance Testing with school staff | School + AI Agent | Prepared — docs/UAT_PLAN.md defines five rounds of bilingual staff test scripts (admin/teacher/parent/support/devices) with expected results and a defect triage guide; awaiting staff scheduling
-- [ ] P9-15 | Release candidate preparation and sign-off | School + AI Agent | Planned
+- [ ] P9-15 | Release candidate preparation and sign-off | School + AI Agent | Prepared — RC1 assembled 2026-12-23: docs/RELEASE_NOTES.md (bilingual, what ships in 1.0.0 + known limitations) and docs/RELEASE_SIGNOFF.md (evidence package: every automated gate with its recorded result, known deviations, outstanding school-side items, signature block); awaiting school owner + IT signatures
 
 ---
 
@@ -354,6 +354,7 @@ These items are out of scope for Release 1 per the specification (mobile roadmap
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Release candidate 1.0.0 RC1 prepared (P9-15 → Prepared): bilingual RELEASE_NOTES.md and evidence-based RELEASE_SIGNOFF.md (unit 261/261, integration 53/53 on SQLite AND PostgreSQL 17, contract 57/57, smoke 5/5, permission matrix ALL PASS, load + backup drills, health probes) with signature block for the school owner and IT support. |
 | 2026-12-23 | PostgreSQL swap gate closed (P9-12 → Done): schema switched to postgresql, `db push` + seed on a real embedded PostgreSQL 17, app booted on PG — P9-02 integration 53/53 and P9-03 contract 57/57 PASS live; provider-switch regex bug fixed (datasource line was shadowed by a schema comment); SQLite restored. Deployment docs corrected: `prisma db push` is the production bootstrap (no migration history shipped). Phase 9 status set to Complete. |
 | 2026-12-22 | Initial tracker created. Phases 1-3 marked complete (39 items Done); Phases 4-10 and the future backlog recorded as Planned (110 items). |
 | 2026-12-22 | Phase 4 (Student and Academic Management) marked complete: P4-01 to P4-14 set to Done and the phase status set to Complete. Progress summary updated to 53 Done / 96 Planned. |
