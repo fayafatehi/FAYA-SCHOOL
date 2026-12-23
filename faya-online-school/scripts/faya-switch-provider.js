@@ -20,17 +20,21 @@ if (target !== "postgres" && target !== "sqlite") {
 }
 
 let src = fs.readFileSync(SCHEMA, "utf8")
-const providerRe = /provider\s*=\s*"(sqlite|postgresql)"/
-if (!providerRe.test(src)) {
+// Anchored to line start so the explanatory comment above the datasource
+// ("...swap provider = "postgresql" ...") can never satisfy the match again —
+// the datasource line always begins with whitespace only.
+const providerRe = /^(\s*)provider\s*=\s*"(sqlite|postgresql)"/m
+const found = providerRe.exec(src)
+if (!found) {
   console.error("Could not find the datasource provider line in schema.prisma")
   process.exit(1)
 }
-const current = providerRe.exec(src)[1]
+const current = found[2]
 if (current === (target === "postgres" ? "postgresql" : "sqlite")) {
   console.log(`provider already ${current} — nothing to do`)
   process.exit(0)
 }
-src = src.replace(providerRe, `provider = "${target === "postgres" ? "postgresql" : "sqlite"}"`)
+src = src.replace(providerRe, `$1provider = "${target === "postgres" ? "postgresql" : "sqlite"}"`)
 fs.writeFileSync(SCHEMA, src)
 console.log(`provider switched: ${current} -> ${target === "postgres" ? "postgresql" : "sqlite"}`)
-console.log("next: npx prisma generate" + (target === "postgres" ? " && npx prisma migrate deploy (production DB)" : ""))
+console.log("next: npx prisma generate" + (target === "postgres" ? " && npx prisma db push (production DB bootstrap)" : ""))

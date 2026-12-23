@@ -3,7 +3,8 @@
 // Multi-school, bilingual (nameEn/nameAr pattern), audit-logged.
 //
 // Preview environment uses SQLite for portability. The schema is written to be
-// PostgreSQL-portable: swap provider = "sqlite" -> "postgresql" in production.
+// PostgreSQL-portable: swap provider = "sqlite" -> "postgresql" in production
+// (scripts/faya-switch-provider.js edits exactly this datasource line).
 // Status "enums" are stored as String + application-level zod validation so the
 // schema stays valid on both engines.
 // =============================================================================

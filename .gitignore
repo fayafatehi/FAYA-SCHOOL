@@ -1,3 +1,4 @@
 skills/
 node_modules/
 db/backups/
+pg-embed/

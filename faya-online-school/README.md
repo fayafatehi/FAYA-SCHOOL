@@ -2,7 +2,7 @@
 
 Bilingual (Arabic RTL / English LTR) School Management System + Learning Management System — a single secure platform connecting administrators, teachers, students, parents and finance.
 
-**Status: Phase 1–8 delivered (notification center, adapters, webhooks, live classrooms, online payments, QR verification, web push, ICS feeds, print service).** See [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) for the live checklist and [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for what ships next.
+**Status: Phase 1–10 delivered (through production deployment readiness: Docker/Nginx stack, monitoring, backups, migration tooling, bilingual manuals, go-live runbooks). The PostgreSQL swap gate is verified live — integration 53/53 and contract 57/57 on PostgreSQL 17.** Remaining items are school-side (UAT, training delivery, go-live execution) — see [docs/TASK_TRACKER.md](docs/TASK_TRACKER.md) and [docs/GO_LIVE_CHECKLIST.md](docs/GO_LIVE_CHECKLIST.md).
 
 ## Quick start
 

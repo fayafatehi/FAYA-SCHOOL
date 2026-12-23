@@ -25,7 +25,7 @@ Nothing on this list may be marked done by assumption — each line needs eviden
 - [ ] `node scripts/faya-import-students.mjs <csv>` dry-run: 0 invalid rows [Engineering]
 - [ ] `--commit` import executed; imported counts reconciled against the source register [School]
 - [ ] Financial records verified: invoice totals sampled against legacy ledger (P10-09) [School + Accountant]
-- [ ] `prisma migrate deploy` clean; demo seed NOT run on production [Engineering]
+- [ ] `prisma db push` clean against the fresh PostgreSQL database (schema verified on PG 17 — P9-12); demo seed NOT run on production [Engineering]
 
 ## 3. Security (P10-11 of SECURITY.md checklist)
 

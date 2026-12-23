@@ -229,9 +229,13 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
 3. **Build images.** `docker compose build` (or `docker compose pull` for registry images).
 4. **Start stateful services first.** `docker compose up -d db redis minio` and wait for all
    healthchecks to pass (`docker compose ps`).
-5. **Apply database migrations.** `docker compose run --rm api npx prisma migrate deploy`;
-   migrations are forward-only and backward-compatible (expand-contract, Section 6).
-6. **Seed on first install only.** `docker compose run --rm api npm run db:seed` — once, on a
+5. **Create the database schema.** `docker compose exec web npx prisma db push` —
+   the repository ships no migration history; `db push` (schema sync) is the
+   bootstrap path and was verified against PostgreSQL 17 (P9-12 gate: 53/53
+   integration + 57/57 contract checks). Schema changes stay forward-only and
+   backward-compatible (expand-contract, Section 6); the NestJS swap target
+   regenerates a migration history and switches to `prisma migrate deploy`.
+6. **Seed on first install only.** `docker compose exec web npm run db:seed` — once, on a
    fresh database only; it creates the school, 12 roles, permissions, and bilingual demo
    data, and refuses to run when users already exist.
 7. **Start application services and reload Nginx.** `docker compose up -d web api worker`,
@@ -360,7 +364,7 @@ retention; logs must never contain secrets or personal data fields (enforced by 
 - [ ] `AUTH_SECRET`, database, S3, and SMTP credentials generated fresh for production
 - [ ] TLS certificates installed; external TLS check passed; HSTS active
 - [ ] DNS TTL lowered and records verified for web, api, and public site
-- [ ] `prisma migrate deploy` clean; seed executed once on the fresh database only
+- [ ] `prisma db push` clean against the fresh PostgreSQL database (schema verified on PG 17 — P9-12); seed executed once on the fresh database only
 - [ ] First nightly backup produced and a restore drill completed successfully
 - [ ] Prometheus/Grafana online; every alert in Section 10 tested once deliberately
 - [ ] Log aggregation shipping; log content review passed (no secrets, no personal data)

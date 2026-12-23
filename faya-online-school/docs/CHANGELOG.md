@@ -1,5 +1,25 @@
 # Changelog
 
+## [Delivered] — 0.10.1 (PostgreSQL swap gate closed)
+
+Delivered 2026-12-23.
+
+- **P9-12 verified for real (was deferred "no Docker"):** the schema was switched to
+  PostgreSQL, `prisma db push` + full seed ran on a real PostgreSQL 17 (embedded
+  binaries), the app booted against PG and the acceptance gate re-run live —
+  P9-02 integration **53/53 PASS**, P9-03 contract **57/57 PASS** (+ static 0 violations),
+  deep health `database ok`. The whole schema is PostgreSQL-compatible with zero
+  model changes.
+- **Bug fix:** `scripts/faya-switch-provider.js` silently no-opped — its regex matched
+  `provider = "postgresql"` inside an explanatory schema comment instead of the
+  datasource line. Now anchored to line start; round-trip verified by grepping the
+  datasource line itself.
+- **Docs honesty:** the repo ships no migration history, so production bootstrap is
+  `prisma db push` (verified on PG 17) — DEPLOYMENT.md §5/§11, GO_LIVE_CHECKLIST §2 and
+  the compose usage comment corrected; NestJS swap target keeps `migrate deploy`.
+- SQLite profile restored and re-verified after the gate (provider line 17 = sqlite,
+  dev server deep health ok).
+
 All notable changes to the **FAYA-Online-School** project (bilingual Arabic RTL / English LTR
 School Management System + LMS) are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), this project adheres to
