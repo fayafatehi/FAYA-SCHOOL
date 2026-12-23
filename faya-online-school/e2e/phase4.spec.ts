@@ -96,7 +96,9 @@ test("check-in page validates missing token", async ({ page }) => {
 test("admin timetable page renders for authenticated admin", async ({ page }) => {
   await signIn(page, DEMO_ADMIN_EMAIL)
   await page.goto("/admin/timetable")
-  await expect(page.getByRole("heading", { name: /timetable/i })).toBeVisible()
+  // 20s: in dev mode this page SSR-compiles on first hit (~1s+); production
+  // builds are unaffected. Prevents first-attempt timeouts in full-suite runs.
+  await expect(page.getByRole("heading", { name: /timetable/i })).toBeVisible({ timeout: 20000 })
   // Slots grid once loaded, or the explicit empty state when none exist yet.
   await expect(
     page

@@ -4,6 +4,20 @@ P9-15 evidence package. Every gate below was executed and observed in this works
 2026-12-23; the school owner's signature releases the candidate for go-live. Nothing here
 is claimed without a recorded result.
 
+> **RC hardening pass (same day, after the table below was recorded):** running the FULL
+> Playwright battery (all 9 specs, not just smoke) exposed a session-trust defect: the API
+> guard accepted a signature-valid JWT whose user no longer exists (deleted users and
+> revoked roles kept their access until token expiry). Fixed — `guard()` now resolves the
+> user in the database and re-derives roles/permissions from CURRENT assignments on every
+> request. Also fixed: portal crash on the documented `student:null` payload (graceful
+> bilingual state now), client-side 401 self-heal (redirect to /login), and the global
+> error screen that itself crashed outside the locale provider. Re-verified after the
+> fixes: Playwright battery 39 passed (1 dev-mode flake, hardened to 20 s, 3/3 stable in
+> isolation), permission matrix ALL INVARIANTS PASS, integration 53/53, load test PASS,
+> backup drill integrity ok, Jest 30/30 + 261/261, tsc clean. One-command re-verification
+> is available to the school: `sh scripts/faya-verify.sh` (uses a running server or boots
+> its own; `--fast` skips Playwright).
+
 ## 1. Automated gates
 
 | Gate | Command / source | Result |

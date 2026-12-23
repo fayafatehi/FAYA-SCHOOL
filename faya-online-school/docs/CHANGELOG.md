@@ -1,5 +1,31 @@
 # Changelog
 
+## [Delivered] — 0.10.3 (RC hardening: session-trust fix)
+
+Delivered 2026-12-23.
+
+- **Security fix (found by running the full e2e battery):** `guard()` trusted the JWT
+  signature alone — a token issued before a user was deleted/deactivated kept full access
+  until expiry, and role/permission claims were frozen at login. Now every guarded request
+  resolves the session user in the database and re-derives roles/permissions from CURRENT
+  assignments (`rbac.resolveRolePerms`, shared with the login route). A revoked role stops
+  working immediately; a removed user's session returns 401.
+- **Client self-heal:** `apiRequest` redirects dead sessions (401 outside /login) to
+  `/login?next=…` instead of leaving broken widgets on screen.
+- **Portal robustness:** the student overview now renders a graceful bilingual state for
+  the API's documented `student:null` payload instead of crashing on it.
+- **global-error.tsx** made self-contained (hardcoded bilingual copy, inline styles) — it
+  previously crashed itself on `useT()` because global-error renders outside the locale
+  provider, masking original errors.
+- **Test hardening:** admin timetable e2e assertion timeout raised to 20 s (dev-mode
+  first-compile latency; 3/3 stable in isolation, production builds unaffected).
+- **`scripts/faya-verify.sh`:** one-command release gate — tsc, Jest, permission matrix,
+  Playwright battery (`--fast` skips it), backup + restore drill; reuses a running server
+  or boots its own on :3100. Verified end-to-end: VERIFY PASS.
+- Re-verification after all fixes: Playwright battery 39 passed, permission matrix ALL
+  INVARIANTS PASS, integration 53/53, load test PASS, backup integrity ok, Jest 30/30 +
+  261/261, tsc clean.
+
 ## [Delivered] — 0.10.2 (Release candidate 1.0.0 RC1)
 
 Delivered 2026-12-23.

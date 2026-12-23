@@ -204,6 +204,21 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   ],
 }
 
+/**
+ * Role keys -> permission keys. Shared by the login route and by guard()
+ * (which re-derives permissions from CURRENT role assignments on every
+ * request, so a revoked role stops working immediately, not at next login).
+ */
+export function resolveRolePerms(roleKeys: string[]): string[] {
+  const perms = new Set<string>()
+  for (const key of roleKeys) {
+    const def = ROLE_PERMISSIONS[key]
+    if (def === "*") return ["*"]
+    for (const p of def ?? []) perms.add(p)
+  }
+  return Array.from(perms)
+}
+
 export function hasPermission(perms: string[], key: string): boolean {
   if (!perms || perms.length === 0) return false
   if (perms.includes("*")) return true

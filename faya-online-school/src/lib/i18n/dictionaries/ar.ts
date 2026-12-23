@@ -656,6 +656,7 @@ const ar: typeof en = {
   portal: {
     title: "مدرستي",
     subtitle: "نظرة عامة على وضعك الأكاديمي",
+    studentProfileMissing: "لم يتم ربط ملفك كطالب بعد. يرجى التواصل مع إدارة المدرسة.",
     myInfo: "بياناتي",
     myClass: "الصف",
     myAttendanceRate: "نسبة الحضور",

@@ -82,6 +82,18 @@ export function StudentOverview({
     return <PortalError message={error ?? t.common.errorGeneric} onRetry={refetch} />
   }
 
+  // The API documents a student:null payload (session user without a linked
+  // student record) — render a graceful state instead of crashing.
+  if (!summary.student) {
+    return (
+      <Card>
+        <CardContent className="p-5 text-center text-sm text-muted-foreground">
+          {t.portal.studentProfileMissing}
+        </CardContent>
+      </Card>
+    )
+  }
+
   const studentName = pick(locale, summary.student.fullName, summary.student.fullNameAr)
   const pendingCount = summary.upcomingAssignments.filter((a) => !a.mySubmission).length
 

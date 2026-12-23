@@ -239,7 +239,7 @@ Definition of done:
 
 ### Phase 9 — Testing and Security
 
-**Weeks:** 24-26 · **Milestone:** M8 · **Schedule alignment:** Schedule Phase 08 · **Status:** Not started · **Dependencies:** Phases 4-8.
+**Weeks:** 24-26 · **Milestone:** M8 · **Schedule alignment:** Schedule Phase 08 · **Status:** Complete (2026-12-23 — full campaign delivered; UAT and release sign-off are school-side, staged in docs/UAT_PLAN.md and docs/RELEASE_SIGNOFF.md) · **Dependencies:** Phases 4-8.
 
 Tasks:
 
@@ -259,7 +259,7 @@ Definition of done:
 
 ### Phase 10 — Production Deployment and Go-Live
 
-**Weeks:** 27-32 · **Milestone:** M9, M10 · **Schedule alignment:** Schedule Phases 09-10 · **Status:** Not started · **Dependencies:** Phase 9.
+**Weeks:** 27-32 · **Milestone:** M9, M10 · **Schedule alignment:** Schedule Phases 09-10 · **Status:** Delivered (AI-side, 2026-12-23 — deployment stack, monitoring, backups, migration tooling, training materials, go-live runbooks; provisioning and launch execution are school-side per docs/GO_LIVE_CHECKLIST.md) · **Dependencies:** Phase 9.
 
 Tasks:
 
@@ -278,7 +278,13 @@ Definition of done:
 
 ---
 
-## 5. Current Delivery Snapshot (2026-12-22)
+## 5. Current Delivery Snapshot (2026-12-23 — Release 1 code-complete, RC1)
+
+Phases 1-10 are delivered; the release candidate (1.0.0 RC1) is assembled with
+evidence in docs/RELEASE_SIGNOFF.md. What remains is school-side: UAT (docs/UAT_PLAN.md),
+training delivery (docs/TRAINING_GUIDE.md), physical provisioning + TLS + go-live
+execution (docs/GO_LIVE_CHECKLIST.md), and the two signatures in docs/RELEASE_SIGNOFF.md §4.
+Release 2 (mobile applications, AI features) remains unscheduled per the specification.
 
 ### 5.1 Delivered in Phases 1-3 (complete and running)
 
@@ -294,14 +300,14 @@ Definition of done:
 - **Quality:** Jest unit test suite; Playwright end-to-end configuration.
 - **Preview environment profile:** Next.js route handlers replace NestJS (same REST contract), SQLite replaces PostgreSQL through the same Prisma schema, in-memory rate limiting replaces Redis; swap-ready per ARCHITECTURE.md.
 
-### 5.2 Explicitly deferred (not started)
+### 5.2 Closed since the 2026-12-22 snapshot (delivered in Phases 4-10)
 
-- LMS courses and lessons, assignments authoring UI, examination engine, question bank, automatic grading, report cards PDF (Phase 6).
-- HR and payroll, library, transportation (Phase 7).
-- Integrations: email, SMS, WhatsApp, push notifications, video classroom platforms, payment gateways, PDF generation service, QR-code certificates (Phase 8).
-- QA hardening: performance testing, security assessment, UAT (Phase 9).
-- Production deployment: Docker, Nginx, monitoring, backups in production, training, data migration (Phase 10).
-- Mobile applications and AI features (Release 2 and later).
+- LMS courses/lessons/assignments, examination engine, question bank, auto-grading, report cards (Phase 6) — delivered.
+- HR and payroll, library, transportation (Phase 7) — delivered.
+- Email/SMS/WhatsApp/push integrations, live classrooms, payment intents, QR verification, PDF service (Phase 8) — delivered.
+- QA hardening: 261 unit tests, 53-check integration suite, permission matrix, load testing, security assessment with remediations, backup/restore drills (Phase 9) — delivered.
+- Production readiness: Docker/Nginx/monitoring stack, automated backups, migration tooling, bilingual manuals, go-live runbooks (Phase 10) — delivered.
+- Mobile applications and AI features (Release 2 and later) — still unscheduled per the specification.
 
 ### 5.3 Tracking
 

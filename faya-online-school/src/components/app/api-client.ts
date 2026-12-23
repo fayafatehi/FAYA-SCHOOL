@@ -22,6 +22,14 @@ export async function apiRequest<T = unknown>(url: string, init?: RequestInit): 
     // non-JSON response
   }
   if (!res.ok || !body?.ok) {
+    // 401 mid-session = the session is no longer valid (expired, revoked, or
+    // the user was removed). Send the browser through sign-in instead of
+    // leaving broken widgets behind; the login page's own failed attempts
+    // stay where they are.
+    if (res.status === 401 && typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      const next = encodeURIComponent(window.location.pathname + window.location.search)
+      window.location.assign(`/login?next=${next}`)
+    }
     throw new ApiError(body?.error?.code ?? "ERROR", body?.error?.message ?? "Request failed")
   }
   return body.data as T

@@ -654,6 +654,7 @@ const en = {
   portal: {
     title: "My School",
     subtitle: "Your personal academic overview",
+    studentProfileMissing: "Your student profile is not linked yet. Please contact the school administration.",
     myInfo: "My information",
     myClass: "Class",
     myAttendanceRate: "Attendance rate",

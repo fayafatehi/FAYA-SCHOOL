@@ -7,7 +7,7 @@ import { signSession, signMfaToken, SESSION_COOKIE, MFA_COOKIE } from "@/lib/aut
 import { logAudit, getClientIp } from "@/lib/audit"
 import { rateLimit } from "@/lib/rate-limit"
 import { fail, ok, handle } from "@/lib/api"
-import { ROLE_PERMISSIONS } from "@/lib/rbac"
+import { resolveRolePerms } from "@/lib/rbac"
 
 const MAX_FAILED = 5
 const LOCK_MINUTES = 15
@@ -18,13 +18,7 @@ const loginSchema = z.object({
 })
 
 function resolvePerms(roleKeys: string[]): string[] {
-  const perms = new Set<string>()
-  for (const key of roleKeys) {
-    const def = ROLE_PERMISSIONS[key]
-    if (def === "*") return ["*"]
-    for (const p of def ?? []) perms.add(p)
-  }
-  return Array.from(perms)
+  return resolveRolePerms(roleKeys)
 }
 
 export async function POST(req: Request) {

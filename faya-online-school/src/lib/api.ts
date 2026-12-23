@@ -3,8 +3,9 @@
 
 import { NextResponse } from "next/server"
 import { ZodError } from "zod"
+import { db } from "@/lib/prisma"
 import { getSession, type SessionPayload } from "@/lib/auth/session"
-import { hasPermission } from "@/lib/rbac"
+import { hasPermission, resolveRolePerms } from "@/lib/rbac"
 
 export function ok<T>(data: T, status = 200) {
   return NextResponse.json({ ok: true, data }, { status })
@@ -23,10 +24,23 @@ export async function guard(req: Request, permission?: string): Promise<GuardRes
   if (!session) {
     return { ok: false, response: fail("UNAUTHENTICATED", "Authentication required", 401) }
   }
-  if (permission && !hasPermission(session.perms, permission)) {
+  // A valid JWT signature is not authorization on its own: resolve the session
+  // user in the database so a token issued before the user was deleted or
+  // deactivated cannot keep acting until expiry, and permission checks use
+  // CURRENT role assignments instead of login-time claims.
+  const user = await db.user.findUnique({
+    where: { id: session.sub },
+    select: { isActive: true, roles: { select: { role: { select: { key: true } } } } },
+  })
+  if (!user || !user.isActive) {
+    return { ok: false, response: fail("UNAUTHENTICATED", "Session user no longer active", 401) }
+  }
+  const roles = user.roles.map((r) => r.role.key)
+  const fresh: SessionPayload = { ...session, roles, perms: resolveRolePerms(roles) }
+  if (permission && !hasPermission(fresh.perms, permission)) {
     return { ok: false, response: fail("FORBIDDEN", "Insufficient permissions", 403) }
   }
-  return { ok: true, session }
+  return { ok: true, session: fresh }
 }
 
 export function isGuardFailure(g: GuardResult): g is { ok: false; response: NextResponse } {
