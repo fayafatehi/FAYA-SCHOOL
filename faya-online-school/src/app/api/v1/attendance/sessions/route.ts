@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const saveSchema = z.object({
   classRoomId: z.string(),
@@ -19,11 +20,16 @@ const saveSchema = z.object({
     .min(1),
 })
 
-/** GET /api/v1/attendance/sessions?classRoomId=..&date=YYYY-MM-DD */
+/**
+ * GET /api/v1/attendance/sessions?classRoomId=..&date=YYYY-MM-DD
+ * Families get their own children only, and not the note about the whole class.
+ */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "attendance:read")
     if (isGuardFailure(g)) return g.response
+
+    const access = await studentAccess(g.session, "attendance:read")
 
     const url = new URL(req.url)
     const classRoomId = url.searchParams.get("classRoomId")
@@ -33,14 +39,16 @@ export async function GET(req: Request) {
     const date = new Date(`${dateStr}T00:00:00`)
 
     const roster = await db.enrollment.findMany({
-      where: { classRoomId, status: "ACTIVE" },
+      where: { classRoomId, status: "ACTIVE", studentId: studentIdFilter(access) },
       include: { student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } } },
       orderBy: { student: { fullName: "asc" } },
     })
 
+    if (!access.all && roster.length === 0) return fail("FORBIDDEN", "None of your children are in this class", 403)
+
     const session = await db.attendanceSession.findFirst({
       where: { classRoomId, date },
-      include: { records: true },
+      include: { records: { where: { studentId: studentIdFilter(access) } } },
     })
 
     return ok({
@@ -48,7 +56,7 @@ export async function GET(req: Request) {
         ? {
             id: session.id,
             status: session.status,
-            note: session.note,
+            note: access.all ? session.note : null,
             records: session.records.map((r) => ({
               studentId: r.studentId,
               status: r.status,

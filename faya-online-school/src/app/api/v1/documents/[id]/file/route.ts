@@ -1,6 +1,6 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { logAudit } from "@/lib/audit"
+import { canReadStudent, studentAccess } from "@/lib/student-access"
 
 /** GET /api/v1/documents/[id]/file — streams the stored file to permitted viewers. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -9,15 +9,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
-    const doc = await db.studentDocument.findUnique({
-      where: { id },
-      include: { student: { include: { guardians: { include: { guardian: true } } } } },
-    })
+    const doc = await db.studentDocument.findUnique({ where: { id } })
     if (!doc) return fail("NOT_FOUND", "Document not found", 404)
 
-    if (g.session.roles.includes("PARENT") && !g.session.roles.includes("TEACHER")) {
-      const own = doc.student.guardians.some((sg) => sg.guardian.userId === g.session.sub)
-      if (!own) return fail("FORBIDDEN", "Not your child", 403)
+    if (!canReadStudent(await studentAccess(g.session, "students:read"), doc.studentId)) {
+      return fail("FORBIDDEN", "Not your child", 403)
     }
 
     const { readFile } = await import("fs/promises")

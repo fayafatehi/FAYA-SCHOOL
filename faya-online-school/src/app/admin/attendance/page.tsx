@@ -1,13 +1,14 @@
 import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { AttendanceClient } from "@/components/app/attendance-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function AttendancePage() {
   const session = await getSession()
-  if (!session || !hasPermission(session.perms, "attendance:read")) return <ForbiddenScreen />
+  if (!session || !staffHasPermission(session.roles, "attendance:read")) return <ForbiddenScreen />
 
   // Teachers are limited to their own classes (homeroom + subject assignments)
   let classes: { id: string; name: string; nameAr: string }[]

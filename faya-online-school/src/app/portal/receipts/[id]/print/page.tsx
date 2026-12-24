@@ -8,6 +8,7 @@ import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { getLocale } from "@/lib/i18n"
 import { docCode } from "@/lib/verify"
+import { ownStudentIds } from "@/lib/student-access"
 import { ReceiptPrint } from "@/components/app/receipt-print"
 
 export default async function ReceiptPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,17 +32,7 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
   if (!payment) redirect("/portal")
 
   const invoice = payment.invoice
-  let allowed = false
-  const own = await db.student.findUnique({ where: { userId: session.sub }, select: { id: true } })
-  if (own?.id === invoice.studentId) allowed = true
-  if (!allowed) {
-    const children = await db.studentGuardian.findMany({
-      where: { guardian: { userId: session.sub } },
-      select: { studentId: true },
-    })
-    allowed = children.some((c) => c.studentId === invoice.studentId)
-  }
-  if (!allowed) redirect("/portal")
+  if (!(await ownStudentIds(session)).includes(invoice.studentId)) redirect("/portal")
 
   return (
     <ReceiptPrint

@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getParentChildren } from "@/lib/portal"
+import { studentAccess } from "@/lib/student-access"
 import type { SessionPayload } from "@/lib/auth/session"
 
 const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
@@ -36,29 +36,21 @@ const createSchema = z
  */
 async function portalAccess(req: Request, permission: string) {
   const g = await guard(req, permission)
-  if (!isGuardFailure(g)) return { ok: true as const, session: g.session, portal: false as const }
+  if (!isGuardFailure(g)) return { ok: true as const, session: g.session }
   const s = await guard(req)
   if (isGuardFailure(s)) return { ok: false as const, response: g.response }
   const roles = s.session.roles
   if (!roles.includes("STUDENT") && !roles.includes("PARENT") && !roles.some((r) => ADMIN_ROLES.has(r))) {
     return { ok: false as const, response: g.response }
   }
-  return { ok: true as const, session: s.session, portal: true as const }
+  return { ok: true as const, session: s.session }
 }
 
 /** Student ids the caller may act on; null = unrestricted (finance/admin). */
-async function scopedStudentIds(session: SessionPayload, portal: boolean): Promise<string[] | null> {
-  if (!portal) return null
+async function scopedStudentIds(session: SessionPayload): Promise<string[] | null> {
   if (session.roles.some((r) => ADMIN_ROLES.has(r))) return null
-  if (session.roles.includes("STUDENT")) {
-    const student = await db.student.findUnique({ where: { userId: session.sub }, select: { id: true } })
-    return student ? [student.id] : []
-  }
-  if (session.roles.includes("PARENT")) {
-    const children = await getParentChildren(session.sub)
-    return children.map((c) => c.studentId)
-  }
-  return []
+  const access = await studentAccess(session, "finance:read")
+  return access.all ? null : access.studentIds
 }
 
 /** Reads the configured provider from the "finance.gateway" setting. */
@@ -82,7 +74,7 @@ export async function GET(req: Request) {
     const p = parseListParams(url)
     const status = url.searchParams.get("status") ?? ""
 
-    const studentIds = await scopedStudentIds(access.session, access.portal)
+    const studentIds = await scopedStudentIds(access.session)
     if (studentIds !== null && studentIds.length === 0) {
       return ok({ meta: listMeta(0, p), items: [] })
     }
@@ -154,7 +146,7 @@ export async function POST(req: Request) {
     if (!access.ok) return access.response
 
     const body = createSchema.parse(await req.json())
-    const studentIds = await scopedStudentIds(access.session, access.portal)
+    const studentIds = await scopedStudentIds(access.session)
     if (studentIds !== null && studentIds.length === 0) {
       return fail("FORBIDDEN", "No student linked to this account", 403)
     }

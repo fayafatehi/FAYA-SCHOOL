@@ -3,13 +3,14 @@ import { getSession } from "@/lib/auth/session"
 import { getDictionary } from "@/lib/i18n"
 import { getLocale } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { StudentsClient } from "@/components/app/students-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function StudentsPage() {
   const session = await getSession()
-  if (!session || !hasPermission(session.perms, "students:read")) return <ForbiddenScreen />
+  if (!session || !staffHasPermission(session.roles, "students:read")) return <ForbiddenScreen />
 
   const locale = await getLocale()
   const dict = getDictionary(locale)

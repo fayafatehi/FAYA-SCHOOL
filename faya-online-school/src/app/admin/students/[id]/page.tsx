@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { formatDate, formatMoney, toDateString } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -27,7 +28,7 @@ const INVOICE_VARIANT: Record<string, "success" | "warning" | "destructive" | "i
 export default async function StudentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const session = await getSession()
-  if (!session || !hasPermission(session.perms, "students:read")) return <ForbiddenScreen />
+  if (!session || !staffHasPermission(session.roles, "students:read")) return <ForbiddenScreen />
 
   const locale = await getLocale()
   const dict = getDictionary(locale)
