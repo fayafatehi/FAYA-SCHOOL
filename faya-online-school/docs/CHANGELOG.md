@@ -1,5 +1,33 @@
 # Changelog
 
+## [Delivered] — 0.17.0 (FUT-03 batch 2: real-ceremony e2e + admin access — FUT-03 complete)
+
+Delivered 2026-12-24.
+
+- **Real WebAuthn e2e:** `e2e/passkey-ceremony.spec.ts` drives the full loop
+  against Chromium's **virtual authenticator** (CTAP2, resident keys, UV
+  enabled, auto presence) — no mocks: password sign-in → register a passkey
+  through the UI → log out → sign in with the username-less discoverable
+  credential → remove it, ending at the empty state. Self-cleaning: the spec
+  deletes any residue before registering, so failed runs never poison later
+  ones (a failure mid-run previously accumulated orphan credentials in the
+  seed DB).
+- **Testing bugs the new e2e exposed (all fixed in the spec, app code
+  unchanged):** `waitForURL(/portal\/security/)` matches the CURRENT url's
+  query string (`/login?next=/portal/security`) and resolves instantly,
+  racing the login POST — replaced with content-based waits (elements that
+  only exist on the rendered page); the cleanup loop counted buttons before
+  the manager's initial fetch resolved (`rows === null` renders nothing) and
+  no-op'd silently — it now waits for the list-or-empty-state first;
+  `getByRole` regex name matching is case-sensitive without the `/i` flag.
+- **Admin access:** the admin header now links to `/portal/security`
+  (Fingerprint icon, bilingual `passkey.title`) — admin-family users manage
+  their own passkeys too; e2e covers the click-through.
+- **Gates:** tsc clean; jest 35/35 + 305/305; chromium e2e project 41/41 in
+  one run (2 new tests: the full-loop ceremony + the admin header link);
+  contract 57/57 with 0 deviations; `faya-verify.sh --fast` VERIFY PASS.
+  FUT-03 is now fully delivered (web push in Phase 8 + passkeys batches 1-2).
+
 ## [Delivered] — 0.16.0 (FUT-03 batch 1: passkey / biometric authentication)
 
 Delivered 2026-12-24. (Web push — the other half of FUT-03 — shipped in

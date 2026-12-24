@@ -28,3 +28,13 @@ test("security page manages passkeys for a signed-in user", async ({ page }) => 
   // No passkey registered in the seed DB → empty state with its hint.
   await expect(page.getByText(/No passkeys yet|لا توجد مفاتيح مرور بعد/)).toBeVisible()
 })
+
+// FUT-03 batch 2: admin family reaches the same manager from the admin header.
+test("admin header links to the passkey manager", async ({ page }) => {
+  await signIn(page, "superadmin@faya.school", "/admin")
+  const link = page.getByTestId("admin-passkey-link")
+  await expect(link).toBeVisible({ timeout: 15_000 })
+  await link.click()
+  await expect(page.getByTestId("passkey-register")).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/No passkeys yet|لا توجد مفاتيح مرور بعد/)).toBeVisible()
+})

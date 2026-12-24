@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Menu, School } from "lucide-react"
+import { Menu, School, Fingerprint } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -56,6 +56,14 @@ export function AdminHeader({ user, perms, schoolName, schoolNameAr, notificatio
 
       <LanguageSwitcher />
       <ThemeSwitcher />
+      <Link
+        href="/portal/security"
+        className="text-muted-foreground hover:text-foreground hidden items-center gap-1.5 text-xs sm:flex"
+        data-testid="admin-passkey-link"
+      >
+        <Fingerprint className="size-3.5" />
+        {t.passkey.title}
+      </Link>
       <NotificationsBell initial={notifications} />
       <UserMenu user={user} />
     </header>
