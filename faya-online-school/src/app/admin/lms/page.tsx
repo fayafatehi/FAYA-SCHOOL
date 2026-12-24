@@ -8,7 +8,17 @@ import { ForbiddenScreen } from "@/components/app/forbidden"
 /** Phase 6: LMS & examinations administration (courses, question bank, exams, grading, report cards). */
 export default async function LmsPage() {
   const session = await getSession()
-  if (!session || !staffHasPermission(session.roles, "lms:read")) return <ForbiddenScreen />
+  // R5: staff open this screen when their rights cover reading the LMS or
+  // managing exams/grades. A super administrator could always open it (the
+  // "*" wildcard); school admin and academic manager hold exams:manage /
+  // grades:manage. Teachers hold lms:read but are bounced to /portal by the
+  // admin layout, which stays untouched.
+  const canOpen =
+    !!session &&
+    (staffHasPermission(session.roles, "lms:read") ||
+      staffHasPermission(session.roles, "exams:manage") ||
+      staffHasPermission(session.roles, "grades:manage"))
+  if (!canOpen) return <ForbiddenScreen />
 
   const [classes, subjects, terms] = await Promise.all([
     db.classRoom

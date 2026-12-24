@@ -2,6 +2,17 @@
 
 ## [Unreleased] — Fix list
 
+- **The report cards screen opens for the staff who run exams and grades
+  (review finding R5):** /admin/lms (and its menu entry) now opens for staff
+  whose rights cover lms:read, exams:manage or grades:manage — the same rule
+  for the page and the menu. A super administrator could always open the
+  screen (the "*" wildcard); school admin and academic manager were wrongly
+  locked out, and now get in. Principal, accountant, HR, librarian, IT
+  support and admissions officer are still refused. Teachers still go to
+  /portal — the admin layout's staff-only bounce is untouched, and so is
+  rbac.ts. Inside the screen, every tab and button already shows only to
+  someone whose rights cover it (questions needs exams:manage, report cards
+  needs exams:grade or grades:manage, analytics needs grades:manage).
 - **Fee generation cannot double-bill any more (review finding R4):** the
   already-billed invoices are read INSIDE the same transaction that writes the
   new invoices, under Serializable isolation, and the whole read+write reruns
@@ -74,10 +85,12 @@
   reason (full version history kept per card, first publication recorded as
   v1); regeneration no longer overwrites published cards; a new feed route
   turns PUBLISHED exam results and GRADED homework into gradebook records
-  (idempotent, manual grades untouched). Known issue: the report cards
-  management screen is currently unreachable for every role (lms:read gate
-  vs the staff-only admin layout) — awaiting a decision before touching
-  role permissions.
+  (idempotent, manual grades untouched). Known issue (corrected by review
+  finding R5, see below): the report cards management screen was unreachable
+  for every STAFF role (lms:read gate vs the staff-only admin layout) — a
+  super administrator could always open it (the "*" wildcard). R5 opens the
+  screen to staff holding lms:read, exams:manage or grades:manage without
+  touching role permissions.
 - **Teachers can open homework files (fix task 4):** student-uploaded
   homework attachments are downloadable through a protected route
   (`assignments/.../submissions/[studentId]/file`) with the same class-access
