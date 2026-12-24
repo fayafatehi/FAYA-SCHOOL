@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA.md — FAYA-Online-School
 
-> Source of truth: `prisma/schema.prisma` (59 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
+> Source of truth: `prisma/schema.prisma` (73 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
 
 ## 1. Domains overview
 
@@ -9,7 +9,7 @@
 | Organization | School, Branch, Department |
 | Identity & security | User, Role, Permission, UserRole, RolePermission, LoginAttempt, AuditLog |
 | Academic structure | AcademicYear, Term, GradeLevel, ClassRoom, Subject, ClassSubject, TimetableSlot |
-| People | Student, Guardian, StudentGuardian, Employee, Enrollment |
+| People | Student, Guardian, StudentGuardian, Employee, Enrollment, Invitation |
 | Admissions | AdmissionApplication |
 | Student documents & discipline | StudentDocument, DisciplineRecord |
 | Attendance | AttendanceSession, AttendanceRecord |

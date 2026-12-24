@@ -219,6 +219,12 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
 - Roles: School Administrator manages; IT Support manages accounts and reviews the audit log;
   Super Administrator controls platform-wide settings.
 
+**Invitations.** To give a student, parent or employee a login, open the student page or the
+staff list and press **Invite**. Copy the link and hand it over yourself; it works once, for
+7 days, and nothing is sent for you. Parents then wait under **Administration →
+Invitations** until you check who they are and approve them. You can only give roles that do
+no more than your own.
+
 ### 4.8 Announcements (الإعلانات)
 
 - Purpose: school-wide notices shown on dashboards and portals and on the public website when
