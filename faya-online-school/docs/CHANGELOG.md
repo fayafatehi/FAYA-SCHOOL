@@ -2,6 +2,12 @@
 
 ## [Unreleased] — Fix list
 
+- **Enrolment in one transaction, guardians matched by phone (fix task 6):**
+  double-clicking enroll can no longer create two students — the whole
+  conversion runs in one transaction and the application row arbitrates the
+  race (the loser rolls back and gets a 409); an existing guardian with the
+  same phone is reused instead of duplicated. Verified live against the
+  database.
 - **Report cards: published cards locked, new version with a reason, and a
   gradebook feed (fix task 5):** a published card can no longer be edited or
   unpublished — corrections are issued as a new version with a required

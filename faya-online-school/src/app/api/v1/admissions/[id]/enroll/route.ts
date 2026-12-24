@@ -11,6 +11,9 @@ const enrollSchema = z.object({
   custody: z.enum(["SOLE", "JOINT", "NONE"]).default("SOLE"),
 })
 
+/** Thrown inside the transaction when another request enrolled first (fix task 6). */
+class AlreadyEnrolledError extends Error {}
+
 /** POST /api/v1/admissions/[id]/enroll — convert an approved application into a student. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return handle(async () => {
@@ -24,11 +27,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const application = await db.admissionApplication.findUnique({ where: { id } })
     if (!application) return fail("NOT_FOUND", "Application not found", 404)
-    if (application.status !== "APPROVED") {
-      return fail("INVALID_TRANSITION", "Only approved applications can be enrolled", 409)
-    }
+    // A re-clicked enroll reports ALREADY_ENROLLED (checked before the
+    // transition rule) — fix task 6.
     if (application.studentId) {
       return fail("ALREADY_ENROLLED", "Application already converted to a student", 409)
+    }
+    if (application.status !== "APPROVED") {
+      return fail("INVALID_TRANSITION", "Only approved applications can be enrolled", 409)
     }
 
     const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
@@ -39,61 +44,100 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!cls) return fail("VALIDATION_ERROR", "Selected class not found", 422)
     }
 
-    const student = await nextReference(async () => {
-      // Sequential student number continues after existing students,
-      // regenerated on each retry.
-      const count = await db.student.count()
-      const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
-      return db.student.create({
-        data: {
-          schoolId: application.schoolId,
-          studentNo,
-          fullName: application.fullName,
-          fullNameAr: application.fullNameAr,
-          gender: application.gender,
-          dateOfBirth: application.dateOfBirth,
-          nationality: application.nationality,
-          address: null,
-          previousSchool: application.previousSchool,
-          status: "ACTIVE",
-          enrolledAt: new Date(),
-          currentClassRoomId: classRoomId,
-          guardians: {
-            create: {
-              isPrimary: true,
-              custody: body.custody,
-              isEmergency: true,
-              guardian: {
-                create: {
-                  fullName: application.parentName,
-                  relationship: body.guardianRelationship,
-                  phone: application.parentPhone,
-                  email: application.parentEmail,
-                },
+    let student
+    try {
+      student = await nextReference(async () => {
+        // Sequential student number continues after existing students,
+        // regenerated on each retry.
+        const count = await db.student.count()
+        const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+        // Fix task 6: everything happens in ONE transaction — the application
+        // is re-checked and flagged inside it, so a double click (or two
+        // concurrent requests) can never create two students: the loser's
+        // whole transaction rolls back.
+        return db.$transaction(async (tx) => {
+          const guardian = application.parentPhone
+            ? await tx.guardian.findFirst({ where: { phone: application.parentPhone } })
+            : null
+
+          const created = await tx.student.create({
+            data: {
+              schoolId: application.schoolId,
+              studentNo,
+              fullName: application.fullName,
+              fullNameAr: application.fullNameAr,
+              gender: application.gender,
+              dateOfBirth: application.dateOfBirth,
+              nationality: application.nationality,
+              address: null,
+              previousSchool: application.previousSchool,
+              status: "ACTIVE",
+              enrolledAt: new Date(),
+              currentClassRoomId: classRoomId,
+              guardians: {
+                create: guardian
+                  ? {
+                      // Fix task 6: match an existing guardian by phone —
+                      // reuse that guardian instead of creating a duplicate.
+                      isPrimary: true,
+                      custody: body.custody,
+                      isEmergency: true,
+                      guardianId: guardian.id,
+                    }
+                  : {
+                      isPrimary: true,
+                      custody: body.custody,
+                      isEmergency: true,
+                      guardian: {
+                        create: {
+                          fullName: application.parentName,
+                          relationship: body.guardianRelationship,
+                          phone: application.parentPhone,
+                          email: application.parentEmail,
+                        },
+                      },
+                    },
               },
             },
-          },
-        },
-      })
-    })
+            include: { guardians: { include: { guardian: { select: { id: true } } } } },
+          })
 
-    if (classRoomId && activeYear) {
-      await db.enrollment.create({
-        data: { studentId: student.id, classRoomId, academicYearId: activeYear.id },
+          if (classRoomId && activeYear) {
+            await tx.enrollment.create({
+              data: { studentId: created.id, classRoomId, academicYearId: activeYear.id },
+            })
+          }
+
+          // Conditional flag: only the FIRST request wins the transition; the
+          // application row is the arbiter inside this transaction.
+          const flagged = await tx.admissionApplication.updateMany({
+            where: { id, status: "APPROVED", studentId: null },
+            data: { status: "ENROLLED", studentId: created.id },
+          })
+          if (flagged.count !== 1) throw new AlreadyEnrolledError()
+
+          return created
+        })
       })
+    } catch (e) {
+      if (e instanceof AlreadyEnrolledError) {
+        return fail("ALREADY_ENROLLED", "Application already converted to a student", 409)
+      }
+      throw e
     }
-
-    await db.admissionApplication.update({
-      where: { id },
-      data: { status: "ENROLLED", studentId: student.id },
-    })
 
     await logAudit({
       userId: g.session.sub,
       action: "ENROLL",
       entity: "AdmissionApplication",
       entityId: id,
-      meta: { studentId: student.id, studentNo: student.studentNo, applicationNo: application.applicationNo },
+      meta: {
+        studentId: student.id,
+        studentNo: student.studentNo,
+        applicationNo: application.applicationNo,
+        guardianMatched: !!application.parentPhone,
+        guardianReused: !!student.guardians[0]?.guardianId,
+      },
       ip: getClientIp(req),
     })
 
