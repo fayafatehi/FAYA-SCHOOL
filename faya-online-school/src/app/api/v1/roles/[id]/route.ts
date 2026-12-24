@@ -3,7 +3,8 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { PERMISSIONS } from "@/lib/rbac"
+import { PERMISSIONS, hasPermission } from "@/lib/rbac"
+import { SUPER_ADMIN } from "@/lib/role-rules"
 
 const updateSchema = z.object({
   permissionKeys: z.array(z.string()).min(0),
@@ -20,6 +21,18 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!role) return fail("NOT_FOUND", "Role not found", 404)
 
     const validKeys = body.permissionKeys.filter((k) => PERMISSIONS.some((p) => p.key === k))
+
+    // The same rule as for accounts: not your own role, not the super
+    // administrator's, and nothing you cannot do yourself.
+    const isSuper = g.session.roles.includes(SUPER_ADMIN)
+    if (!isSuper && (role.key === SUPER_ADMIN || g.session.roles.includes(role.key))) {
+      return fail("FORBIDDEN", "You cannot change this role", 403)
+    }
+    const tooStrong = validKeys.filter((k) => !hasPermission(g.session.perms, k))
+    if (tooStrong.length > 0) {
+      return fail("FORBIDDEN", `You cannot grant permissions you do not hold: ${tooStrong.join(", ")}`, 403)
+    }
+
     const permRecords = await db.permission.findMany({ where: { key: { in: validKeys } } })
 
     await db.rolePermission.deleteMany({ where: { roleId: id } })

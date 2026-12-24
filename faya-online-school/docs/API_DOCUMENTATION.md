@@ -35,6 +35,16 @@ Permission column shows the RBAC key enforced by `guard()` (see `src/lib/rbac.ts
 | `POST /auth/logout` | session | clears cookies, audits LOGOUT. |
 | `GET /auth/me` | session | current user `{ id, email, name, nameAr, roles, perms }`. |
 
+## Setup · Invitations
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `POST /setup` | the server's `SETUP_KEY` | `{ setupKey, schoolName, schoolNameAr, firstGrade, lastGrade, fullName, email, password (≥10, letter + digit), locale? }` → 201 `{ email }`. Once, on a database with no user and no school: 403 `WRONG_SETUP_KEY`, 409 `ALREADY_SET_UP`, 503 `SETUP_KEY_MISSING`. |
+| `GET /invitations` | any right to invite | links not used yet and guardians waiting for approval. |
+| `POST /invitations` | `students:update` (STUDENT), `guardians:manage` (GUARDIAN), `staff:update` + `users:create` (EMPLOYEE) | `{ kind, recordId, roleKey? }` → 201 `{ id, path, expiresAt }`. `path` is shown only here, works once and for 7 days. `roleKey` is for staff who do not teach. |
+| `PATCH /invitations/{id}` | as above | `{ action REVOKE\|APPROVE\|DECLINE }`. A guardian sees a child only after APPROVE. |
+| `POST /invitations/accept` | the link | `{ token, email, password }` for a new login, or `{ token, useMyLogin: true }` while signed in → 201 `{ waiting }`; 410 `LINK_NOT_VALID`, 409 `EMAIL_IN_USE`. |
+
 ## Students
 
 | Method & path | Permission | Notes |
@@ -165,7 +175,7 @@ Portal-scoped: a teacher's scope = classes they teach (homeroom or class-subject
 | Method & path | Permission | Notes |
 |---|---|---|
 | `GET /attendance/sessions?classRoomId&date` | `attendance:read` | `{ session|null, roster }` — roster = active enrollments sorted by name; session records include `status`, `note`, `checkInAt`, `minutesLate`, `approvalStatus`. |
-| `POST /attendance/sessions` | `attendance:mark` | `{ classRoomId, date (YYYY-MM-DD), note? (≤300), records: [{ studentId, status PRESENT\|ABSENT\|LATE\|EXCUSED, note? (≤200) }] (min 1) }`. Upserts session + replaces records, carrying over QR check-in data (`checkInAt`/`minutesLate`) so student self check-ins survive resubmission. Teachers restricted to their own classes (homeroom or subject assignment); 404 unknown class. Every submitted `studentId` must have an ACTIVE enrollment in the class and no duplicates within the request; otherwise 422 `VALIDATION_ERROR` with `{ studentIds }`. |
+| `POST /attendance/sessions` | `attendance:mark` | `{ classRoomId, date (YYYY-MM-DD), note? (≤300), records: [{ studentId, status PRESENT\|ABSENT\|LATE\|EXCUSED, note? (≤200) }] (min 1) }`. Upserts the session and updates each record in place, in one transaction: absence reason, approval, check-in and check-out stay. Records of students not in the list stay too. Teachers restricted to their own classes (homeroom or subject assignment); 404 unknown class. Every submitted `studentId` must have an ACTIVE enrollment in the class and no duplicates within the request; otherwise 422 `VALIDATION_ERROR` with `{ studentIds }`. |
 | `GET /attendance/qr?classRoomId&date` | `attendance:mark` | daily self check-in QR → `{ token, payload, dataUrl, classRoomId, date }` (`dataUrl` = PNG data URL encoding `${APP_URL}/check-in?token=…`; `date` defaults today). Token is a signed `v1.<classRoomId>.<date>.<hmac>` string valid only for that class and day. 404 unknown class; 422 missing `classRoomId`. |
 | `POST /attendance/checkin` | session (STUDENT role) | `{ token (10-200) }` → creates/reuses the OPEN daily session for the token's class and upserts the student's record `PRESENT` or `LATE` (thresholds from the `attendance` setting: `dayStartTime` default 07:45, `lateAfterMinutes` default 15) → `{ status, checkInAt, minutesLate, checkedIn: true }`. Bad/expired token → 400 `INVALID_TOKEN`; token of another class or no student profile → 403; locked session → 409 `SESSION_LOCKED`. |
 | `GET /attendance/absences?approvalStatus=` | `attendance:approve` | approval queue (default `PENDING`), latest 100 by session date desc: `{ items: [{ id, student {id,studentNo,fullName,fullNameAr}, date, className, classNameAr, status, absenceReason, note, approvalStatus }] }`. |
@@ -177,8 +187,8 @@ Portal-scoped: a teacher's scope = classes they teach (homeroom or class-subject
 | Method & path | Permission | Notes |
 |---|---|---|
 | `GET /users` | `users:read` | list with roles, MFA flag, last login. |
-| `POST /users` | `users:create` | `{ email, password (≥8), fullName, fullNameAr?, locale, roleKeys[] }` — role keys validated against the RBAC baseline. |
-| `PUT /users/{id}` | `users:update` | partial update + `roleKeys` replacement + optional `password` reset (audited as `passwordReset`). |
+| `POST /users` | `users:create` | `{ email, password (≥8), fullName, fullNameAr?, locale, roleKeys[] }` — role keys validated against the RBAC baseline; a role may do no more than your own. |
+| `PUT /users/{id}` | `users:update` | partial update + `roleKeys` replacement + optional `password` reset (audited as `passwordReset`). Only a super administrator may edit a super administrator, and nobody changes their own roles. |
 | `DELETE /users/{id}` | `users:delete` | deactivates (audit history preserved); cannot delete self. |
 | `GET /roles` | `roles:read` | `{ catalog, roles[] }` — catalog = full permission list; roles include effective `permissionKeys` and user counts. |
 | `PUT /roles/{id}` | `roles:manage` | `{ permissionKeys[] }` — replaces the role's permissions. |

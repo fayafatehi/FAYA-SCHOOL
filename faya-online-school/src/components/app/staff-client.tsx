@@ -19,6 +19,7 @@ import { StaffAttendancePanel, LeaveRequestsPanel } from "@/components/app/staff
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm, deleteResource } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
+import { InviteButton, type RoleOption } from "@/components/app/invite-button"
 
 interface StaffRow {
   id: string
@@ -31,6 +32,7 @@ interface StaffRow {
   phone: string | null
   email: string | null
   status: string
+  hasLogin: boolean
 }
 
 interface DepartmentOption {
@@ -58,10 +60,13 @@ export function StaffClient({
   departments,
   can,
   canHr,
+  inviteRoles,
 }: {
   departments: DepartmentOption[]
   can: { create: boolean; update: boolean; delete: boolean }
   canHr: { read: boolean; manage: boolean }
+  /** Roles for the logins of staff who do not teach, or null without the right to invite. */
+  inviteRoles: RoleOption[] | null
 }) {
   const t = useT()
   const { locale } = useLocale()
@@ -226,9 +231,12 @@ export function StaffClient({
               {
                 key: "actions",
                 header: t.common.actions,
-                className: "w-20",
+                className: "w-28",
                 render: (r) => (
                   <div className="flex gap-1">
+                    {inviteRoles && !r.hasLogin && r.status !== "TERMINATED" && (r.isTeacher || inviteRoles.length > 0) && (
+                      <InviteButton kind="EMPLOYEE" recordId={r.id} name={locale === "ar" && r.fullNameAr ? r.fullNameAr : r.fullName} roles={r.isTeacher ? undefined : inviteRoles} iconOnly />
+                    )}
                     {can.update && (
                       <Button variant="ghost" size="icon" className="size-7" onClick={() => openEdit(r.id)} aria-label={t.common.edit}>
                         <Pencil className="size-3.5" />

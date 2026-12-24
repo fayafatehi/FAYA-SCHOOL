@@ -121,7 +121,9 @@ export function LmsClient({
         <TabsList className="flex-wrap">
           <TabsTrigger value="courses"><BookOpen className="size-4" /> {a.tabCourses}</TabsTrigger>
           <TabsTrigger value="exams"><GraduationCap className="size-4" /> {a.tabExams}</TabsTrigger>
-          <TabsTrigger value="questions"><FileQuestion className="size-4" /> {a.tabQuestions}</TabsTrigger>
+          {canManageExams && (
+            <TabsTrigger value="questions"><FileQuestion className="size-4" /> {a.tabQuestions}</TabsTrigger>
+          )}
           {(canGrade || canManageGrades) && (
             <TabsTrigger value="reports"><ScrollText className="size-4" /> {a.tabReports}</TabsTrigger>
           )}
@@ -147,9 +149,11 @@ export function LmsClient({
           <ExamsManager classes={classes} subjects={subjects} terms={terms} canManage={canManageExams} canGrade={canGrade} />
         </TabsContent>
 
-        <TabsContent value="questions">
-          <QuestionBankTab subjects={subjects} locale={locale} confirm={confirm} />
-        </TabsContent>
+        {canManageExams && (
+          <TabsContent value="questions">
+            <QuestionBankTab subjects={subjects} locale={locale} confirm={confirm} />
+          </TabsContent>
+        )}
 
         {(canGrade || canManageGrades) && (
           <TabsContent value="reports">

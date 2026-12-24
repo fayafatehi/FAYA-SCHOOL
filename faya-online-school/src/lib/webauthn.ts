@@ -6,6 +6,7 @@
 // challenge storage. Relying-party ID/origin are derived from the request
 // headers so the same code works on localhost, a LAN host or a real domain.
 import { SignJWT, jwtVerify } from "jose"
+import { authSecretKey } from "@/lib/auth/secret"
 
 export const WEBAUTHN_COOKIE = "faya_webauthn"
 export const WEBAUTHN_MINUTES = 5
@@ -16,14 +17,6 @@ export function deriveRp(req: Request): { rpID: string; origin: string } {
   const host = req.headers.get("host") ?? new URL(req.url).host
   const proto = (req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.replace(":", "")).split(",")[0].trim()
   return { rpID: host.split(":")[0], origin: `${proto}://${host}` }
-}
-
-function secretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET missing or too short (min 32 chars)")
-  }
-  return new TextEncoder().encode(secret)
 }
 
 export type WebAuthnChallengeType = "webauthn-register" | "webauthn-login"
@@ -40,12 +33,12 @@ export async function signChallengeToken(data: ChallengePayload): Promise<string
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${WEBAUTHN_MINUTES}m`)
-    .sign(secretKey())
+    .sign(authSecretKey())
 }
 
 export async function verifyChallengeToken(token: string, type: WebAuthnChallengeType): Promise<ChallengePayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey())
+    const { payload } = await jwtVerify(token, authSecretKey())
     if (payload.typ !== type) return null
     if (typeof payload.challenge !== "string") return null
     return payload as unknown as ChallengePayload

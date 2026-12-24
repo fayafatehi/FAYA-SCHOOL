@@ -41,3 +41,8 @@ export function toDateString(d: Date) {
   const day = String(d.getDate()).padStart(2, "0")
   return `${y}-${m}-${day}`
 }
+
+/** Fills {name} style gaps in a dictionary text. */
+export function interpolate(text: string, values: Record<string, string>): string {
+  return text.replace(/\{(\w+)\}/g, (gap, key: string) => values[key] ?? gap)
+}

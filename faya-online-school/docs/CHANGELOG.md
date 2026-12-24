@@ -20,6 +20,44 @@
   `prisma/changes/2026-12-24-school-arabic-name.sql` once (the command is in the
   file), or change the name in Settings.
 
+## [Unreleased] — Access, exams and first setup
+
+- **Families** see only their own children on every page and API route. One
+  helper decides it: `src/lib/student-access.ts`.
+- **Question bank:** listing it needs `exams:manage`, and teachers see only
+  their own subjects.
+- **Roles:** only a super administrator gives that role or edits such an
+  account. Nobody changes their own roles or gives a role that can do more than
+  their own.
+- **AUTH_SECRET:** the server starts only with a private value of 32 characters
+  or more. Its message shows how to make one. A new value signs everyone out.
+- **Live classes** get a random room address. Only the course's teacher or an
+  admin can change or cancel one.
+- **Exams** have a closing time and a number of attempts, and are open only to
+  the exam's class. Submitting sends the answers, unsaved answers are kept on
+  the device, and the student sees "Not saved" when a save fails.
+- **Attendance:** saving a class again updates each record in place.
+- **First setup:** a new school starts at `/setup` with a `SETUP_KEY`. The demo
+  seed runs only on an empty database, never in production, and deletes
+  nothing. Demo logins show only with `FAYA_DEMO_LOGINS=1`.
+- **Invitations:** staff make a one-time link for a student, guardian or
+  employee and hand it over themselves. Staff approve each parent before they
+  see a child. Logins that exist keep working.
+- **Git** no longer tracks `.env` and `db/custom.db`. Copy both somewhere before
+  you pull this into a working folder, then put them back.
+- **Existing databases:** make a backup, then run these once from
+  `faya-online-school`, in this order. Use the `.postgresql.sql` files on
+  PostgreSQL. Skip the first two if you have already run them.
+
+  ```bash
+  npx prisma db execute --file prisma/changes/2026-12-24-question-practice-allowed.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-school-arabic-name.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-exam-limits.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-invitations.sqlite.sql --schema prisma/schema.prisma
+  npx prisma generate
+  npx tsx prisma/changes/2026-12-24-live-class-rooms.ts
+  ```
+
 ## [Unreleased] — Student exams, practice questions and notices
 
 - **Student exams:** opening an exam in the portal works again. `npm run lint`

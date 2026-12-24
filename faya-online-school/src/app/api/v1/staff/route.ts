@@ -57,6 +57,7 @@ export async function GET(req: Request) {
         phone: e.phone,
         email: e.email ?? e.user?.email ?? null,
         status: e.status,
+        hasLogin: !!e.userId,
       })),
     })
   })

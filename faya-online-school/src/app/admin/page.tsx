@@ -4,6 +4,7 @@ import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { toDateString } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel, EarlyWarningPanel } from "@/components/app/dashboard-panels"
@@ -15,7 +16,7 @@ export default async function AdminDashboardPage() {
   const locale = await getLocale()
   const dict = getDictionary(locale)
 
-  if (!session || !hasPermission(session.perms, "dashboard:read")) {
+  if (!session || !staffHasPermission(session.roles, "dashboard:read")) {
     return <ForbiddenScreen />
   }
 

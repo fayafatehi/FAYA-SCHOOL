@@ -11,6 +11,7 @@ import { getLocale } from "@/lib/i18n"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
 import { docCode } from "@/lib/verify"
+import { ownStudentIds } from "@/lib/student-access"
 import { PrintButton } from "@/components/app/print-button"
 
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,22 +34,12 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
   const isAdmin = hasPortalAdminRole(roles)
   const isTeacher = roles.includes("TEACHER")
   let allowed = isAdmin
-  if (!allowed && roles.includes("STUDENT")) {
-    const own = await db.student.findUnique({ where: { userId: session.sub }, select: { id: true } })
-    allowed = own?.id === card.studentId
-  }
   if (!allowed && isTeacher) {
     const employee = await getTeacherEmployee(session.sub)
     const classIds = employee ? await getTeacherClassRoomIds(employee.id) : []
     allowed = !!card.student.currentClassRoomId && classIds.includes(card.student.currentClassRoomId)
   }
-  if (!allowed) {
-    const children = await db.studentGuardian.findMany({
-      where: { guardian: { userId: session.sub } },
-      select: { studentId: true },
-    })
-    allowed = children.some((c) => c.studentId === card.studentId)
-  }
+  if (!allowed) allowed = (await ownStudentIds(session)).includes(card.studentId)
   if (!allowed) redirect("/portal")
 
   // Students and parents can only print published cards.

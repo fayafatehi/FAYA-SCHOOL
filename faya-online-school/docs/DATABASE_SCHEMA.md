@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA.md — FAYA-Online-School
 
-> Source of truth: `prisma/schema.prisma` (59 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
+> Source of truth: `prisma/schema.prisma` (73 models). Preview engine: SQLite; production target: PostgreSQL (§7). Companion: ARCHITECTURE.md, API_DOCUMENTATION.md.
 
 ## 1. Domains overview
 
@@ -9,7 +9,7 @@
 | Organization | School, Branch, Department |
 | Identity & security | User, Role, Permission, UserRole, RolePermission, LoginAttempt, AuditLog |
 | Academic structure | AcademicYear, Term, GradeLevel, ClassRoom, Subject, ClassSubject, TimetableSlot |
-| People | Student, Guardian, StudentGuardian, Employee, Enrollment |
+| People | Student, Guardian, StudentGuardian, Employee, Enrollment, Invitation |
 | Admissions | AdmissionApplication |
 | Student documents & discipline | StudentDocument, DisciplineRecord |
 | Attendance | AttendanceSession, AttendanceRecord |
@@ -152,7 +152,8 @@ Config:   Setting (school-scoped key/value JSON)
 - 14 school days × 8 classes of attendance history; ~1,500 attendance records; grade records per class-subject; assignments + submissions for the portal; scheduled exams.
 - 4 fee types; 38 invoices (paid/partial/issued/overdue mix) + 31 payments; 5 expenses.
 - 5 bilingual announcements, 6 events, 4 notifications; 12 role accounts (password `Faya@2026`, bcrypt-hashed).
-- Re-runnable: wipes in FK-safe order first (`wipe()`), then inserts; `npm run seed`.
+- Only for a new empty database: `npm run seed` stops when `NODE_ENV` is `production` or when a user or school exists, and it never deletes anything. To start a demo over, point `DATABASE_URL` at a new database.
+- A real school starts at `/setup` instead (`src/lib/setup.ts`), which creates the school, the roles, the grade levels and one administrator.
 
 ## 7. Migration to PostgreSQL (production)
 
@@ -160,5 +161,5 @@ Config:   Setting (school-scoped key/value JSON)
 2. Money columns → optional `Decimal @db.Decimal(14,2)` refinement (API unchanged).
 3. Optionally promote JSON-in-String columns to `Json`.
 4. `npx prisma migrate dev` locally to generate the baseline migration; commit `prisma/migrations/`.
-5. Production deploy uses `prisma migrate deploy` (see DEPLOYMENT.md); run the seed only on first install.
+5. Production deploy uses `prisma migrate deploy` (see DEPLOYMENT.md); never run the seed there; open `/setup` on first install.
 6. Verify: `npx prisma db push --skip-generate` must never be used against production (it can drift the migration history) — migrations only.

@@ -8,6 +8,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { parseListParams, listMeta } from "@/lib/api"
 import { QUESTION_TYPES } from "@/lib/grading"
+import { questionScope } from "@/lib/question-bank"
 
 const optionList = z.array(z.string().trim().min(1).max(300)).max(6)
 
@@ -22,11 +23,16 @@ const createSchema = z.object({
   difficulty: z.enum(["EASY", "MEDIUM", "HARD"]).optional(),
 })
 
-/** GET /api/v1/question-bank?subjectId&type&search — paginated bank listing. */
+/**
+ * GET /api/v1/question-bank?subjectId&type&search — paginated bank listing.
+ * Rows hold the answers: exam managers only, and teachers their own subjects.
+ */
 export async function GET(req: Request) {
   return handle(async () => {
-    const g = await guard(req, "exams:read")
+    const g = await guard(req, "exams:manage")
     if (isGuardFailure(g)) return g.response
+    const mine = await questionScope(g.session)
+    if (!mine) return fail("FORBIDDEN", "Insufficient permissions", 403)
 
     const url = new URL(req.url)
     const { page, pageSize, skip, take, search } = parseListParams(url, 20)
@@ -34,6 +40,7 @@ export async function GET(req: Request) {
     const type = url.searchParams.get("type") ?? undefined
 
     const where: Prisma.QuestionBankWhereInput = {
+      AND: [mine],
       ...(subjectId ? { subjectId } : {}),
       ...(type ? { type } : {}),
       ...(search ? { OR: [{ text: { contains: search } }, { textAr: { contains: search } }] } : {}),

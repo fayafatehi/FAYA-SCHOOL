@@ -1,11 +1,13 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { canReadStudent, studentAccess } from "@/lib/student-access"
 import { invoiceOutstanding, refundsTotalForPayment, round2 } from "@/lib/finance-extras"
 
 /**
  * GET /api/v1/finance/statements?studentId — per-student financial statement:
  * invoices (with item counts and payments), refunds tied via payments, active
  * scholarships and computed totals (invoiced / paid / refunded / outstanding).
+ * Families may ask for their own children only.
  */
 export async function GET(req: Request) {
   return handle(async () => {
@@ -15,6 +17,10 @@ export async function GET(req: Request) {
     const url = new URL(req.url)
     const studentId = url.searchParams.get("studentId")
     if (!studentId) return fail("VALIDATION_ERROR", "studentId is required", 422)
+
+    if (!canReadStudent(await studentAccess(g.session, "finance:read"), studentId)) {
+      return fail("FORBIDDEN", "Not your child", 403)
+    }
 
     const student = await db.student.findUnique({ where: { id: studentId } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)

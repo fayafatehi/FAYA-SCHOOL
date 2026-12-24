@@ -5,6 +5,7 @@
 // summary without exposing internal relations.
 
 import { createHmac, timingSafeEqual } from "crypto"
+import { authSecret } from "@/lib/auth/secret"
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32 (no I/L/O/U)
 
@@ -13,14 +14,6 @@ export type DocKind = "RECEIPT" | "REPORT"
 const DOC_KINDS: readonly string[] = ["RECEIPT", "REPORT"]
 
 const MAC_LENGTH = 10
-
-function secretKey(): string {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET missing or too short (min 32 chars)")
-  }
-  return secret
-}
 
 function toBase32(buf: Buffer, length: number): string {
   // Bounded accumulator (stays well below 2^53) to avoid BigInt and keep the
@@ -42,7 +35,7 @@ function toBase32(buf: Buffer, length: number): string {
 }
 
 function docMac(kind: DocKind, id: string): string {
-  return toBase32(createHmac("sha256", secretKey()).update(`${kind}|${id}`).digest(), MAC_LENGTH)
+  return toBase32(createHmac("sha256", authSecret()).update(`${kind}|${id}`).digest(), MAC_LENGTH)
 }
 
 /** Printable verification code for a document: doc.v1.<kind>.<id>.<mac> */

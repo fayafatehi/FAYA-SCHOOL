@@ -31,7 +31,15 @@ interface UserRow {
   roles: { key: string; name: string; nameAr: string }[]
 }
 
-export function UsersClient({ allRoles, can }: { allRoles: { key: string; name: string; nameAr: string }[]; can: { create: boolean; update: boolean; delete: boolean } }) {
+export function UsersClient({
+  allRoles,
+  me,
+  can,
+}: {
+  allRoles: { key: string; name: string; nameAr: string; canGrant: boolean }[]
+  me: { id: string; isSuperAdmin: boolean }
+  can: { create: boolean; update: boolean; delete: boolean }
+}) {
   const t = useT()
   const { locale } = useLocale()
 
@@ -43,6 +51,10 @@ export function UsersClient({ allRoles, can }: { allRoles: { key: string; name: 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({ email: "", password: "", fullName: "", fullNameAr: "", locale: "en", isActive: true, roleKeys: [] as string[] })
+
+  // The server decides; these only hide what it would refuse.
+  const canEdit = (row: UserRow) => can.update && (me.isSuperAdmin || !row.roles.some((r) => r.key === "SUPER_ADMIN"))
+  const savedRoles = rows.find((r) => r.id === editingId)?.roles.map((r) => r.key) ?? []
 
   const load = useCallback(
     async (page = 1) => {
@@ -196,7 +208,7 @@ export function UsersClient({ allRoles, can }: { allRoles: { key: string; name: 
                 header: t.common.status,
                 render: (r) => (
                   <div className="flex items-center gap-2">
-                    <Switch checked={r.isActive} onCheckedChange={() => toggleActive(r)} disabled={!can.update} aria-label={t.common.status} />
+                    <Switch checked={r.isActive} onCheckedChange={() => toggleActive(r)} disabled={!canEdit(r)} aria-label={t.common.status} />
                     <span className="text-muted-foreground text-xs">{r.isActive ? t.common.active : t.common.inactive}</span>
                   </div>
                 ),
@@ -206,7 +218,7 @@ export function UsersClient({ allRoles, can }: { allRoles: { key: string; name: 
                 header: t.common.actions,
                 className: "w-16",
                 render: (r) =>
-                  can.update ? (
+                  canEdit(r) ? (
                     <Button variant="ghost" size="icon" className="size-7" onClick={() => openEdit(r)} aria-label={t.common.edit}>
                       <Pencil className="size-3.5" />
                     </Button>
@@ -264,11 +276,13 @@ export function UsersClient({ allRoles, can }: { allRoles: { key: string; name: 
 
             <div className="space-y-2">
               <Label>{t.users.assignRoles}</Label>
+              <p className="text-muted-foreground text-xs">{editingId === me.id ? t.users.ownRolesHint : t.users.roleLimitHint}</p>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {allRoles.map((role) => (
                   <label key={role.key} className="hover:bg-accent/50 flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
                     <Checkbox
                       checked={form.roleKeys.includes(role.key)}
+                      disabled={editingId === me.id || (!role.canGrant && !savedRoles.includes(role.key))}
                       onCheckedChange={(checked) =>
                         setForm((f) => ({
                           ...f,

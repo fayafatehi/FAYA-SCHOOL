@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { maxRefundable } from "@/lib/finance-extras"
+import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const createSchema = z.object({
   paymentId: z.string().min(1),
@@ -11,17 +12,19 @@ const createSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 })
 
-/** GET /api/v1/finance/refunds?status — refunds with payment/invoice/student names. */
+/** GET /api/v1/finance/refunds?status — refunds with payment/invoice/student names; families see their own. */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "finance:read")
     if (isGuardFailure(g)) return g.response
 
+    const access = await studentAccess(g.session, "finance:read")
+
     const url = new URL(req.url)
     const status = url.searchParams.get("status") ?? ""
 
     const rows = await db.refund.findMany({
-      where: { status: status || undefined },
+      where: { status: status || undefined, payment: { invoice: { studentId: studentIdFilter(access) } } },
       orderBy: { createdAt: "desc" },
       include: {
         payment: {

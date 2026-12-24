@@ -84,6 +84,12 @@ function fmtDate(value: string | null): string {
   return new Date(value).toISOString().slice(0, 10)
 }
 
+/** ISO time → datetime-local input value, in the viewer's own time. */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
 // ---------------------------------------------------------------------------
 // Exams manager: create, attach questions, publish results, grade manually
 // ---------------------------------------------------------------------------
@@ -197,6 +203,8 @@ function ExamCreateDialog({
     titleAr: "",
     type: "QUIZ",
     examDate: new Date().toISOString().slice(0, 10),
+    closesAt: "",
+    maxAttempts: 1,
     durationMin: 30,
     shuffleQuestions: false,
     shuffleOptions: false,
@@ -227,6 +235,7 @@ function ExamCreateDialog({
         body: JSON.stringify({
           ...form,
           examDate: new Date(form.examDate).toISOString(),
+          closesAt: form.closesAt ? new Date(form.closesAt).toISOString() : undefined,
           questionIds: [...picked],
         }),
       })
@@ -309,6 +318,17 @@ function ExamCreateDialog({
               <Input type="number" min={5} value={form.durationMin} onChange={(e) => setForm({ ...form, durationMin: Number(e.target.value) })} />
             </div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="exam-closes">{t.examsPortal.closesAt}</Label>
+              <Input id="exam-closes" type="datetime-local" dir="ltr" value={form.closesAt} onChange={(e) => setForm({ ...form, closesAt: e.target.value })} />
+              <p className="text-muted-foreground text-xs">{a.examClosesHint}</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="exam-attempts">{t.examsPortal.maxAttempts}</Label>
+              <Input id="exam-attempts" type="number" min={1} max={50} value={form.maxAttempts} onChange={(e) => setForm({ ...form, maxAttempts: Number(e.target.value) })} />
+            </div>
+          </div>
           <div className="flex flex-wrap gap-6">
             <div className="flex items-center gap-2">
               <Switch checked={form.shuffleQuestions} onCheckedChange={(v) => setForm({ ...form, shuffleQuestions: v })} id="sq" />
@@ -361,7 +381,7 @@ function ExamDetail({
   const a = t.lmsAdmin
   const { locale } = useLocale()
   const [detail, setDetail] = useState<{
-    exam: { id: string; title: string; titleAr: string | null; totalScore: number; status: string; subject: { name: string; nameAr: string | null } }
+    exam: { id: string; title: string; titleAr: string | null; totalScore: number; status: string; closesAt: string | null; maxAttempts: number; subject: { name: string; nameAr: string | null } }
     questions: ExamQuestionRow[]
     stats: { attempts: number; submitted: number; graded: number; pendingGrading: number; average: number | null; publishedCount: number }
     canManage: boolean
@@ -441,6 +461,8 @@ function ExamDetail({
             </div>
           )}
         </div>
+
+        {canManage && <ExamLimits key={`${detail.exam.closesAt}-${detail.exam.maxAttempts}`} exam={detail.exam} onSaved={load} />}
 
         <div className="flex flex-wrap gap-4 rounded-md bg-muted/40 px-3 py-2 text-xs">
           <span>{a.statAttempts}: <b dir="ltr">{detail.stats.attempts}</b></span>
@@ -523,6 +545,48 @@ function ExamDetail({
         />
       )}
     </Card>
+  )
+}
+
+/** Closing time and attempts of one exam. */
+function ExamLimits({ exam, onSaved }: { exam: { id: string; closesAt: string | null; maxAttempts: number }; onSaved: () => Promise<void> }) {
+  const t = useT()
+  const x = t.examsPortal
+  const [closesAt, setClosesAt] = useState(exam.closesAt ? toLocalInput(exam.closesAt) : "")
+  const [maxAttempts, setMaxAttempts] = useState(exam.maxAttempts)
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await apiRequest(`/api/v1/exams/${exam.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ closesAt: closesAt ? new Date(closesAt).toISOString() : undefined, maxAttempts }),
+      })
+      toast.success(t.lmsAdmin.saved)
+      await onSaved()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-1.5 rounded-md border px-3 py-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="limit-closes">{x.closesAt}</Label>
+          <Input id="limit-closes" type="datetime-local" dir="ltr" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="limit-attempts">{x.maxAttempts}</Label>
+          <Input id="limit-attempts" type="number" min={1} max={50} className="w-24" value={maxAttempts} onChange={(e) => setMaxAttempts(Number(e.target.value))} />
+        </div>
+        <Button size="sm" variant="outline" onClick={save} disabled={saving}>{t.common.save}</Button>
+      </div>
+      <p className="text-muted-foreground text-xs">{exam.closesAt ? null : `${x.noClosingTime}. `}{x.reopenHint}</p>
+    </div>
   )
 }
 
