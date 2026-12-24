@@ -357,6 +357,7 @@ batches; the rest remain unchecked until scheduled.
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | Fix task 10 delivered (branch `fix/task-10-csv-export`): exported text can no longer run as a spreadsheet formula, and a lone carriage return is quoted. 8 new tests (csv.test.ts). No database command. |
 | 2026-12-24 | Fix task 9 delivered (branch `fix/task-9-risk-alerts`): risk alerts check every active student in batches of 200, and levels and scores are for staff only (early-warning answers families 403, study coach leaves them out, parent card removed). 4 new tests (risk-alerts.test.ts). No database command. |
 | 2026-12-24 | Fix task 8 delivered (branch `fix/task-8-child-buttons`): each child's card opens the meeting and permission dialogs for that child. 1 new test (parent-overview-buttons.test.ts), which fails on the old code. No database command. |
 | 2026-12-24 | Fix task 7 delivered (branch `fix/task-7-promotion-review`): students with no attendance to judge by go to a manual review list in the promotion dialog, and staff decide each one. 6 new tests (promotion.test.ts, promotion-review.test.ts). No database command. |

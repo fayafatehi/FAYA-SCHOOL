@@ -2,6 +2,10 @@
 
 ## [Unreleased] — Fix list
 
+- **Safe CSV exports (task 10):** in the four exports, text that starts with
+  `=`, `+`, `-`, `@`, a tab or a line break gets an apostrophe in front, so
+  Excel shows it and doesn't run it. This includes phone numbers saved with a
+  `+`. Amounts stay numbers. No database command.
 - **Risk alerts cover every student, and stay with staff (task 9):** the
   dashboard and the alerts check all active students, 200 at a time, and no
   longer stop after the first 200. Parents and students never receive the risk
