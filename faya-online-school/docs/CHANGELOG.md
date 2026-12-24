@@ -2,6 +2,10 @@
 
 ## [Unreleased] — Fix list
 
+- **Payslips lock when the payroll run is processed (fix task 2):** adjusting
+  a payslip on a PROCESSED run is rejected by the API (422) and the HR UI
+  renders those payslips read-only with a bilingual lock notice. Tests:
+  3 unit tests + a real-DB e2e.
 - **Fee generation bills only the missing fees (fix task 1):** a student whose
   invoices already cover part of a grade's fee structures is billed for the
   remaining fees only — previously the generator skipped them wholesale on any

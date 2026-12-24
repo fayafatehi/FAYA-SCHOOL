@@ -1083,6 +1083,7 @@ const ar: typeof en = {
     days: "أيام",
     leaveType: "النوع",
     saved: "تم الحفظ",
+    payslipsLocked: "دفعة مُعالجة — قسائم الرواتب مقفلة",
   },
   financeExtra: {
     title: "هياكل الرسوم والمرتجعات",

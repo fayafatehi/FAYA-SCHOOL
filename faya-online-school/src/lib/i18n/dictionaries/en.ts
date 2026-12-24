@@ -1081,6 +1081,7 @@ const en = {
     days: "Days",
     leaveType: "Type",
     saved: "Saved",
+    payslipsLocked: "Processed run — payslips are locked",
   },
   financeExtra: {
     title: "Fee structures & refunds",
