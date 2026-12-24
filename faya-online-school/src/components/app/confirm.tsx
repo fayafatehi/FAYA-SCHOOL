@@ -14,10 +14,11 @@ export function useConfirm() {
     open: boolean
     title?: string
     description?: string
+    confirmLabel?: string
     onConfirm?: () => Promise<void>
   }>({ open: false })
 
-  const confirm = (opts: { title?: string; description?: string; onConfirm: () => Promise<void> }) => {
+  const confirm = (opts: { title?: string; description?: string; confirmLabel?: string; onConfirm: () => Promise<void> }) => {
     setState({ open: true, ...opts })
   }
 
@@ -39,7 +40,7 @@ export function useConfirm() {
               await state.onConfirm?.()
             }}
           >
-            {t.common.delete}
+            {state.confirmLabel ?? t.common.delete}
           </Button>
         </DialogFooter>
       </DialogContent>

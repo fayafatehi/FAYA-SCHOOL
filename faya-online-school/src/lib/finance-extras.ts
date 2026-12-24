@@ -20,3 +20,33 @@ export function refundsTotalForPayment(payment: { amount: number; refunds: { amo
 export function maxRefundable(payment: { amount: number; refunds: { amount: number; status: string }[] }): number {
   return round2(Math.max(0, payment.amount - refundsTotalForPayment(payment)))
 }
+
+export interface FeeTargetSplit {
+  /** Students with at least one unbilled structure fee, with the missing fee-type ids in structure order. */
+  targets: { studentId: string; missingFeeTypeIds: string[] }[]
+  /** Students for whom every structure fee is already billed — nothing left to charge. */
+  skippedStudentIds: string[]
+}
+
+/**
+ * Splits students by which structure fees they are still missing (task 1 of
+ * the fix list): a student whose invoices already cover part of the grade's
+ * structures is still billed — for the missing fees only — instead of being
+ * skipped wholesale. Only students covered for every structure fee are
+ * skipped. Fee types keep their structure order.
+ */
+export function splitMissingFees(
+  structureFeeTypeIds: string[],
+  students: { studentId: string }[],
+  coveredByStudent: Map<string, Set<string>>,
+): FeeTargetSplit {
+  const targets: FeeTargetSplit["targets"] = []
+  const skippedStudentIds: string[] = []
+  for (const { studentId } of students) {
+    const covered = coveredByStudent.get(studentId)
+    const missing = structureFeeTypeIds.filter((ft) => !covered?.has(ft))
+    if (missing.length === 0) skippedStudentIds.push(studentId)
+    else targets.push({ studentId, missingFeeTypeIds: missing })
+  }
+  return { targets, skippedStudentIds }
+}

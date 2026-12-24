@@ -178,6 +178,8 @@ export function FinanceClient({
   const [structures, setStructures] = useState<StructureRow[]>([])
   const [structYear, setStructYear] = useState("")
   const [structGrade, setStructGrade] = useState("")
+  // Fix task 1: after generation, list who was skipped and why.
+  const [skipReport, setSkipReport] = useState<{ studentId: string; studentNo: string | null; name: string; nameAr: string | null; reason: string }[] | null>(null)
   const [structLoading, setStructLoading] = useState(false)
   const [structDialog, setStructDialog] = useState(false)
   const [structEdit, setStructEdit] = useState<StructureRow | null>(null)
@@ -417,13 +419,20 @@ export function FinanceClient({
     confirm({
       title: e.generateInvoices,
       description: `${year?.name ?? ""} · ${grade?.name ?? ""}`,
+      confirmLabel: t.common.confirm,
       onConfirm: async () => {
         try {
-          const res = await apiRequest<{ invoices: number; items: number }>("/api/v1/finance/fee-structures/generate", {
+          const res = await apiRequest<{
+            invoices: number
+            items: number
+            billed: { studentId: string; studentNo: string | null; name: string; nameAr: string; feeTypes: string[] }[]
+            skipped: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; reason: string }[]
+          }>("/api/v1/finance/fee-structures/generate", {
             method: "POST",
             body: JSON.stringify({ academicYearId: structYear, gradeLevelId: structGrade }),
           })
           toast.success(`${e.invoicesGenerated}: ${res.invoices}`)
+          if (res.skipped.length > 0) setSkipReport(res.skipped)
         } catch (err) {
           toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
         }
@@ -809,7 +818,7 @@ export function FinanceClient({
                 >
                   <Plus className="size-4" /> {e.newStructure}
                 </Button>
-                <Button variant="outline" onClick={generateInvoices} disabled={!structYear || !structGrade}>
+                <Button variant="outline" onClick={generateInvoices} disabled={!structYear || !structGrade} data-testid="generate-invoices">
                   <Wand2 className="size-4" /> {e.generateInvoices}
                 </Button>
               </>
@@ -1382,6 +1391,35 @@ export function FinanceClient({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fix task 1: who was skipped by generation, and why. */}
+      <Dialog open={skipReport !== null} onOpenChange={(v) => !v && setSkipReport(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.skipReportTitle}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-72 space-y-2 overflow-y-auto text-sm" data-testid="skip-report">
+            {skipReport?.map((s) => (
+              <div key={s.studentId} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{locale === "ar" ? s.nameAr : s.name}</p>
+                  <p className="text-muted-foreground font-mono text-xs" dir="ltr">
+                    {s.studentNo}
+                  </p>
+                </div>
+                <Badge variant="secondary" className="shrink-0">
+                  {e.skipAllBilled}
+                </Badge>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSkipReport(null)}>
+              {t.common.close}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased] — Fix list
+
+- **Fee generation bills only the missing fees (fix task 1):** a student whose
+  invoices already cover part of a grade's fee structures is billed for the
+  remaining fees only — previously the generator skipped them wholesale on any
+  overlap, so sibling fees could never be invoiced. The response and the
+  finance UI now report everyone skipped with the reason (all fees already
+  billed), and the audit log records the skip count. Bilingual skip report,
+  light/dark safe. Tests: 5 unit tests + a real-DB e2e loop (regenerate
+  creates nothing and lists the skips).
+
 ## [Unreleased] — FAYA brand and public website
 
 - **Brand:** lit window logo in every header, on the sign-in page, and as the

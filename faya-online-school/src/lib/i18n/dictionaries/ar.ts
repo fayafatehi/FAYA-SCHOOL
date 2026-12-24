@@ -11,6 +11,7 @@ const ar: typeof en = {
     create: "إنشاء",
     edit: "تعديل",
     delete: "حذف",
+    confirm: "تأكيد",
     confirmDelete: "تأكيد الحذف",
     search: "بحث",
     actions: "الإجراءات",
@@ -1106,6 +1107,8 @@ const ar: typeof en = {
     totalOutstanding: "إجمالي المتبقي",
     generateInvoices: "إنشاء فواتير من الهياكل",
     invoicesGenerated: "تم إنشاء الفواتير",
+    skipReportTitle: "الطلاب المتجاوزون",
+    skipAllBilled: "جميع الرسوم مُصدرة مسبقاً",
     saved: "تم الحفظ",
   },
   notifyCenter: {

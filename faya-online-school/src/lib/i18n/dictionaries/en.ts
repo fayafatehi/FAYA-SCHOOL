@@ -9,6 +9,7 @@ const en = {
     create: "Create",
     edit: "Edit",
     delete: "Delete",
+    confirm: "Confirm",
     confirmDelete: "Confirm deletion",
     search: "Search",
     actions: "Actions",
@@ -1104,6 +1105,8 @@ const en = {
     totalOutstanding: "Total outstanding",
     generateInvoices: "Generate invoices from structures",
     invoicesGenerated: "Invoices generated",
+    skipReportTitle: "Skipped students",
+    skipAllBilled: "All fees already billed",
     saved: "Saved",
   },
   notifyCenter: {
