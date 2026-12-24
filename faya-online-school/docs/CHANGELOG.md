@@ -2,6 +2,50 @@
 
 ## [Unreleased] — Fix list
 
+- **Browser suite rerun and the four new bilingual journeys (task 11):** the
+  whole Playwright suite ran against the seeded demo database — 163 passed,
+  0 failed, 3 skipped (first-run setup ×2, which needs `SETUP_KEY`, and the
+  desktop-only admin sidebar check on the phone), in 5.5 minutes on the
+  chromium desktop and Pixel 7 projects. New specs, each run in English and
+  Arabic: the Manual review list in promotion; the enrolment box when a
+  guardian has the same phone; a correction to a published report card; and
+  the meeting and permission buttons for a parent with two children. No test
+  was deleted, skipped or loosened; where a test was wrong it was fixed to
+  the reviewed behaviour (see below), and where the app was wrong the app was
+  fixed:
+  - **Login page:** three specs still clicked `getByRole("button", { name:
+    "Sign in" })`, which now also matches "Sign in with passkey" — they use
+    the `password-login` testid like every other spec.
+  - **Exams:** the exam specs now make sure the seeded quiz still has
+    attempts before starting (each run consumes one; the academic manager
+    raises `maxAttempts` through the API).
+  - **Homework file:** the spec no longer depends on a hand-made
+    "P9 Integration Assignment"; it creates its own assignment through the
+    API as the teacher in the student's class.
+  - **Card payments:** the "card option appears with a configured gateway"
+    test encoded the rule R7 replaced — it now asserts that a fully
+    configured gateway still shows no Card option and card intents stay 422
+    until real charge code exists.
+  - **Gradebook feed:** the feed test's exact "2 exams" came from an old
+    workspace database; on a fresh seed there is one published result, so it
+    now asserts the real invariants (at least one exam feeds and re-feeding
+    replaces exactly the same rows).
+  - **Receipt verify:** page through the whole invoice list for a payment
+    instead of assuming it is on page 1.
+  - **App fixes found by the suite:** the admin header's security-manager link
+    now shows as an icon on phones (it was hidden below 640px, leaving mobile
+    admins no path to /portal/security); guardian rows wrap on phone width
+    instead of covering their own buttons; dialogs scroll when taller than
+    the screen (the promotion dialog's Apply button was unreachable on a
+    720px laptop); tab rows can wrap (the Report cards tab was unclickable on
+    a phone); and the promotion dialog no longer re-suggests class mappings
+    over a choice staff already made (the re-run of the suggestion could
+    silently restore a mapping set to None).
+  - **Running the suite:** with the dev server already running, set
+    `E2E_NO_WEBSERVER=1` in the server's environment — Playwright then skips
+    its own webServer block and the login routes skip the 10/min limiter, so
+    the API-login specs no longer hit 429 after ten logins. Documented in
+    `e2e/README.md`. No database command.
 - **Safe CSV exports (task 10):** in the four exports, text that starts with
   `=`, `+`, `-`, `@`, a tab or a line break gets an apostrophe in front, so
   Excel shows it and doesn't run it. This includes phone numbers saved with a
