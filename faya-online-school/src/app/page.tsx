@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import Link from "next/link"
 import { School, Users, GraduationCap, Building2, Megaphone, CalendarDays, Phone, Mail, MapPin, Globe } from "lucide-react"
 
+import { listVisibleAnnouncements } from "@/lib/announcements"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -54,7 +55,7 @@ async function PublicHomeContent() {
     db.student.count({ where: { status: "ACTIVE" } }),
     db.employee.count({ where: { isTeacher: true, status: "ACTIVE" } }),
     db.classRoom.count({ where: { isActive: true } }),
-    db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishAt: "desc" }], take: 3 }),
+    listVisibleAnnouncements(null, 3),
     getUpcomingEvents(),
   ])
 

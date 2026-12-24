@@ -9,6 +9,9 @@
   teacher portal (Practice questions) and in the question bank. It starts off
   for every existing question, so practice quizzes stay empty until some are
   turned on. Checking answers now needs the `quizToken` returned with the quiz.
+- **Notices:** the home page shows only notices for everyone that are already
+  published. Signed-in people see notices for everyone and for their own group;
+  teachers also see staff notices. Whoever manages announcements sees them all.
 - **Database:** one new column, `QuestionBank.practiceAllowed`. On an existing
   database run `prisma/changes/2026-12-24-question-practice-allowed.sql` once
   (the command is in the file); no data changes.

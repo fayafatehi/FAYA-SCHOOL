@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/auth/session"
+import { listVisibleAnnouncements } from "@/lib/announcements"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
@@ -46,7 +47,7 @@ export default async function AdminDashboardPage() {
       }),
       db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { user: { select: { fullName: true } } } }),
       db.event.findMany({ where: { startAt: { gte: now } }, orderBy: { startAt: "asc" }, take: 5 }),
-      db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishAt: "desc" }], take: 4 }),
+      listVisibleAnnouncements(session, 4, now),
     ])
 
   // Attendance trend per day
