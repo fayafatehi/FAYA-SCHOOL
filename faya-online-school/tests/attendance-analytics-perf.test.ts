@@ -94,7 +94,6 @@ it("3,000 students × 20 days: the analytics answer comes from the database, fas
   expect(scoped.classes).toHaveLength(1)
 
   // Report the real times (also printed for docs/TASK_TRACKER.md).
-  // eslint-disable-next-line no-console
   console.log(`[perf] 3,000 students: full school ${elapsedAll}ms, one class ${elapsedScoped}ms`)
   expect(elapsedAll).toBeLessThan(15_000)
   expect(elapsedScoped).toBeLessThan(15_000)

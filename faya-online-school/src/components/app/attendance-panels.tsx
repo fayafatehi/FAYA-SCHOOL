@@ -399,10 +399,6 @@ export function AttendanceAnalyticsPanel({ classes, canExport }: { classes: { id
   const pctText = (p: number | null) => (p === null ? at.noData : `${p}%`)
   const pctTone = (p: number | null) => (p === null ? "text-muted-foreground" : p >= 90 ? "text-emerald-600" : p >= 75 ? "text-amber-600" : "text-destructive")
   const dayName = (d: number) => t.timetable[`days${d}` as keyof typeof t.timetable] as string
-  const classNameOf = (id: string) => {
-    const c = classes.find((x) => x.id === id)
-    return c ? (locale === "ar" ? c.nameAr : c.name) : id
-  }
 
   return (
     <Card data-testid="attendance-analytics">
