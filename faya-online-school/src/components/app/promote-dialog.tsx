@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest, ApiError } from "@/components/app/api-client"
-import { suggestMappings } from "@/lib/promotion"
+import { parseAttendanceThreshold, suggestMappings } from "@/lib/promotion"
 
 interface YearOption {
   id: string
@@ -177,7 +177,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
             sourceYearId,
             targetYearId,
             mappings,
-            minAttendancePct: Number(threshold) || undefined,
+            minAttendancePct: parseAttendanceThreshold(threshold),
             dryRun: true,
           }),
         }
@@ -204,7 +204,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
             sourceYearId,
             targetYearId,
             mappings,
-            minAttendancePct: Number(threshold) || undefined,
+            minAttendancePct: parseAttendanceThreshold(threshold),
             dryRun: false,
             reviews: Object.entries(reviews).map(([studentId, decision]) => ({ studentId, decision })),
           }),
