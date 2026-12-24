@@ -238,7 +238,7 @@ function SubmitDialog({
           <div className="space-y-1.5">
             <Label htmlFor="hw-file">{h.attachFile}</Label>
             <Input id="hw-file" type="file" ref={inputRef} accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt" onChange={handleFile} />
-            <p className="text-muted-foreground text-[11px]">{docs.fileHint}</p>
+            <p className="text-muted-foreground text-xs">{docs.fileHint}</p>
             {fileError && <p className="text-destructive text-xs">{fileError}</p>}
             {file && (
               <p className="text-muted-foreground truncate text-xs" dir="ltr">

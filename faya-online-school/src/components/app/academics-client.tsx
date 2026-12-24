@@ -346,7 +346,7 @@ export function AcademicsClient({
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {c.classSubjects.map((cs) => (
-                      <span key={cs.id} className="bg-secondary text-secondary-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]">
+                      <span key={cs.id} className="bg-secondary text-secondary-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs">
                         {locale === "ar" ? cs.subject.nameAr : cs.subject.name}
                         {cs.teacher && <span className="opacity-60">· {locale === "ar" ? cs.teacher.fullNameAr : cs.teacher.fullName}</span>}
                         {canManage && (
@@ -356,7 +356,7 @@ export function AcademicsClient({
                         )}
                       </span>
                     ))}
-                    {c.classSubjects.length === 0 && <span className="text-muted-foreground text-[11px]">{t.common.none}</span>}
+                    {c.classSubjects.length === 0 && <span className="text-muted-foreground text-xs">{t.common.none}</span>}
                   </div>
                   {canManage && (
                     <Button
@@ -376,7 +376,7 @@ export function AcademicsClient({
                       <summary className="text-muted-foreground cursor-pointer text-xs">{a.timetable}</summary>
                       <div className="mt-1.5 space-y-1">
                         {c.timetable.map((slot) => (
-                          <div key={slot.id} className="flex justify-between text-[11px]" dir="ltr">
+                          <div key={slot.id} className="flex justify-between text-xs" dir="ltr">
                             <span className="text-muted-foreground">
                               {days[slot.dayOfWeek % 7]} {slot.startTime}–{slot.endTime}
                             </span>

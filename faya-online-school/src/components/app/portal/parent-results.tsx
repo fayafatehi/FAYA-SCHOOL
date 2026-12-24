@@ -174,13 +174,13 @@ export function ParentResults({ child }: { child: ChildSummary }) {
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <div className="bg-muted rounded-lg px-3 py-2 text-center">
-                      <div className="text-muted-foreground text-[11px]">{t.reportCards.average}</div>
+                      <div className="text-muted-foreground text-xs">{t.reportCards.average}</div>
                       <div className="font-display font-bold" dir="ltr">
                         {rc.average ?? "—"}
                       </div>
                     </div>
                     <div className="bg-muted rounded-lg px-3 py-2 text-center">
-                      <div className="text-muted-foreground text-[11px]">{t.reportCards.rank}</div>
+                      <div className="text-muted-foreground text-xs">{t.reportCards.rank}</div>
                       <div className="font-display font-bold" dir="ltr">
                         {rc.rank ?? "—"}
                       </div>

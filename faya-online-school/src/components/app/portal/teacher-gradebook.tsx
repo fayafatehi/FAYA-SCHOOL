@@ -299,7 +299,7 @@ export function TeacherGradebook({
                         <div className="font-medium">
                           {locale === "ar" && s.fullNameAr ? s.fullNameAr : s.fullName}
                         </div>
-                        <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                        <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                           {s.studentNo}
                         </div>
                       </TableCell>

@@ -279,7 +279,7 @@ export function TeacherLessons({ todayLessons }: { todayLessons: TodayLesson[] }
           <div className="flex flex-wrap gap-2">
             {todayLessons.map((lesson, i) => (
               <div key={`${lesson.startTime}-${i}`} className="flex items-center gap-2 rounded-lg border px-3 py-2">
-                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold" dir="ltr">
+                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold" dir="ltr">
                   {timeLabel(lesson.startTime)}–{timeLabel(lesson.endTime)}
                 </span>
                 <span className="text-sm font-medium">{bi(lesson.subject?.name, lesson.subject?.nameAr, locale)}</span>
@@ -394,7 +394,7 @@ export function TeacherLessons({ todayLessons }: { todayLessons: TodayLesson[] }
                     )}
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">{bi(lesson.title, lesson.titleAr, locale)}</div>
-                      <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px]">
+                      <div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-3 text-xs">
                         {lesson.videoUrl ? (
                           <a
                             href={lesson.videoUrl}

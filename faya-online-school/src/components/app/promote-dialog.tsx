@@ -323,7 +323,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
                       <tr key={d.studentId} className="border-t">
                         <td className="p-2">
                           {locale === "ar" && d.fullNameAr ? d.fullNameAr : d.fullName}
-                          {d.reason && <div className="text-muted-foreground text-[10px]">{reasonLabel(d.reason)}</div>}
+                          {d.reason && <div className="text-muted-foreground text-xs">{reasonLabel(d.reason)}</div>}
                         </td>
                         <td className="text-muted-foreground p-2 text-xs">{className(d.fromClassId, sourceClasses)}</td>
                         <td className="text-muted-foreground p-2 text-xs">{className(d.toClassId, targetClasses)}</td>

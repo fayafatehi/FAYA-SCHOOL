@@ -169,14 +169,14 @@ export function PortalClient({
                         {daySlots.map((s) => (
                           <div key={s.id} className="rounded-md border px-2.5 py-1.5">
                             <div className="flex items-baseline justify-between gap-2" dir="ltr">
-                              <span className="font-mono text-[11px] font-semibold">
+                              <span className="font-mono text-xs font-semibold">
                                 {s.startTime}–{s.endTime}
                               </span>
-                              {s.room && <span className="text-muted-foreground text-[10px]">{s.room}</span>}
+                              {s.room && <span className="text-muted-foreground text-xs">{s.room}</span>}
                             </div>
                             <div className="mt-0.5 truncate text-sm font-medium">{locale === "ar" ? s.subjectAr : s.subject}</div>
                             {s.teacherName && (
-                              <div className="text-muted-foreground truncate text-[11px]">
+                              <div className="text-muted-foreground truncate text-xs">
                                 {locale === "ar" && s.teacherNameAr ? s.teacherNameAr : s.teacherName}
                               </div>
                             )}
@@ -204,7 +204,7 @@ export function PortalClient({
                   <CardHeader>
                     <CardTitle className="flex items-center justify-between text-base">
                       <span>{locale === "ar" && child.fullNameAr ? child.fullNameAr : child.fullName}</span>
-                      <span className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                      <span className="text-muted-foreground font-mono text-xs" dir="ltr">
                         {child.studentNo}
                       </span>
                     </CardTitle>
@@ -212,17 +212,17 @@ export function PortalClient({
                   <CardContent className="space-y-3">
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="bg-muted rounded-lg py-2">
-                        <div className="text-muted-foreground text-[10px]">{p.myClass}</div>
+                        <div className="text-muted-foreground text-xs">{p.myClass}</div>
                         <div className="text-sm font-semibold">{child.className ?? "—"}</div>
                       </div>
                       <div className="bg-muted rounded-lg py-2">
-                        <div className="text-muted-foreground text-[10px]">{p.attendance}</div>
+                        <div className="text-muted-foreground text-xs">{p.attendance}</div>
                         <div className={`text-sm font-bold ${child.attendanceRate !== null && child.attendanceRate < 85 ? "text-destructive" : ""}`}>
                           {child.attendanceRate !== null ? `${child.attendanceRate}%` : "—"}
                         </div>
                       </div>
                       <div className="bg-muted rounded-lg py-2">
-                        <div className="text-muted-foreground text-[10px]">{p.outstanding}</div>
+                        <div className="text-muted-foreground text-xs">{p.outstanding}</div>
                         <div className={`text-sm font-bold ${child.outstanding > 0 ? "text-destructive" : "text-emerald-600"}`}>
                           {formatMoney(child.outstanding, locale)}
                         </div>
@@ -281,7 +281,7 @@ function Info({ label, value, sub, tone }: { label: string; value: string; sub?:
     <div className="bg-muted rounded-lg p-3">
       <div className="text-muted-foreground text-xs">{label}</div>
       <div className={`font-display text-lg font-bold ${tone === "danger" ? "text-destructive" : ""}`}>{value}</div>
-      {sub && <div className="text-muted-foreground text-[11px]">{sub}</div>}
+      {sub && <div className="text-muted-foreground text-xs">{sub}</div>}
     </div>
   )
 }

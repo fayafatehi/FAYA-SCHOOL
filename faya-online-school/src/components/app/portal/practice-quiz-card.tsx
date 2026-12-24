@@ -116,7 +116,7 @@ export function PracticeQuizCard() {
                     <p className="text-sm font-medium">
                       {qi + 1}. {pick(locale, q.text, q.textAr)}
                     </p>
-                    <Badge variant="outline" className="text-[11px] font-normal">
+                    <Badge variant="outline" className="text-xs font-normal">
                       {pick(locale, q.subjectName, q.subjectNameAr)}
                     </Badge>
                   </div>

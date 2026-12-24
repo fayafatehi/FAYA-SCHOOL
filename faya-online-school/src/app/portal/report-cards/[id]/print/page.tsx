@@ -223,7 +223,7 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
           <section className="mt-6 flex flex-col items-center gap-2 border-t border-neutral-200 pt-5 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={qrDataUrl} alt={t.verifiedByQr} className="h-28 w-28" />
-            <p className="font-mono text-[11px] tracking-wide text-neutral-500">{reportCode}</p>
+            <p className="font-mono text-xs tracking-wide text-neutral-500">{reportCode}</p>
             <p className="text-xs text-neutral-500">{t.verifiedByQr}</p>
           </section>
 
@@ -232,7 +232,7 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
             <div className="border-t border-neutral-400 pt-1">{t.principal}</div>
             <div className="border-t border-neutral-400 pt-1">{t.parent}</div>
           </footer>
-          <p className="mt-3 text-center text-[11px] text-neutral-400">
+          <p className="mt-3 text-center text-xs text-neutral-400">
             {t.date}: {t.issued}
             {!card.publishedAt ? ` · ${t.notPublished}` : ""}
           </p>

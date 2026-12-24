@@ -12,8 +12,13 @@
   Arabic. Still a draft: dashed labels, draft notice and `noindex` stay until
   the school supplies the missing details. The home page still shows the live
   counts, notices and events.
-- **Existing databases** keep the school name saved in them; change it once in
-  Settings.
+- **Applications:** the home, Admissions and `/apply` pages all say that
+  applications are not open yet. The form still works. On opening day set
+  `APPLICATIONS_OPEN` to `true` in `src/lib/site/content.ts`.
+- **Text size:** no text in the app is smaller than 14px.
+- **Existing databases** keep the school name saved in them. Run
+  `prisma/changes/2026-12-24-school-arabic-name.sql` once (the command is in the
+  file), or change the name in Settings.
 
 ## [Unreleased] — Student exams, practice questions and notices
 

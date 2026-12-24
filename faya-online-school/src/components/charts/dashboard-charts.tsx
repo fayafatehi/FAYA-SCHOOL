@@ -21,7 +21,7 @@ const tooltipStyle = {
   border: "1px solid var(--border)",
   background: "var(--card)",
   color: "var(--foreground)",
-  fontSize: 12,
+  fontSize: 14,
   direction: "ltr" as const,
 }
 
@@ -30,8 +30,8 @@ export function AttendanceTrendChart({ data }: { data: { day: string; rate: numb
     <ResponsiveContainer width="100%" height={220}>
       <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-        <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
+        <XAxis dataKey="day" tick={{ fontSize: 14 }} stroke="var(--muted-foreground)" />
+        <YAxis domain={[0, 100]} tick={{ fontSize: 14 }} stroke="var(--muted-foreground)" />
         <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v}%`]} />
         <Line type="monotone" dataKey="rate" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3, fill: "var(--chart-2)", strokeWidth: 0 }} activeDot={{ r: 5 }} />
       </LineChart>
@@ -45,8 +45,8 @@ export function StudentsByGradeChart({ data }: { data: { grade: string; students
     <ResponsiveContainer width="100%" height={220}>
       <BarChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -22 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-        <XAxis dataKey="grade" tick={{ fontSize: 10 }} stroke="var(--muted-foreground)" />
-        <YAxis tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" allowDecimals={false} />
+        <XAxis dataKey="grade" tick={{ fontSize: 14 }} stroke="var(--muted-foreground)" />
+        <YAxis tick={{ fontSize: 14 }} stroke="var(--muted-foreground)" allowDecimals={false} />
         <Tooltip contentStyle={tooltipStyle} />
         <Bar dataKey="students" fill="var(--chart-1)" radius={[6, 6, 0, 0]} maxBarSize={34} name={locale === "ar" ? "الطلاب" : "Students"} />
       </BarChart>
@@ -79,7 +79,7 @@ export function FinanceDonutChart({ collected, outstanding }: { collected: numbe
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-display text-2xl font-bold">{pct}%</span>
-        <span className="text-muted-foreground text-[11px]">{collectedLabel}</span>
+        <span className="text-muted-foreground text-xs">{collectedLabel}</span>
       </div>
     </div>
   )

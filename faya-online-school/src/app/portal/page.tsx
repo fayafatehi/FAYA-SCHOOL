@@ -96,19 +96,19 @@ function PortalShell({
         <div className="flex-1" />
         {showAdminLink && (
           <Link href="/admin" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-            <ArrowLeft className="size-3.5 rtl:rotate-180" /> {adminLinkLabel}
+            <ArrowLeft className="size-4 rtl:rotate-180" /> <span className="max-sm:sr-only">{adminLinkLabel}</span>
           </Link>
         )}
         <Link href="/portal/live" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-          <Video className="size-3.5" /> {dict.liveSessions.title}
+          <Video className="size-4" /> <span className="max-sm:sr-only">{dict.liveSessions.title}</span>
         </Link>
         {showPayLink && (
           <Link href="/portal/pay" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-            <CreditCard className="size-3.5" /> {dict.onlinePay.title}
+            <CreditCard className="size-4" /> <span className="max-sm:sr-only">{dict.onlinePay.title}</span>
           </Link>
         )}
         <Link href="/portal/security" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-          <Fingerprint className="size-3.5" /> {dict.passkey.title}
+          <Fingerprint className="size-4" /> <span className="max-sm:sr-only">{dict.passkey.title}</span>
         </Link>
         <PushSubscribeButton />
         <div className="[&_button]:text-sidebar-foreground [&_button:hover]:bg-white/10">

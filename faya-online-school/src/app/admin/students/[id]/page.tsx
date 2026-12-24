@@ -90,7 +90,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             {canSeeMedical && (
               <div className="col-span-2">
                 <Info label={t.medical} value={student.medicalNotes ?? "—"} />
-                <p className="text-muted-foreground mt-1 text-[11px]">{t.medicalHint}</p>
+                <p className="text-muted-foreground mt-1 text-xs">{t.medicalHint}</p>
               </div>
             )}
           </CardContent>

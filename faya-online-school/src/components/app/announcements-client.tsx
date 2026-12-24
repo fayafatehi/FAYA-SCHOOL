@@ -159,7 +159,7 @@ export function AnnouncementsClient({ canManage }: { canManage: boolean }) {
                 <p className="text-muted-foreground line-clamp-3 text-sm">{locale === "ar" ? row.bodyAr : row.body}</p>
                 <div className="flex items-center justify-between">
                   <Badge variant="outline">{AUD_LABELS[row.audience] ?? row.audience}</Badge>
-                  <span className="text-muted-foreground text-[11px]">{formatDateTime(row.publishAt, locale)}</span>
+                  <span className="text-muted-foreground text-xs">{formatDateTime(row.publishAt, locale)}</span>
                 </div>
               </CardContent>
             </Card>

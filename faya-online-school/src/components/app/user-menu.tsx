@@ -52,7 +52,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-9 gap-2 px-2" aria-label={displayName}>
           <Avatar className="size-7">
-            <AvatarFallback className="bg-primary text-primary-foreground text-[11px] font-semibold">
+            <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
               {initials(displayName)}
             </AvatarFallback>
           </Avatar>

@@ -144,11 +144,11 @@ export async function ReceiptPrint({
           <section className="mt-6 flex flex-col items-center gap-2 border-t border-neutral-200 pt-5 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={dataUrl} alt={dict.printDocs.verifyTitle} className="h-28 w-28" />
-            <p className="font-mono text-[11px] tracking-wide text-neutral-500">{verificationCode}</p>
+            <p className="font-mono text-xs tracking-wide text-neutral-500">{verificationCode}</p>
             <p className="text-xs text-neutral-500">{t.verifiedByQr}</p>
           </section>
 
-          <footer className="mt-8 text-center text-[11px] text-neutral-400">{t.footer}</footer>
+          <footer className="mt-8 text-center text-xs text-neutral-400">{t.footer}</footer>
         </div>
       </div>
     </div>

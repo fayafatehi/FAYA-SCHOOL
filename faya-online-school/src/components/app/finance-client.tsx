@@ -641,7 +641,7 @@ export function FinanceClient({
                     render: (r) => (
                       <div>
                         <div className="font-medium">{locale === "ar" && r.studentNameAr ? r.studentNameAr : r.studentName}</div>
-                        <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                        <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                           {r.studentNo}
                         </div>
                       </div>
@@ -946,7 +946,7 @@ export function FinanceClient({
                         <td className="px-3 py-2.5 font-mono text-xs" dir="ltr">{r.payment.receiptNo}</td>
                         <td className="px-3 py-2.5">
                           <div className="font-medium">{locale === "ar" && r.payment.studentNameAr ? r.payment.studentNameAr : r.payment.studentName}</div>
-                          <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                          <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                             {r.payment.studentNo}
                           </div>
                         </td>
@@ -958,7 +958,7 @@ export function FinanceClient({
                         <td className="px-3 py-2.5">
                           <Badge variant={REFUND_VARIANT[r.status] ?? "secondary"}>{r.status}</Badge>
                           {r.decidedBy && (
-                            <div className="text-muted-foreground mt-1 text-[10px]">{r.decidedBy}</div>
+                            <div className="text-muted-foreground mt-1 text-xs">{r.decidedBy}</div>
                           )}
                         </td>
                         <td className="px-3 py-2.5">

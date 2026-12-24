@@ -34,7 +34,7 @@ export function StatCard({
         <div className="min-w-0">
           <div className="text-muted-foreground truncate text-xs font-medium">{label}</div>
           <div className="font-display text-xl font-bold tracking-tight">{value}</div>
-          {hint && <div className="text-muted-foreground truncate text-[11px]">{hint}</div>}
+          {hint && <div className="text-muted-foreground truncate text-xs">{hint}</div>}
         </div>
       </CardContent>
     </Card>

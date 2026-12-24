@@ -46,14 +46,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <div className="truncate text-sm font-bold text-white">
               {session.locale === "ar" ? school?.nameAr : school?.name}
             </div>
-            <div className="text-white/60 text-[11px]">School Management</div>
+            <div className="text-white/60 text-xs">School Management</div>
           </div>
         </Link>
         <div className="flex-1 overflow-y-auto">
           <SidebarContent perms={session.perms} />
         </div>
         <div className="border-t border-white/10 px-5 py-3">
-          <div className="text-white/50 text-[10px]">FAYA-Online-School v0.1.0</div>
+          <div className="text-white/50 text-xs">FAYA-Online-School v0.1.0</div>
         </div>
       </aside>
 

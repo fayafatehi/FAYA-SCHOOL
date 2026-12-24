@@ -74,7 +74,7 @@ export function ParentPortal() {
             <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium">
               <Mail className="size-3.5" />
               <span>{t.messages.title}</span>
-              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold text-white" dir="ltr">
+              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white" dir="ltr">
                 {unreadMessages}
               </span>
             </span>
@@ -83,7 +83,7 @@ export function ParentPortal() {
             <span className="bg-muted text-muted-foreground inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium">
               <Bell className="size-3.5" />
               <span>{t.notifications.title}</span>
-              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold text-white" dir="ltr">
+              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white" dir="ltr">
                 {unreadNotifications}
               </span>
             </span>

@@ -46,7 +46,7 @@ export function StudentMessages() {
         >
           <Inbox className="size-4" /> {m.inbox}
           {box === "inbox" && unread > 0 && (
-            <span className="bg-destructive ms-1 inline-flex min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white">
+            <span className="bg-destructive ms-1 inline-flex min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold text-white">
               {unread}
             </span>
           )}
@@ -157,7 +157,7 @@ function MessageBox({
                       {!msg.readAt && <span className="bg-destructive size-2 shrink-0 rounded-full" aria-label={m.unread} />}
                     </span>
                     <span className="truncate text-xs">{msg.subject}</span>
-                    <span className="text-muted-foreground text-[11px]">
+                    <span className="text-muted-foreground text-xs">
                       <DateText date={msg.createdAt} time locale={locale} />
                     </span>
                   </button>

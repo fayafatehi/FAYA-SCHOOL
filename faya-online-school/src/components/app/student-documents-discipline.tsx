@@ -240,7 +240,7 @@ export function DocumentsPanel({ studentId, canManage }: { studentId: string; ca
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 className="file:mr-2"
               />
-              <p className="text-muted-foreground text-[11px]">{d.fileHint}</p>
+              <p className="text-muted-foreground text-xs">{d.fileHint}</p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="docNotes">

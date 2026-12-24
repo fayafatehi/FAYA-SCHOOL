@@ -155,7 +155,7 @@ function CourseDetail({ courseId, onBack }: { courseId: string; onBack: () => vo
                     {pick(locale, l.title, l.titleAr)}
                   </span>
                   {(l.videoUrl || l.materialUrl) && (
-                    <span className="text-muted-foreground mt-0.5 flex gap-2 text-[11px]">
+                    <span className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
                       {l.videoUrl && (
                         <span className="inline-flex items-center gap-1">
                           <PlayCircle className="size-3" /> {lms.videoUrl}

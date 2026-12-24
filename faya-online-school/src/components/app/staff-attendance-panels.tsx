@@ -150,7 +150,7 @@ export function StaffAttendancePanel({ canManage }: { canManage: boolean }) {
                       </span>
                       {r.isTeacher && <Badge variant="info">{t.staff.isTeacher}</Badge>}
                     </div>
-                    <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                    <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                       {r.employeeNo} · {r.position}
                     </div>
                   </div>

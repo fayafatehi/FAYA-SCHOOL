@@ -109,7 +109,7 @@ function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => v
         if (items.length === 0) return null
         return (
           <div key={group.labelKey}>
-            <div className="text-white/50 mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest">
+            <div className="text-white/50 mb-1.5 px-3 text-xs font-semibold uppercase tracking-widest">
               {t.nav[group.labelKey]}
             </div>
             <ul className="space-y-0.5">

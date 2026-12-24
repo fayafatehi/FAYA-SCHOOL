@@ -58,13 +58,13 @@ export default async function AuditPage() {
                     </td>
                     <td className="px-3 py-2.5">
                       {e.entity}
-                      {e.entityId && <span className="text-muted-foreground ms-1 font-mono text-[10px]">{e.entityId.slice(-6)}</span>}
+                      {e.entityId && <span className="text-muted-foreground ms-1 font-mono text-xs">{e.entityId.slice(-6)}</span>}
                     </td>
                     <td className="px-3 py-2.5">
                       {e.user ? (
                         <div>
                           <div className="text-xs font-medium">{e.user.fullName}</div>
-                          <div className="text-muted-foreground text-[10px]" dir="ltr">
+                          <div className="text-muted-foreground text-xs" dir="ltr">
                             {e.user.email}
                           </div>
                         </div>
@@ -72,11 +72,11 @@ export default async function AuditPage() {
                         "—"
                       )}
                     </td>
-                    <td className="text-muted-foreground px-3 py-2.5 font-mono text-[10px]" dir="ltr">
+                    <td className="text-muted-foreground px-3 py-2.5 font-mono text-xs" dir="ltr">
                       {e.ip ?? "—"}
                     </td>
                     <td className="max-w-48 truncate px-3 py-2.5">
-                      <span className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                      <span className="text-muted-foreground font-mono text-xs" dir="ltr">
                         {e.meta ?? "—"}
                       </span>
                     </td>

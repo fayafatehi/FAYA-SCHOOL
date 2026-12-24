@@ -79,14 +79,14 @@ export function EarlyWarningCard({ limit = 5 }: { limit?: number }) {
               <div className="truncate text-sm font-medium">{row.fullName}</div>
               <div className="mt-1 flex flex-wrap gap-1">
                 {row.signals.map((s) => (
-                  <Badge key={s.code} variant="outline" className="text-[11px] font-normal">
+                  <Badge key={s.code} variant="outline" className="text-xs font-normal">
                     {signalText(s.code, s.value, ew.signals as unknown as Record<string, string>)}
                   </Badge>
                 ))}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <span className="text-muted-foreground text-[11px]">
+              <span className="text-muted-foreground text-xs">
                 {ew.score}: <span dir="ltr">{row.score}</span>
               </span>
               <Badge variant={LEVEL_VARIANT[row.level]}>{ew.level[row.level]}</Badge>

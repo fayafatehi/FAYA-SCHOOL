@@ -108,7 +108,7 @@ export function AbsenceApprovalPanel() {
                     <span className="truncate text-sm font-medium">
                       {locale === "ar" && r.student.fullNameAr ? r.student.fullNameAr : r.student.fullName}
                     </span>
-                    <span className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                    <span className="text-muted-foreground font-mono text-xs" dir="ltr">
                       {r.student.studentNo}
                     </span>
                   </div>
@@ -254,7 +254,7 @@ export function MonthlySummaryPanel({ classes }: { classes: { id: string; name: 
                       <div className="font-medium">
                         {locale === "ar" && r.fullNameAr ? r.fullNameAr : r.fullName}
                       </div>
-                      <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                      <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                         {r.studentNo}
                       </div>
                     </td>

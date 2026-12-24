@@ -197,7 +197,7 @@ function LoginInner() {
                     <>
                       <div className="flex items-center gap-3">
                         <span className="bg-border h-px flex-1" />
-                        <span className="text-muted-foreground text-[11px]">{t.auth.or}</span>
+                        <span className="text-muted-foreground text-xs">{t.auth.or}</span>
                         <span className="bg-border h-px flex-1" />
                       </div>
                       <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={submitPasskey} data-testid="passkey-login">
@@ -256,7 +256,7 @@ function LoginInner() {
                       setPassword(DEMO_PASSWORD)
                       setError(null)
                     }}
-                    className="hover:bg-accent hover:text-accent-foreground rounded-md border px-2 py-1 text-[11px] transition-colors"
+                    className="hover:bg-accent hover:text-accent-foreground rounded-md border px-2 py-1 text-xs transition-colors"
                     dir="ltr"
                   >
                     {acc.split("@")[0]}

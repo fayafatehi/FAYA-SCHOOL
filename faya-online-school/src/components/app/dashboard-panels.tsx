@@ -137,7 +137,7 @@ export function ActivityPanel({
                 </div>
                 <div className="text-muted-foreground mt-0.5 text-xs">{l.user ?? "—"}</div>
               </div>
-              <span className="text-muted-foreground shrink-0 text-[11px]">{formatDateTime(l.createdAt, locale)}</span>
+              <span className="text-muted-foreground shrink-0 text-xs">{formatDateTime(l.createdAt, locale)}</span>
             </div>
           ))
         )}
@@ -180,7 +180,7 @@ export function EventsPanel({
                   {EVENT_LABELS[e.type] ?? e.type}
                 </Badge>
               </div>
-              <span className="text-muted-foreground shrink-0 text-[11px]">{formatDateTime(e.startAt, locale)}</span>
+              <span className="text-muted-foreground shrink-0 text-xs">{formatDateTime(e.startAt, locale)}</span>
             </div>
           ))
         )}
@@ -327,14 +327,14 @@ export function EarlyWarningPanel({
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {row.signals.map((s) => (
-                      <Badge key={s.code} variant="outline" className="text-[11px] font-normal">
+                      <Badge key={s.code} variant="outline" className="text-xs font-normal">
                         {ewSignalText(s.code, s.value, ew.signals)}
                       </Badge>
                     ))}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="text-muted-foreground text-[11px]">
+                  <span className="text-muted-foreground text-xs">
                     {ew.score}: <span dir="ltr">{row.score}</span>
                   </span>
                   <Badge variant={EW_LEVEL_VARIANT[row.level]}>{ew.level[row.level]}</Badge>

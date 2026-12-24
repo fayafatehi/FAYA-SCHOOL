@@ -258,21 +258,21 @@ export function TimetableClient({
                       {daySlots.map((s) => (
                         <div key={s.id} className="group relative rounded-md border px-2.5 py-2">
                           <div className="flex items-baseline justify-between gap-2" dir="ltr">
-                            <span className="font-mono text-[11px] font-semibold">
+                            <span className="font-mono text-xs font-semibold">
                               {s.startTime}–{s.endTime}
                             </span>
-                            {s.room && <span className="text-muted-foreground text-[10px]">{s.room}</span>}
+                            {s.room && <span className="text-muted-foreground text-xs">{s.room}</span>}
                           </div>
                           <div className="mt-0.5 truncate text-sm font-medium">
                             {locale === "ar" ? s.subjectAr : s.subject}
                           </div>
                           {s.teacherName && (
-                            <div className="text-muted-foreground truncate text-[11px]">
+                            <div className="text-muted-foreground truncate text-xs">
                               {locale === "ar" && s.teacherNameAr ? s.teacherNameAr : s.teacherName}
                             </div>
                           )}
                           {view === "teacher" && (
-                            <div className="text-muted-foreground truncate text-[11px]">
+                            <div className="text-muted-foreground truncate text-xs">
                               {locale === "ar" ? s.classNameAr : s.className}
                             </div>
                           )}
