@@ -403,7 +403,7 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="medical">{t.students.medical}</Label>
                 <Textarea id="medical" rows={2} value={form.medicalNotes} onChange={(e) => setForm({ ...form, medicalNotes: e.target.value })} />
-                <p className="text-muted-foreground text-[11px]">{t.students.medicalHint}</p>
+                <p className="text-muted-foreground text-xs">{t.students.medicalHint}</p>
               </div>
             )}
             <DialogFooter className="sm:col-span-2">

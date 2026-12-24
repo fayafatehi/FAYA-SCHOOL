@@ -49,7 +49,7 @@ export function NotificationsBell({ initial }: { initial: NotificationItem[] }) 
         <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
           <Bell className="size-4" />
           {unread > 0 && (
-            <span className="bg-destructive absolute end-1 top-1 flex size-4 items-center justify-center rounded-full text-[10px] font-bold text-white">
+            <span className="bg-destructive absolute end-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold text-white">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -72,7 +72,7 @@ export function NotificationsBell({ initial }: { initial: NotificationItem[] }) 
                 <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">
                   {locale === "ar" && n.bodyAr ? n.bodyAr : n.body}
                 </p>
-                <div className="text-muted-foreground/70 mt-1 text-[10px]">{formatDateTime(n.createdAt, locale)}</div>
+                <div className="text-muted-foreground/70 mt-1 text-xs">{formatDateTime(n.createdAt, locale)}</div>
               </div>
             ))
           )}

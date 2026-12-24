@@ -318,7 +318,7 @@ async function main() {
   const school = await db.school.create({
     data: {
       name: "FAYA Online School",
-      nameAr: "مدرسة فاية الإلكترونية",
+      nameAr: "مدرسة فايا الإلكترونية",
       code: "FAYA-HQ",
       timezone: "Asia/Aden",
       defaultLocale: "en",
@@ -1241,7 +1241,20 @@ async function main() {
       })
     )
   )
-  questionCount = qbRows.length
+  // Practice quizzes use only questions cleared for practice and in no exam.
+  const practiceSeed: [string, string, string, string][] = [
+    ["Which word means the opposite of 'ancient'?", "ما الكلمة التي تعني عكس 'قديم جدًا'؟", JSON.stringify(["modern", "old", "large", "quiet"]), "0"],
+    ["What is 15 + 27?", "ما ناتج 15 + 27؟", JSON.stringify(["32", "42", "41", "52"]), "1"],
+    ["Which of these is a mammal?", "أي مما يلي من الثدييات؟", JSON.stringify(["Shark", "Eagle", "Dolphin", "Frog"]), "2"],
+  ]
+  await Promise.all(
+    practiceSeed.map(([text, textAr, options, correctAnswer]) =>
+      db.questionBank.create({
+        data: { schoolId: school.id, subjectId: defaultSubjectId, type: "MCQ", text, textAr, options, correctAnswer, points: 1, difficulty: "EASY", practiceAllowed: true },
+      })
+    )
+  )
+  questionCount = qbRows.length + practiceSeed.length
 
   // an online, delivered exam for the demo student's class with auto-graded MCQs
   const demoClassId = demoStudent.currentClassRoomId ?? classes[0]?.id

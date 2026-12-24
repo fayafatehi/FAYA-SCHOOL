@@ -1,9 +1,10 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { School, ArrowLeft, Video, CreditCard, Fingerprint } from "lucide-react"
+import { ArrowLeft, Video, CreditCard, Fingerprint } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
-import { getDictionary, getLocale } from "@/lib/i18n"
+import { getDictionary, getLocale, type Locale } from "@/lib/i18n"
+import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { UserMenu } from "@/components/app/user-menu"
@@ -35,7 +36,8 @@ export default async function PortalPage() {
   const session = await getSession()
   if (!session) redirect("/login?next=/portal")
 
-  const t = getDictionary(await getLocale())
+  const locale = await getLocale()
+  const t = getDictionary(locale)
 
   const isTeacher = session.roles.includes("TEACHER")
   const isStudent = session.roles.includes("STUDENT")
@@ -55,6 +57,7 @@ export default async function PortalPage() {
       showAdminLink={isTeacher}
       showPayLink={isStudent || isParent}
       dict={t}
+      locale={locale}
     >
       {isTeacher ? <TeacherPortal /> : isStudent ? <StudentPortal /> : <ParentPortal />}
     </PortalShell>
@@ -71,6 +74,7 @@ function PortalShell({
   showAdminLink,
   showPayLink = false,
   dict,
+  locale,
 }: {
   children: React.ReactNode
   sessionName: string
@@ -81,32 +85,30 @@ function PortalShell({
   showAdminLink: boolean
   showPayLink?: boolean
   dict: Dictionary
+  locale: Locale
 }) {
   return (
     <div className="min-h-screen">
       <header className="bg-sidebar flex h-14 items-center gap-3 px-4">
         <Link href="/portal" className="flex items-center gap-2">
-          <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 items-center justify-center rounded-lg">
-            <School className="size-4" />
-          </span>
-          <span className="text-sm font-bold text-white">FAYA</span>
+          <BrandLogo variant={locale} on="teal" />
         </Link>
         <div className="flex-1" />
         {showAdminLink && (
           <Link href="/admin" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-            <ArrowLeft className="size-3.5 rtl:rotate-180" /> {adminLinkLabel}
+            <ArrowLeft className="size-4 rtl:rotate-180" /> <span className="max-sm:sr-only">{adminLinkLabel}</span>
           </Link>
         )}
         <Link href="/portal/live" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-          <Video className="size-3.5" /> {dict.liveSessions.title}
+          <Video className="size-4" /> <span className="max-sm:sr-only">{dict.liveSessions.title}</span>
         </Link>
         {showPayLink && (
           <Link href="/portal/pay" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-            <CreditCard className="size-3.5" /> {dict.onlinePay.title}
+            <CreditCard className="size-4" /> <span className="max-sm:sr-only">{dict.onlinePay.title}</span>
           </Link>
         )}
         <Link href="/portal/security" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
-          <Fingerprint className="size-3.5" /> {dict.passkey.title}
+          <Fingerprint className="size-4" /> <span className="max-sm:sr-only">{dict.passkey.title}</span>
         </Link>
         <PushSubscribeButton />
         <div className="[&_button]:text-sidebar-foreground [&_button:hover]:bg-white/10">

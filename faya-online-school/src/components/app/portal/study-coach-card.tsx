@@ -80,7 +80,7 @@ export function StudyCoachCard() {
               <div className="mt-2 flex flex-wrap items-center gap-1">
                 <span className="text-xs font-medium">{sc.weakSubjects}</span>
                 {card.weakestSubjects.map((s) => (
-                  <Badge key={s.name} variant="outline" className="text-[11px] font-normal">
+                  <Badge key={s.name} variant="outline" className="text-xs font-normal">
                     {pick(locale, s.name, s.nameAr)} <span dir="ltr">{s.avgPct}%</span>
                   </Badge>
                 ))}

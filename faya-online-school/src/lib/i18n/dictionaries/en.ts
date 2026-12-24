@@ -700,6 +700,18 @@ const en = {
     correct: "Correct!",
     incorrect: "Incorrect — correct answer: {answer}",
     error: "Something went wrong. Please try again.",
+    expired: "This quiz is no longer open. Start a new one.",
+    withdrawn: "This question is no longer available for practice, so it was not scored.",
+  },
+  practiceQuestions: {
+    title: "Practice questions",
+    hint: "Turn on the questions students may meet in practice quizzes. They see the answer after checking, so a question used in an exam stays off.",
+    allow: "Allow in practice quizzes",
+    usedInExam: "Used in an exam",
+    empty: "No multiple-choice questions yet",
+    emptyHint: "Questions added to the question bank for your subjects appear here.",
+    on: "Students can now practise this question.",
+    off: "This question is no longer used for practice.",
   },
   passkey: {
     title: "Passkeys",
@@ -768,6 +780,7 @@ const en = {
     adminLink: "Admin dashboard",
   },
   teacherPortal: {
+    tabPractice: "Practice questions",
     title: "Teacher portal",
     subtitle: "My classes, attendance, lessons and gradebook",
     tabClasses: "My classes",

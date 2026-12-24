@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { eventsForAudiences } from "@/lib/events"
 import { renderTemplate, pickTemplateLocale, sendChannelMessage, sendInApp, type Channel } from "@/lib/notify"
 import { dueWindow, formatMoney, reminderTargets, isoDate, type ReminderTargetRow } from "@/lib/reminders"
 
@@ -201,9 +202,9 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
     )
   }
 
-  // EVENTS: target is ALL parents (every guardian), once per event.
+  // EVENTS: events for everyone or for parents go to every guardian, once per event.
   const events = await db.event.findMany({
-    where: { schoolId, startAt: { gte: win.start, lte: win.end } },
+    where: { schoolId, startAt: { gte: win.start, lte: win.end }, ...eventsForAudiences(["ALL", "PARENTS"]) },
     select: { id: true, title: true, titleAr: true, startAt: true },
   })
   const guardians = await db.guardian.findMany({
@@ -350,7 +351,7 @@ export async function POST(req: Request) {
       const userIds = [...new Set(rows.map((r) => r.parentUserId).filter((v): v is string => !!v))]
       if (userIds.length > 0) {
         const events = await db.event.findMany({
-          where: { schoolId: school.id, startAt: { gte: win.start, lte: win.end } },
+          where: { schoolId: school.id, startAt: { gte: win.start, lte: win.end }, ...eventsForAudiences(["ALL", "PARENTS"]) },
           select: { id: true, title: true, titleAr: true, startAt: true },
         })
         for (const event of events) {

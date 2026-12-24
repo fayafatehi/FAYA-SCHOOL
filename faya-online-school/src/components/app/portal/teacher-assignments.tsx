@@ -401,11 +401,11 @@ export function TeacherAssignments({ onChanged }: { onChanged?: () => void }) {
                         <div className="font-medium">
                           {locale === "ar" && s.fullNameAr ? s.fullNameAr : s.fullName}
                         </div>
-                        <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                        <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                           {s.studentNo}
                         </div>
                         {s.submittedAt ? (
-                          <div className="text-muted-foreground mt-0.5 text-[10px]" dir="ltr">
+                          <div className="text-muted-foreground mt-0.5 text-xs" dir="ltr">
                             {hw.submittedOn.replace("{date}", formatDateTime(s.submittedAt, locale))}
                           </div>
                         ) : null}

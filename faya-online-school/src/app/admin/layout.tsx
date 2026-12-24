@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
-import { School } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/prisma"
 import { hasAnyPermission } from "@/lib/rbac"
+import { BrandMark } from "@/components/brand/logo"
 import { AdminHeader } from "@/components/app/admin-header"
 import { SidebarContent } from "@/components/app/nav"
 import { ForbiddenScreen } from "@/components/app/forbidden"
@@ -41,21 +41,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {/* Desktop sidebar */}
       <aside className="bg-sidebar sticky top-0 hidden h-screen w-60 shrink-0 flex-col md:flex">
         <Link href="/admin" className="flex items-center gap-2.5 border-b border-white/10 px-5 py-4">
-          <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-9 items-center justify-center rounded-lg">
-            <School className="size-5" />
-          </span>
+          <BrandMark className="size-9" />
           <div className="min-w-0">
             <div className="truncate text-sm font-bold text-white">
               {session.locale === "ar" ? school?.nameAr : school?.name}
             </div>
-            <div className="text-white/60 text-[11px]">School Management</div>
+            <div className="text-white/60 text-xs">School Management</div>
           </div>
         </Link>
         <div className="flex-1 overflow-y-auto">
           <SidebarContent perms={session.perms} />
         </div>
         <div className="border-t border-white/10 px-5 py-3">
-          <div className="text-white/50 text-[10px]">FAYA-Online-School v0.1.0</div>
+          <div className="text-white/50 text-xs">FAYA-Online-School v0.1.0</div>
         </div>
       </aside>
 
@@ -64,7 +62,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           user={{ name: session.name, nameAr: session.nameAr, email: session.email, roles: session.roles }}
           perms={session.perms}
           schoolName={school?.name ?? "FAYA"}
-          schoolNameAr={school?.nameAr ?? "فاية"}
+          schoolNameAr={school?.nameAr ?? "فايا"}
           notifications={notifications.map((n) => ({
             id: n.id,
             title: n.title,

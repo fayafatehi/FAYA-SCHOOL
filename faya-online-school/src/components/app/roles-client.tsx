@@ -144,7 +144,7 @@ export function RolesClient() {
                             }
                           />
                           <span className="min-w-0 truncate">{locale === "ar" ? p.nameAr : p.name}</span>
-                          <span className="text-muted-foreground ms-auto font-mono text-[10px]" dir="ltr">
+                          <span className="text-muted-foreground ms-auto font-mono text-xs" dir="ltr">
                             {p.key}
                           </span>
                         </label>

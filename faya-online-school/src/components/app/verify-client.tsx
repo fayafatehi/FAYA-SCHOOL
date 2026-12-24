@@ -132,7 +132,7 @@ export function VerifyClient({ code, schoolName }: { code: string; schoolName: s
             )}
           </div>
 
-          <div className="text-muted-foreground border-t px-6 py-3 text-center text-[11px]">{checkedAt}</div>
+          <div className="text-muted-foreground border-t px-6 py-3 text-center text-xs">{checkedAt}</div>
         </CardContent>
       </Card>
     </div>

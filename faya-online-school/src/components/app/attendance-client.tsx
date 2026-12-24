@@ -190,7 +190,7 @@ export function AttendanceClient({
                         <div className="truncate text-sm font-medium">
                           {locale === "ar" && student.fullNameAr ? student.fullNameAr : student.fullName}
                         </div>
-                        <div className="text-muted-foreground font-mono text-[10px]" dir="ltr">
+                        <div className="text-muted-foreground font-mono text-xs" dir="ltr">
                           {student.studentNo}
                         </div>
                       </div>

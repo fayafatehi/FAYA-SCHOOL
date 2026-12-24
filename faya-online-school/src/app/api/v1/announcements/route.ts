@@ -2,7 +2,9 @@ import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { ANNOUNCEMENT_AUDIENCES, listAllAnnouncements, listVisibleAnnouncements } from "@/lib/announcements"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { hasPermission } from "@/lib/rbac"
 import { emitWebhook } from "@/lib/webhooks"
 
 const createSchema = z.object({
@@ -10,7 +12,7 @@ const createSchema = z.object({
   titleAr: z.string().trim().min(2).max(160),
   body: z.string().trim().min(2).max(4000),
   bodyAr: z.string().trim().min(2).max(4000),
-  audience: z.enum(["ALL", "TEACHERS", "STUDENTS", "PARENTS", "STAFF"]).default("ALL"),
+  audience: z.enum(ANNOUNCEMENT_AUDIENCES).default("ALL"),
   pinned: z.boolean().default(false),
 })
 
@@ -19,10 +21,10 @@ export async function GET(req: Request) {
     const g = await guard(req, "announcements:read")
     if (isGuardFailure(g)) return g.response
 
-    const items = await db.announcement.findMany({
-      orderBy: [{ pinned: "desc" }, { publishAt: "desc" }],
-      take: 100,
-    })
+    // The people who manage announcements also see the ones not published yet.
+    const items = hasPermission(g.session.perms, "announcements:manage")
+      ? await listAllAnnouncements(100)
+      : await listVisibleAnnouncements(g.session, 100)
     return ok(items)
   })
 }
@@ -57,7 +59,7 @@ const updateSchema = z.object({
   titleAr: z.string().trim().min(2).max(160).optional(),
   body: z.string().trim().min(2).max(4000).optional(),
   bodyAr: z.string().trim().min(2).max(4000).optional(),
-  audience: z.enum(["ALL", "TEACHERS", "STUDENTS", "PARENTS", "STAFF"]).optional(),
+  audience: z.enum(ANNOUNCEMENT_AUDIENCES).optional(),
   pinned: z.boolean().optional(),
 })
 

@@ -235,6 +235,9 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    integration + 57/57 contract checks). Schema changes stay forward-only and
    backward-compatible (expand-contract, Section 6); the NestJS swap target
    regenerates a migration history and switches to `prisma migrate deploy`.
+   When upgrading an existing database, run the files in `prisma/changes/` that are newer
+   than your last release, oldest first, before starting the new version. Each file holds
+   its own command and keeps existing data.
 6. **Seed on first install only.** `docker compose exec web npm run db:seed` — once, on a
    fresh database only; it creates the school, 12 roles, permissions, and bilingual demo
    data, and refuses to run when users already exist.

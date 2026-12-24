@@ -1,9 +1,10 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { School, ArrowLeft } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
 import { getDictionary, getLocale } from "@/lib/i18n"
+import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { PasskeyManager } from "@/components/app/portal/passkey-manager"
@@ -17,16 +18,14 @@ export default async function PortalSecurityPage() {
   const session = await getSession()
   if (!session) redirect("/login?next=/portal/security")
 
-  const t = getDictionary(await getLocale())
+  const locale = await getLocale()
+  const t = getDictionary(locale)
 
   return (
     <div className="min-h-screen">
       <header className="bg-sidebar flex h-14 items-center gap-3 px-4">
         <Link href="/portal" className="flex items-center gap-2">
-          <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 items-center justify-center rounded-lg">
-            <School className="size-4" />
-          </span>
-          <span className="text-sm font-bold text-white">FAYA</span>
+          <BrandLogo variant={locale} on="teal" />
         </Link>
         <div className="flex-1" />
         <Link href="/portal" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">

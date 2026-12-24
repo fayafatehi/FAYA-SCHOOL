@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client"
 
+import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
+import { resolveRolePerms } from "@/lib/rbac"
 import { buildIcsFeed, type IcsEventInput } from "@/lib/live"
 import {
   hasPortalAdminRole,
@@ -24,6 +26,7 @@ const MINUTES = 60 * 1000
  *  - PARENT: the same, unioned over their children's classes.
  *  - TEACHER: sessions of courses they teach + school events.
  *  - Other staff (admin family): all school sessions + events.
+ * "School events" are the ones for everyone or for the viewer's own group.
  */
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token")
@@ -86,7 +89,7 @@ export async function GET(req: Request) {
           orderBy: { examDate: "asc" },
         })
       : Promise.resolve([]),
-    db.event.findMany({ where: { schoolId }, orderBy: { startAt: "asc" } }),
+    db.event.findMany({ where: { schoolId, ...eventAudienceWhere({ roles: roleKeys, perms: resolveRolePerms(roleKeys) }) }, orderBy: { startAt: "asc" } }),
   ])
 
   const items: IcsEventInput[] = [

@@ -137,7 +137,7 @@ export function ParentMessages() {
             <Inbox className="size-3.5" />
             {t.messages.inbox}
             {unreadCount > 0 && (
-              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold text-white" dir="ltr">
+              <span className="bg-destructive text-destructive-foreground inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold text-white" dir="ltr">
                 {unreadCount}
               </span>
             )}
@@ -234,7 +234,7 @@ export function ParentMessages() {
           </div>
         )}
 
-        <p className="text-muted-foreground/70 mt-2 text-[11px]">{t.messages.conversationLimit}</p>
+        <p className="text-muted-foreground/70 mt-2 text-xs">{t.messages.conversationLimit}</p>
       </PortalSection>
 
       <ComposeDialog

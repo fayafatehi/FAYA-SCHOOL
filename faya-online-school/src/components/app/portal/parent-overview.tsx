@@ -71,7 +71,7 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
 
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-muted rounded-lg px-2 py-2 text-center">
-                    <div className="text-muted-foreground text-[11px]">{t.portal.outstanding}</div>
+                    <div className="text-muted-foreground text-xs">{t.portal.outstanding}</div>
                     <div
                       dir="ltr"
                       className={`font-display text-base font-bold ${
@@ -82,7 +82,7 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
                     </div>
                   </div>
                   <div className="bg-muted rounded-lg px-2 py-2 text-center">
-                    <div className="text-muted-foreground text-[11px]">{t.attendance.rate}</div>
+                    <div className="text-muted-foreground text-xs">{t.attendance.rate}</div>
                     <div
                       dir="ltr"
                       className={`font-display text-base font-bold ${
@@ -93,7 +93,7 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
                     </div>
                   </div>
                   <div className="bg-muted rounded-lg px-2 py-2 text-center">
-                    <div className="text-muted-foreground text-[11px]">{t.portal.absent}</div>
+                    <div className="text-muted-foreground text-xs">{t.portal.absent}</div>
                     <div dir="ltr" className={`font-display text-base font-bold ${absences !== null && absences > 0 ? "text-amber-600 dark:text-amber-400" : ""}`}>
                       {absences !== null ? absences : "—"}
                     </div>

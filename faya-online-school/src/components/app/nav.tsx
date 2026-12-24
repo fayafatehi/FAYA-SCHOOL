@@ -2,43 +2,37 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import {
-  BellRing,
-  Bus,
-  Library,
-  PlugZap,
-  UsersRound,
-  Video,
-  Webhook,
-  LayoutDashboard,
-  Users,
-  BriefcaseBusiness,
-  BookOpenText,
-  ClipboardCheck,
-  CreditCard,
-  ClipboardList,
-  CalendarClock,
-  Wallet,
-  Megaphone,
-  CalendarDays,
-  FileBarChart2,
-  UserCog,
-  ShieldCheck,
-  Settings,
-  ScrollText,
-  GraduationCap,
-  Globe,
-  type LucideIcon,
-} from "lucide-react"
+import { BriefcaseBusiness, CalendarClock, ClipboardList, CreditCard, GraduationCap, PlugZap, ScrollText, UserCog, UsersRound, Webhook, type LucideIcon } from "lucide-react"
 
+import { fayaIcon } from "@/components/brand/icons"
 import { useT } from "@/components/app/locale-provider"
 import { hasPermission } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
 
+/** FAYA icons where the set has one; lucide fills the rest in the same stroke. */
+const NAV_ICONS = {
+  home: fayaIcon("home"),
+  students: fayaIcon("students"),
+  courses: fayaIcon("courses"),
+  calendar: fayaIcon("calendar"),
+  attendance: fayaIcon("attendance"),
+  homework: fayaIcon("homework"),
+  fees: fayaIcon("fees"),
+  library: fayaIcon("library"),
+  transport: fayaIcon("transport"),
+  live: fayaIcon("live-class"),
+  messages: fayaIcon("messages"),
+  alerts: fayaIcon("alerts"),
+  security: fayaIcon("security"),
+  settings: fayaIcon("settings"),
+  reports: fayaIcon("grades"),
+  language: fayaIcon("language"),
+}
+
 interface NavItem {
   href: string
   labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
-  icon: LucideIcon
+  icon: LucideIcon | ReturnType<typeof fayaIcon>
   permission?: string
 }
 
@@ -50,12 +44,12 @@ interface NavGroup {
 export const NAV: NavGroup[] = [
   {
     labelKey: "gMain",
-    items: [{ href: "/admin", labelKey: "dashboard", icon: LayoutDashboard, permission: "dashboard:read" }],
+    items: [{ href: "/admin", labelKey: "dashboard", icon: NAV_ICONS.home, permission: "dashboard:read" }],
   },
   {
     labelKey: "gPeople",
     items: [
-      { href: "/admin/students", labelKey: "students", icon: Users, permission: "students:read" },
+      { href: "/admin/students", labelKey: "students", icon: NAV_ICONS.students, permission: "students:read" },
       { href: "/admin/admissions", labelKey: "admissions", icon: ClipboardList, permission: "admissions:read" },
       { href: "/admin/staff", labelKey: "staff", icon: BriefcaseBusiness, permission: "staff:read" },
     ],
@@ -63,43 +57,43 @@ export const NAV: NavGroup[] = [
   {
     labelKey: "gAcademics",
     items: [
-      { href: "/admin/academics", labelKey: "academics", icon: BookOpenText, permission: "academic:read" },
+      { href: "/admin/academics", labelKey: "academics", icon: NAV_ICONS.courses, permission: "academic:read" },
       { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
-      { href: "/admin/attendance", labelKey: "attendance", icon: ClipboardCheck, permission: "attendance:read" },
-      { href: "/admin/lms", labelKey: "lms", icon: GraduationCap, permission: "lms:read" },
+      { href: "/admin/attendance", labelKey: "attendance", icon: NAV_ICONS.attendance, permission: "attendance:read" },
+      { href: "/admin/lms", labelKey: "lms", icon: NAV_ICONS.homework, permission: "lms:read" },
     ],
   },
   {
     labelKey: "gOperations",
     items: [
-      { href: "/admin/finance", labelKey: "finance", icon: Wallet, permission: "finance:read" },
+      { href: "/admin/finance", labelKey: "finance", icon: NAV_ICONS.fees, permission: "finance:read" },
       { href: "/admin/online-payments", labelKey: "onlinePay", icon: CreditCard, permission: "finance:read" },
-      { href: "/admin/library", labelKey: "library", icon: Library, permission: "library:read" },
-      { href: "/admin/transport", labelKey: "transport", icon: Bus, permission: "transport:read" },
+      { href: "/admin/library", labelKey: "library", icon: NAV_ICONS.library, permission: "library:read" },
+      { href: "/admin/transport", labelKey: "transport", icon: NAV_ICONS.transport, permission: "transport:read" },
       { href: "/admin/hr", labelKey: "hr", icon: UsersRound, permission: "hr:read" },
-      { href: "/admin/sessions", labelKey: "sessions", icon: Video, permission: "live:read" },
+      { href: "/admin/sessions", labelKey: "sessions", icon: NAV_ICONS.live, permission: "live:read" },
       { href: "/admin/integrations", labelKey: "integrations", icon: PlugZap, permission: "notify:read" },
       { href: "/admin/webhooks", labelKey: "webhooks", icon: Webhook, permission: "webhooks:read" },
-      { href: "/admin/reports", labelKey: "reports", icon: FileBarChart2, permission: "reports:read" },
+      { href: "/admin/reports", labelKey: "reports", icon: NAV_ICONS.reports, permission: "reports:read" },
     ],
   },
   {
     labelKey: "gCommunication",
     items: [
-      { href: "/admin/announcements", labelKey: "announcements", icon: Megaphone, permission: "announcements:read" },
-      { href: "/admin/notify", labelKey: "notify", icon: BellRing, permission: "notify:read" },
-      { href: "/admin/calendar", labelKey: "calendar", icon: CalendarDays, permission: "calendar:read" },
+      { href: "/admin/announcements", labelKey: "announcements", icon: NAV_ICONS.messages, permission: "announcements:read" },
+      { href: "/admin/notify", labelKey: "notify", icon: NAV_ICONS.alerts, permission: "notify:read" },
+      { href: "/admin/calendar", labelKey: "calendar", icon: NAV_ICONS.calendar, permission: "calendar:read" },
     ],
   },
   {
     labelKey: "gAdmin",
     items: [
       { href: "/admin/users", labelKey: "users", icon: UserCog, permission: "users:read" },
-      { href: "/admin/roles", labelKey: "roles", icon: ShieldCheck, permission: "roles:read" },
-      { href: "/admin/settings", labelKey: "settings", icon: Settings, permission: "settings:read" },
+      { href: "/admin/roles", labelKey: "roles", icon: NAV_ICONS.security, permission: "roles:read" },
+      { href: "/admin/settings", labelKey: "settings", icon: NAV_ICONS.settings, permission: "settings:read" },
       { href: "/admin/audit", labelKey: "audit", icon: ScrollText, permission: "audit:read" },
       { href: "/portal", labelKey: "portal", icon: GraduationCap },
-      { href: "/", labelKey: "publicSite", icon: Globe },
+      { href: "/", labelKey: "publicSite", icon: NAV_ICONS.language },
     ],
   },
 ]
@@ -115,27 +109,28 @@ function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => v
         if (items.length === 0) return null
         return (
           <div key={group.labelKey}>
-            <div className="text-white/50 mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest">
+            <div className="text-white/50 mb-1.5 px-3 text-xs font-semibold uppercase tracking-widest">
               {t.nav[group.labelKey]}
             </div>
             <ul className="space-y-0.5">
               {items.map((item) => {
                 const active =
-                  item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href)
+                  item.href === "/admin" || item.href === "/" ? pathname === item.href : pathname.startsWith(item.href)
                 const Icon = item.icon
                 return (
                   <li key={item.href}>
                     <Link
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={onNavigate}
                       className={cn(
                         "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                         active
-                          ? "bg-white/12 font-semibold text-white"
+                          ? "bg-sidebar-active text-sidebar-primary font-semibold"
                           : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                       )}
                     >
-                      <Icon className={cn("size-4 shrink-0", active && "text-sidebar-primary")} />
+                      <Icon className="size-5 shrink-0" strokeWidth={1.75} />
                       <span className="truncate">{t.nav[item.labelKey]}</span>
                     </Link>
                   </li>

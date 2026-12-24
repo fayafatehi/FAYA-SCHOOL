@@ -57,8 +57,11 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
   const [remaining, setRemaining] = useState<number | null>(null)
   const [outcome, setOutcome] = useState<SubmitOutcome | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  // Latest answers for the autosave timer, which outlives single renders.
   const answersRef = useRef(answers)
-  answersRef.current = answers
+  useEffect(() => {
+    answersRef.current = answers
+  }, [answers])
 
   const submit = useCallback(async () => {
     if (submitting) return

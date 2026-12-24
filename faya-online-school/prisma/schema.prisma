@@ -792,6 +792,9 @@ model QuestionBank {
   correctAnswer String?
   points        Int     @default(1)
   difficulty    String?
+  /// A teacher has cleared this question for practice quizzes. Practice shows
+  /// the answer after checking, so a question in any exam is never used.
+  practiceAllowed Boolean @default(false)
 
   school        School         @relation(fields: [schoolId], references: [id])
   subject       Subject?       @relation(fields: [subjectId], references: [id])

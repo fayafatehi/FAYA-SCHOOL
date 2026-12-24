@@ -29,6 +29,8 @@ export default function GlobalError() {
           Please reload the page or return home. · يرجى إعادة تحميل الصفحة أو العودة إلى الرئيسية.
         </p>
         <div style={{ display: "flex", gap: 8 }}>
+          {/* A plain link on purpose: the router may be what failed. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a
             href="/"
             style={{

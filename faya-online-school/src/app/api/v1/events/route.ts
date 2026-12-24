@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { isoDateTime } from "@/lib/validation"
+import { eventAudienceWhere } from "@/lib/events"
 
 const createSchema = z.object({
   title: z.string().trim().min(2).max(160),
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
     const upcomingOnly = url.searchParams.get("upcoming") === "1"
 
     const events = await db.event.findMany({
-      where: upcomingOnly ? { startAt: { gte: new Date() } } : undefined,
+      where: { ...(upcomingOnly ? { startAt: { gte: new Date() } } : {}), ...eventAudienceWhere(g.session) },
       orderBy: { startAt: "asc" },
       take: 100,
     })

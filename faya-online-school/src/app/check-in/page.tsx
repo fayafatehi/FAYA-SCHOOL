@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { School, LogIn, GraduationCap, ShieldAlert } from "lucide-react"
+import { LogIn, GraduationCap, ShieldAlert } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
 import { db } from "@/lib/prisma"
@@ -7,6 +7,7 @@ import { getLocale, getDictionary } from "@/lib/i18n"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { CheckinClient } from "@/components/app/checkin-client"
+import { BrandMark } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 
 
@@ -97,11 +98,9 @@ function CenterShell({
 }) {
   return (
     <div className="bg-background flex min-h-screen flex-col">
-      <header className="bg-primary flex h-14 items-center gap-3 px-4">
+      <header className="bg-sidebar flex h-14 items-center gap-3 px-4">
         <span className="flex items-center gap-2">
-          <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 items-center justify-center rounded-lg">
-            <School className="size-4" />
-          </span>
+          <BrandMark />
           <span className="text-sm font-bold text-white">{schoolName}</span>
         </span>
         <div className="flex-1" />

@@ -46,7 +46,7 @@ export async function GET(req: Request) {
         orderBy: { id: "desc" },
         skip,
         take,
-        include: { subject: { select: { id: true, name: true, nameAr: true } } },
+        include: { subject: { select: { id: true, name: true, nameAr: true } }, _count: { select: { examQuestions: true } } },
       }),
     ])
 
@@ -60,6 +60,8 @@ export async function GET(req: Request) {
         correctAnswer: q.correctAnswer,
         points: q.points,
         difficulty: q.difficulty,
+        practiceAllowed: q.practiceAllowed,
+        usedInExam: q._count.examQuestions > 0,
         subject: q.subject ? { id: q.subject.id, name: q.subject.name, nameAr: q.subject.nameAr } : null,
       })),
       meta: listMeta(total, { page, pageSize }),

@@ -1,9 +1,11 @@
 import Link from "next/link"
-import { School, ArrowLeft } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
+import { APPLICATIONS_OPEN, NOT_OPEN } from "@/lib/site/content"
 import { ApplyForm } from "@/components/app/apply-form"
+import { BrandMark } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 
@@ -20,11 +22,9 @@ export default async function ApplyPage() {
 
   return (
     <div className="bg-background min-h-screen">
-      <header className="bg-primary flex h-14 items-center gap-3 px-4">
+      <header className="bg-sidebar flex h-14 items-center gap-3 px-4">
         <Link href="/" className="flex items-center gap-2">
-          <span className="bg-sidebar-primary text-sidebar-primary-foreground flex size-8 items-center justify-center rounded-lg">
-            <School className="size-4" />
-          </span>
+          <BrandMark />
           <span className="text-sm font-bold text-white">
             {school ? (locale === "ar" ? school.nameAr : school.name) : "FAYA"}
           </span>
@@ -44,6 +44,11 @@ export default async function ApplyPage() {
         </Link>
       </header>
       <main className="mx-auto max-w-6xl p-4 md:p-6">
+        {!APPLICATIONS_OPEN && (
+          <p className="bg-warning-soft text-warning-text mb-4 rounded-md px-4 py-3 text-sm" role="note">
+            <strong>{NOT_OPEN.title[locale]}</strong> {NOT_OPEN.form[locale]}
+          </p>
+        )}
         <ApplyForm gradeLevels={gradeLevels} />
       </main>
     </div>

@@ -133,7 +133,7 @@ export function AnnouncementsClient({ canManage }: { canManage: boolean }) {
               <CardContent className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    {row.pinned && <Pin className="text-[#F2AE1C] size-4 shrink-0" />}
+                    {row.pinned && <Pin className="text-chart-2 size-4 shrink-0" />}
                     <h3 className="truncate font-semibold">{locale === "ar" ? row.titleAr : row.title}</h3>
                   </div>
                   {canManage && (
@@ -159,7 +159,7 @@ export function AnnouncementsClient({ canManage }: { canManage: boolean }) {
                 <p className="text-muted-foreground line-clamp-3 text-sm">{locale === "ar" ? row.bodyAr : row.body}</p>
                 <div className="flex items-center justify-between">
                   <Badge variant="outline">{AUD_LABELS[row.audience] ?? row.audience}</Badge>
-                  <span className="text-muted-foreground text-[11px]">{formatDateTime(row.publishAt, locale)}</span>
+                  <span className="text-muted-foreground text-xs">{formatDateTime(row.publishAt, locale)}</span>
                 </div>
               </CardContent>
             </Card>
