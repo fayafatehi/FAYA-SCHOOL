@@ -1,23 +1,21 @@
 // FUT-06 batch 1: role-scoped early-warning analytics.
 //
 // GET /api/v1/analytics/early-warning
-//   STUDENT      → their own risk row
-//   PARENT       → their linked children
-//   TEACHER      → students in their classes (homeroom or subject)
-//   ADMIN family → all ACTIVE students (capped, best-signal first)
+//   TEACHER         → students in their classes (homeroom or subject)
+//   ADMIN family    → all ACTIVE students, strongest signal first
+//   STUDENT, PARENT → 403. Risk levels and scores are for staff. Families get
+//                     helpful next steps from /api/v1/assistant/study-coach.
 //
-// Permission: grades:read (held by TEACHER, PARENT, STUDENT, and the admin
-// family). Scoping reuses the portal helpers so a parent can never see
-// another family's data and a teacher only sees their own classes. The
-// scoring itself is the pure, unit-tested assessStudent().
+// Permission: grades:read, plus a staff role. A teacher only sees their own
+// classes. The scoring itself is the pure, unit-tested assessStudent().
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import {
   computeEarlyWarningRows,
   loadAdminScopeStudents,
   type EarlyWarningStudentRef,
 } from "@/lib/early-warning-server"
-import { getTeacherEmployee, getTeacherClassRoomIds, getParentChildren } from "@/lib/portal"
+import { getTeacherEmployee, getTeacherClassRoomIds, hasPortalAdminRole } from "@/lib/portal"
 
 type StudentRow = EarlyWarningStudentRef
 
@@ -43,22 +41,8 @@ export async function GET(req: Request) {
             orderBy: { studentNo: "asc" },
           })
         : []
-    } else if (roles.includes("PARENT") && !roles.includes("STUDENT")) {
-      const children = await getParentChildren(userId)
-      const ids = children.map((c) => c.studentId)
-      students = ids.length
-        ? await db.student.findMany({
-            where: { id: { in: ids } },
-            select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-            orderBy: { studentNo: "asc" },
-          })
-        : []
-    } else if (roles.includes("STUDENT")) {
-      const self = await db.student.findUnique({
-        where: { userId },
-        select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-      })
-      students = self ? [self] : []
+    } else if (!hasPortalAdminRole(roles)) {
+      return fail("FORBIDDEN", "Early warnings are for staff", 403)
     } else {
       students = await loadAdminScopeStudents()
     }

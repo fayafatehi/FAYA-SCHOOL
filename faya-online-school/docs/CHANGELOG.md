@@ -2,6 +2,12 @@
 
 ## [Unreleased] — Fix list
 
+- **Risk alerts cover every student, and stay with staff (task 9):** the
+  dashboard and the alerts check all active students, 200 at a time, and no
+  longer stop after the first 200. Parents and students never receive the risk
+  level or score: `GET /api/v1/analytics/early-warning` answers them 403, the
+  parent portal no longer shows the warning card, and the study coach gives
+  next steps only. No database command.
 - **Parent portal buttons act for the right child (task 8):** in the
   all-children view, Request meeting and New request open for the child on
   whose card they were pressed. Both used the first child before. No database

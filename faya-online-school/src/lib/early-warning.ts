@@ -98,7 +98,7 @@ export function assessStudent(m: StudentMetrics): RiskAssessment {
   }
 
   if (m.overallGradeAvg !== null && m.recentGradeAvg !== null && m.overallGradeAvg - m.recentGradeAvg > T.gradeDeclinePct) {
-    signals.push({ code: "GRADE_DECLINE", value: m.overallGradeAvg - m.recentGradeAvg, threshold: T.gradeDeclinePct, points: T.gradeDeclinePoints })
+    signals.push({ code: "GRADE_DECLINE", value: Math.round((m.overallGradeAvg - m.recentGradeAvg) * 10) / 10, threshold: T.gradeDeclinePct, points: T.gradeDeclinePoints })
     score += T.gradeDeclinePoints
   }
 

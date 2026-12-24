@@ -101,9 +101,9 @@ export default async function AdminDashboardPage() {
 
   // FUT-06: early difficulty warning for users holding grades:read. Rendered
   // only when someone is actually at non-LOW risk.
-  const earlyWarning = hasPermission(session.perms, "grades:read")
-    ? await computeEarlyWarningRows(await loadAdminScopeStudents())
-    : null
+  const allWarnings = hasPermission(session.perms, "grades:read") ? await computeEarlyWarningRows(await loadAdminScopeStudents()) : null
+  // Every student is counted, but the browser only needs the few it shows.
+  const earlyWarning = allWarnings && { ...allWarnings, rows: allWarnings.rows.slice(0, 5) }
 
   return (
     <div className="space-y-6">

@@ -28,7 +28,6 @@ jest.mock("@/components/ui/button", () => ({
 jest.mock("@/components/app/portal/parent-appointments", () => ({ AppointmentRequestDialog: (props: Record<string, unknown>) => { mockDialogs.meeting = props; return null } }))
 jest.mock("@/components/app/portal/parent-absences", () => ({ PermissionRequestDialog: (props: Record<string, unknown>) => { mockDialogs.permission = props; return null } }))
 jest.mock("@/components/app/portal/study-coach-card", () => ({ StudyCoachCard: () => null }))
-jest.mock("@/components/app/portal/early-warning-card", () => ({ EarlyWarningCard: () => null }))
 jest.mock("@/components/app/locale-provider", () => {
   const en = jest.requireActual("@/lib/i18n/dictionaries/en").default
   return { useT: () => en, useLocale: () => ({ locale: "en" }) }

@@ -35,8 +35,8 @@ function signalText(
 }
 
 /**
- * FUT-06 batch 2: early difficulty warning card for the parent and teacher
- * portals. Fetches GET /api/v1/analytics/early-warning (role-scoped server
+ * FUT-06 batch 2: early difficulty warning card for the teacher portal. Never
+ * show it to a family: it holds risk levels and scores. Fetches GET /api/v1/analytics/early-warning (role-scoped server
  * side) and shows the strongest signals; LOW-only scopes render nothing.
  */
 export function EarlyWarningCard({ limit = 5 }: { limit?: number }) {

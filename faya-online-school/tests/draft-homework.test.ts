@@ -151,8 +151,10 @@ it("classRoomId remains a straight filter for staff drafts", async () => {
 it("a draft whose due date has passed never counts as missing homework", async () => {
   await db.assignment.update({ where: { id: draftId }, data: { dueDate: new Date(Date.now() - 5 * 86_400_000) } })
   const missing = /OVERDUE_ASSIGNMENTS|MISSING_SUBMISSIONS/
-  await signInAs("PARENT", parentUserId)
-  expect((await call(earlyWarningGET, "/x")).text).not.toMatch(missing)
+  await signInAs("SCHOOL_ADMIN", adminId)
+  const staff = await call(earlyWarningGET, "/x")
+  expect(staff.data.summary.total).toBe(1)
+  expect(staff.text).not.toMatch(missing)
   await signInAs("STUDENT", studentUserId)
   expect((await call(coachGET, "/x")).text).not.toMatch(missing)
 

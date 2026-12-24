@@ -1,7 +1,8 @@
 // FUT-06 batch 2: shared server-side early-warning computation.
 // Extracted from the API route so both the route and the server-rendered
 // admin dashboard panel use one code path. Takes scoped student rows, gathers
-// metrics in three batched queries, scores with the pure assessStudent().
+// metrics in three queries per batch, scores with the pure assessStudent().
+// Levels, scores and signals are for staff only: never send them to a family.
 import { db } from "@/lib/prisma"
 import { attendancePercentage } from "@/lib/promotion"
 import { assessStudent, type RiskLevel, type RiskSignal, type StudentMetrics } from "@/lib/early-warning"
@@ -41,16 +42,15 @@ export interface EarlyWarningSummary {
 /** Past-due assignment window: ignore anything older than 90 days. */
 export const OVERDUE_WINDOW_DAYS = 90
 
-/** Admin-family scope cap: dashboards show the strongest signals first. */
-export const ADMIN_LIMIT = 200
+/** How many students are scored per round of queries. */
+export const BATCH_SIZE = 200
 
-/** The admin-dashboard scope: all ACTIVE students, capped, stable order. */
+/** The admin-dashboard scope: every ACTIVE student, in a stable order. */
 export async function loadAdminScopeStudents(): Promise<EarlyWarningStudentRef[]> {
   return db.student.findMany({
     where: { status: "ACTIVE" },
     select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
     orderBy: { studentNo: "asc" },
-    take: ADMIN_LIMIT,
   })
 }
 
@@ -67,11 +67,24 @@ function percent(score: number, maxScore: number): number | null {
 export async function computeEarlyWarningRows(
   students: EarlyWarningStudentRef[]
 ): Promise<{ rows: EarlyWarningRow[]; summary: EarlyWarningSummary }> {
-  if (students.length === 0) {
-    return { rows: [], summary: { total: 0, high: 0, medium: 0, low: 0 } }
+  const now = new Date()
+  const rows: EarlyWarningRow[] = []
+  for (let i = 0; i < students.length; i += BATCH_SIZE) {
+    rows.push(...(await scoreBatch(students.slice(i, i + BATCH_SIZE), now)))
   }
 
-  const now = new Date()
+  rows.sort((x, y) => y.score - x.score || x.studentNo.localeCompare(y.studentNo))
+  const summary: EarlyWarningSummary = {
+    total: rows.length,
+    high: rows.filter((r) => r.level === "HIGH").length,
+    medium: rows.filter((r) => r.level === "MEDIUM").length,
+    low: rows.filter((r) => r.level === "LOW").length,
+  }
+  return { rows, summary }
+}
+
+/** Gathers the metrics of up to BATCH_SIZE students in three queries and scores them. */
+async function scoreBatch(students: EarlyWarningStudentRef[], now: Date): Promise<EarlyWarningRow[]> {
   const since30 = new Date(now)
   since30.setDate(since30.getDate() - 30)
   const since90 = new Date(now)
@@ -94,7 +107,7 @@ export async function computeEarlyWarningRows(
       ? db.assignment.findMany({
           // Nobody can hand in a draft, so it never counts as missing.
           where: { classRoomId: { in: classIds }, status: { not: "DRAFT" }, dueDate: { lt: now, gte: since90 } },
-          select: { id: true, classRoomId: true, submissions: { select: { studentId: true } } },
+          select: { id: true, classRoomId: true, submissions: { where: { studentId: { in: ids } }, select: { studentId: true } } },
         })
       : Promise.resolve([]),
   ])
@@ -125,7 +138,7 @@ export async function computeEarlyWarningRows(
     overdueByClass.set(a.classRoomId, list)
   }
 
-  const rows: EarlyWarningRow[] = students.map((s) => {
+  return students.map((s) => {
     const a = attendance.get(s.id)
     const gList = grades.get(s.id) ?? []
     const overall = gList.length ? Math.round((gList.reduce((x, y) => x + y, 0) / gList.length) * 10) / 10 : null
@@ -161,14 +174,4 @@ export async function computeEarlyWarningRows(
       },
     }
   })
-
-  rows.sort((x, y) => y.score - x.score || x.studentNo.localeCompare(y.studentNo))
-  const summary: EarlyWarningSummary = {
-    total: rows.length,
-    high: rows.filter((r) => r.level === "HIGH").length,
-    medium: rows.filter((r) => r.level === "MEDIUM").length,
-    low: rows.filter((r) => r.level === "LOW").length,
-  }
-
-  return { rows, summary }
 }

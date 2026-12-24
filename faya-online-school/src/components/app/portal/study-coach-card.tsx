@@ -19,12 +19,6 @@ function formatDate(iso: string, locale: string): string {
   return new Date(iso).toLocaleDateString(locale === "ar" ? "ar" : "en-GB", { day: "numeric", month: "short" })
 }
 
-const LEVEL_VARIANT = {
-  HIGH: "destructive",
-  MEDIUM: "warning",
-  LOW: "secondary",
-} as const
-
 /**
  * FUT-04 batch 1: rule-based study coach card for the student and parent
  * portals. Fetches GET /api/v1/assistant/study-coach (role-scoped server
@@ -63,7 +57,6 @@ export function StudyCoachCard() {
                 {pick(locale, card.fullName, card.fullNameAr)}
                 {resource.data && role === "PARENT" && <span className="text-muted-foreground font-normal"> · {card.studentNo}</span>}
               </div>
-              <Badge variant={LEVEL_VARIANT[card.level]}>{t.earlyWarning.level[card.level]}</Badge>
             </div>
             <p className="text-muted-foreground mt-1 text-sm">{pick(locale, card.headline, card.headlineAr)}</p>
             {card.actions.length > 0 && (
