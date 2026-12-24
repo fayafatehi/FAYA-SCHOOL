@@ -2,6 +2,10 @@
 
 ## [Unreleased] — Fix list
 
+- **Parent portal buttons act for the right child (task 8):** in the
+  all-children view, Request meeting and New request open for the child on
+  whose card they were pressed. Both used the first child before. No database
+  command.
 - **Promotion asks staff about students without attendance (task 7):** a
   student with no attendance to judge by is no longer promoted by itself. They
   are listed under Manual review, staff promote or hold back each one, and

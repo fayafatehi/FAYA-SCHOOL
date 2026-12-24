@@ -35,12 +35,10 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
   const t = useT()
   const { locale } = useLocale()
 
+  // The child whose card the parent pressed, by student id.
   const [appointmentFor, setAppointmentFor] = useState<string | null>(null)
   const [permissionFor, setPermissionFor] = useState<string | null>(null)
-
-  // Quick actions target the first child of the current selection.
-  const quickChild = selected[0] ?? allChildren[0] ?? null
-  const quickChildName = quickChild ? childName(quickChild, locale) : ""
+  const permissionChild = allChildren.find((c) => c.studentId === permissionFor)
 
   return (
     <div className="space-y-4" data-testid="parent-overview">
@@ -160,16 +158,14 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setAppointmentFor(quickChild?.studentId ?? null)}
-                    disabled={!quickChild}
+                    onClick={() => setAppointmentFor(child.studentId)}
                   >
                     <CalendarPlus className="size-3.5" /> {t.appointments.requestMeeting}
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setPermissionFor(quickChild?.studentId ?? null)}
-                    disabled={!quickChild}
+                    onClick={() => setPermissionFor(child.studentId)}
                   >
                     <ShieldQuestion className="size-3.5" /> {t.permissionRequests.newRequest}
                   </Button>
@@ -192,7 +188,6 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
         }}
         defaultStudentId={appointmentFor}
         allChildren={allChildren}
-        contextLabel={quickChildName}
       />
       <PermissionRequestDialog
         open={permissionFor !== null}
@@ -200,7 +195,7 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
           if (!open) setPermissionFor(null)
         }}
         studentId={permissionFor}
-        studentName={quickChildName}
+        studentName={permissionChild ? childName(permissionChild, locale) : undefined}
       />
     </div>
   )
