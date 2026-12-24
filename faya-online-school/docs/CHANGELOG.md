@@ -2,6 +2,42 @@
 
 ## [Unreleased] — Fix list
 
+- **Achievement badges and digital portfolios (FUT-09, task 15):** gamification
+  lands as three pieces. (1) Badge definitions — a school defines badges once
+  (bilingual names, emoji icon, colour) with an optional auto rule
+  (ATTENDANCE_PCT / GRADE_AVG / HOMEWORK_ON_TIME / LIBRARY_LOANS) and a
+  threshold; badges without a rule are handed out by staff. (2) A
+  deterministic, idempotent rules engine (`src/lib/badges.ts`): inclusive
+  thresholds, a student with no effective records never qualifies (no fake
+  0%/100%), an unknown rule or a junk threshold can never award itself, the
+  whole school is evaluated with grouped queries in one pass, already-held
+  pairs are filtered before createMany (so a re-sync creates nothing), and a
+  student whose numbers later drop keeps what they earned — badges are earned,
+  not confiscated. (3) Digital student portfolios — staff record projects,
+  artwork, competitions, certificates and reading with bilingual titles,
+  descriptions and a link. Reading follows the family-privacy rule (staff with
+  students:read see everyone, students see their own shelf, parents their
+  children — studentAccess, not a bare permission, so students are not asked to
+  hold students:read); writing is academic:manage for badges and a new
+  portfolio:manage permission (teachers, academic managers, principals, school
+  admins) for portfolios. APIs: badges/definitions (GET any session,
+  POST/PATCH/DELETE academic:manage — deleting an awarded badge is refused,
+  deactivate instead), badges/sync (academic:manage, idempotent),
+  students/[id]/badges (GET family, POST/DELETE academic:manage) and
+  students/[id]/portfolio (GET family, POST/PATCH/DELETE portfolio:manage),
+  all audit-logged; the family portal reads everything in one call from
+  /api/v1/assistant/achievements (STUDENT self, PARENT per-child, staff 403).
+  UI: a bilingual badge shelf + portfolio list in the student and parent
+  overviews (per child for parents), and /admin/achievements with two tabs —
+  badge management (create/edit with rule + threshold + icon + colour, guarded
+  delete, sync button with created/evaluated result, award dialog with revoke)
+  and the portfolio manager (class → student, add-item form, delete). Demo
+  seed: five starter badges, six awards, six portfolio items. SCHEMA CHANGE:
+  three new tables — fresh databases get them from `prisma db push`, existing
+  ones from prisma/changes/2026-12-25-badges-portfolios(.sqlite/.postgresql).sql.
+  Tests: 29 new (17 badge + 12 portfolio) on throwaway databases. Gates:
+  tsc clean, lint 0 errors (40 warnings, baseline), jest 631/631 (76 suites),
+  build ✓, seed ✓ on a fresh database. No new package.
 - **Attendance analytics (FUT-08 part 2, task 14):** a new analytics tab on the
   admin attendance screen counts attendance fully in the database (two GROUP BY
   queries — no record rows are loaded into the application) and stays honest
