@@ -3,7 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { evaluatePromotions, planRetention, type PromotionStudentInput } from "@/lib/promotion"
+import { applyReviews, evaluatePromotions, planRetention, type PromotionStudentInput } from "@/lib/promotion"
 
 const promoteSchema = z.object({
   sourceYearId: z.string(),
@@ -14,6 +14,8 @@ const promoteSchema = z.object({
   minAttendancePct: z.number().min(0).max(100).optional(),
   dryRun: z.boolean().default(true),
   studentIds: z.array(z.string()).optional(),
+  // Staff's own choice for students with no attendance to judge by.
+  reviews: z.array(z.object({ studentId: z.string(), decision: z.enum(["PROMOTE", "HELD_BACK"]) })).default([]),
 })
 
 /**
@@ -22,6 +24,7 @@ const promoteSchema = z.object({
  * dryRun=false -> commits: closes source enrollments, creates target enrollments
  *                 (promoted students in the mapped class, held-back students in
  *                 a same-grade target class), updates the students' current class.
+ *                 Students in manual review are left exactly as they are.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -91,10 +94,14 @@ export async function POST(req: Request) {
     }
 
     const decisions = planRetention(
-      evaluatePromotions(studentsForEval, {
-        mappings: cleanMappings,
-        minAttendancePct: body.minAttendancePct,
-      }),
+      applyReviews(
+        evaluatePromotions(studentsForEval, {
+          mappings: cleanMappings,
+          minAttendancePct: body.minAttendancePct,
+        }),
+        body.reviews,
+        cleanMappings
+      ),
       sourceClasses.map((c) => ({ id: c.id, gradeLevelId: c.gradeLevelId })),
       allTargetClasses
     )
@@ -155,6 +162,8 @@ export async function POST(req: Request) {
         promoted: done,
         retained,
         heldBack: decisions.filter((d) => d.decision === "HELD_BACK").length,
+        manualReview: decisions.filter((d) => d.decision === "MANUAL_REVIEW").length,
+        decidedByStaff: decisions.filter((d) => d.reason === "STAFF_DECISION").map((d) => ({ studentId: d.studentId, decision: d.decision })),
       },
       ip: getClientIp(req),
     })
@@ -168,5 +177,6 @@ function summarize(decisions: { decision: string }[]) {
     promote: decisions.filter((d) => d.decision === "PROMOTE").length,
     heldBack: decisions.filter((d) => d.decision === "HELD_BACK").length,
     skipped: decisions.filter((d) => d.decision === "SKIPPED").length,
+    manualReview: decisions.filter((d) => d.decision === "MANUAL_REVIEW").length,
   }
 }

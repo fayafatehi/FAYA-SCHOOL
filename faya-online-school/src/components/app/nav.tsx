@@ -6,7 +6,7 @@ import { BriefcaseBusiness, CalendarClock, ClipboardList, CreditCard, Graduation
 
 import { fayaIcon } from "@/components/brand/icons"
 import { useT } from "@/components/app/locale-provider"
-import { hasPermission } from "@/lib/rbac"
+import { hasAnyPermission, hasPermission } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
 
 /** FAYA icons where the set has one; lucide fills the rest in the same stroke. */
@@ -34,7 +34,8 @@ interface NavItem {
   labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users"
     | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
-  permission?: string
+  /** One permission, or several of which ANY one is enough (R5: same rule as the page gate). */
+  permission?: string | string[]
 }
 
 interface NavGroup {
@@ -61,7 +62,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/academics", labelKey: "academics", icon: NAV_ICONS.courses, permission: "academic:read" },
       { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
       { href: "/admin/attendance", labelKey: "attendance", icon: NAV_ICONS.attendance, permission: "attendance:read" },
-      { href: "/admin/lms", labelKey: "lms", icon: NAV_ICONS.homework, permission: "lms:read" },
+      { href: "/admin/lms", labelKey: "lms", icon: NAV_ICONS.homework, permission: ["lms:read", "exams:manage", "grades:manage"] },
     ],
   },
   {
@@ -107,7 +108,10 @@ function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => v
   return (
     <nav className="flex flex-col gap-5 px-3 py-4">
       {NAV.map((group) => {
-        const items = group.items.filter((i) => !i.permission || hasPermission(perms, i.permission))
+        const items = group.items.filter((i) => {
+          if (!i.permission) return true
+          return Array.isArray(i.permission) ? hasAnyPermission(perms, i.permission) : hasPermission(perms, i.permission)
+        })
         if (items.length === 0) return null
         return (
           <div key={group.labelKey}>

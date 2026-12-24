@@ -16,9 +16,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatCard } from "@/components/app/stat-card"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
-import { apiRequest } from "@/components/app/api-client"
+import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
 import { allowedNextStatuses, admissionStatusLabelKey, type AdmissionStatus } from "@/lib/admissions-state"
+
+interface GuardianMatchInfo {
+  id: string
+  fullName: string
+  fullNameAr: string | null
+  relationship: string
+  phone: string
+  email: string | null
+  hasLogin: boolean
+  children: { id: string; studentNo: string; fullName: string; fullNameAr: string | null }[]
+}
 
 interface ApplicationRow {
   id: string
@@ -57,6 +68,13 @@ const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" |
 
 const PIPELINE: AdmissionStatus[] = ["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "ENROLLED", "REJECTED"]
 
+// Guardian relationship enum -> dictionary keys (students.father/mother/other).
+const RELATIONSHIP_KEYS: Record<string, "father" | "mother" | "other"> = {
+  FATHER: "father",
+  MOTHER: "mother",
+  OTHER: "other",
+}
+
 export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[]; canManage: boolean }) {
   const t = useT()
   const a = t.admissions
@@ -78,6 +96,16 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
 
   const [enrollApp, setEnrollApp] = useState<ApplicationRow | null>(null)
   const [enrollClass, setEnrollClass] = useState("")
+  // Review finding R1: staff decide who becomes the guardian. The default is
+  // a NEW guardian; every existing guardian with the same phone is listed so
+  // staff can confirm "same person" instead. A guardianId is only ever sent
+  // when staff picked one.
+  const [matches, setMatches] = useState<GuardianMatchInfo[]>([])
+  const [matchesState, setMatchesState] = useState<"loading" | "ready" | "error">("ready")
+  const [guardianChoice, setGuardianChoice] = useState<string>("new")
+  // Asked for a new guardian, with nothing chosen at first: a wrong guess
+  // would save every mother as the father.
+  const [relationship, setRelationship] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -134,18 +162,61 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
     if (!enrollApp) return
     setSaving(true)
     try {
+      const body: Record<string, unknown> = { classRoomId: enrollClass }
+      if (guardianChoice === "new") {
+        body.guardianChoice = "new"
+        body.guardianRelationship = relationship
+      } else {
+        body.guardianId = guardianChoice
+      }
       const res = await apiRequest<{ studentId: string; studentNo: string }>(`/api/v1/admissions/${enrollApp.id}/enroll`, {
         method: "POST",
-        body: JSON.stringify({ classRoomId: enrollClass }),
+        body: JSON.stringify(body),
       })
       toast.success(`${a.enrolledAs}: ${res.studentNo}`)
       setEnrollApp(null)
       load()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      if (err instanceof ApiError && err.code === "GUARDIAN_MATCH_REQUIRED") {
+        // Same-phone guardians appeared while the dialog was open: show them.
+        toast.error(a.guardianMatchRequired)
+        openEnroll(enrollApp)
+      } else {
+        toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      }
     } finally {
       setSaving(false)
     }
+  }
+
+  function openEnroll(app: ApplicationRow) {
+    setEnrollApp(app)
+    setEnrollClass(classes[0]?.id ?? "")
+    setGuardianChoice("new")
+    setRelationship("")
+    loadMatches(app)
+  }
+
+  function loadMatches(app: ApplicationRow) {
+    setMatches([])
+    setMatchesState("loading")
+    apiRequest<{ matches: GuardianMatchInfo[] }>(`/api/v1/admissions/${app.id}/guardian-matches`)
+      .then((res) => {
+        setMatches(res.matches)
+        setMatchesState("ready")
+      })
+      .catch(() => setMatchesState("error"))
+  }
+
+  // "Same person" keeps the saved guardian as they are, so staff see what the
+  // application says differently before it is left behind.
+  function notSaved(match: GuardianMatchInfo): string[] {
+    if (!enrollApp) return []
+    const same = (x: string | null, y: string | null) => (x ?? "").trim().toLowerCase() === (y ?? "").trim().toLowerCase()
+    return [
+      same(enrollApp.parentName, match.fullName) || same(enrollApp.parentName, match.fullNameAr) ? null : enrollApp.parentName,
+      !enrollApp.parentEmail || same(enrollApp.parentEmail, match.email) ? null : enrollApp.parentEmail,
+    ].filter((v): v is string => !!v)
   }
 
   const statusLabel = (s: AdmissionStatus) => a[admissionStatusLabelKey(s) as keyof typeof a] as string
@@ -279,10 +350,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
                             {app.status === "APPROVED" && (
                               <Button
                                 size="sm"
-                                onClick={() => {
-                                  setEnrollApp(app)
-                                  setEnrollClass(classes[0]?.id ?? "")
-                                }}
+                                onClick={() => openEnroll(app)}
                               >
                                 <GraduationCap className="size-3.5" /> {a.enroll}
                               </Button>
@@ -361,7 +429,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
 
       {/* Enroll dialog */}
       <Dialog open={!!enrollApp} onOpenChange={(o) => !o && setEnrollApp(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
               {a.enroll} · {enrollApp?.applicationNo}
@@ -384,11 +452,124 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
                 </SelectContent>
               </Select>
             </div>
+
+            {enrollApp && (
+              <dl className="bg-muted grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg p-3 text-sm" data-testid="application-parent">
+                <dt className="text-muted-foreground">{a.guardianInApplication}</dt>
+                <dd className="font-medium">{enrollApp.parentName}</dd>
+                <dt className="text-muted-foreground">{t.common.phone}</dt>
+                <dd><bdi dir="ltr">{enrollApp.parentPhone}</bdi></dd>
+                <dt className="text-muted-foreground">{t.common.email}</dt>
+                <dd className="break-all">{enrollApp.parentEmail ? <bdi dir="ltr">{enrollApp.parentEmail}</bdi> : "—"}</dd>
+              </dl>
+            )}
+
+            {/* Review finding R1: staff choose the guardian. Default = new. */}
+            {enrollApp && (
+              <div className="space-y-1.5">
+                <Label>{a.guardianChoose}</Label>
+                {matchesState === "loading" && <p className="text-muted-foreground text-sm">{t.common.loading}</p>}
+                {matchesState === "error" && (
+                  <div className="bg-danger-soft text-danger-text space-y-2 rounded-lg p-3 text-sm" role="alert">
+                    <p>{a.guardianLoadError}</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => loadMatches(enrollApp)}>
+                      {t.common.retry}
+                    </Button>
+                  </div>
+                )}
+                {matchesState === "ready" && matches.length === 0 && (
+                  <p className="text-muted-foreground text-sm">{a.guardianNoMatches}</p>
+                )}
+                {matchesState === "ready" && matches.length > 0 && (
+                  <p className="text-muted-foreground text-sm">{a.guardianChooseHint}</p>
+                )}
+                {matchesState === "ready" && (
+                  <div className="space-y-2">
+                    <label
+                      className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 ${guardianChoice === "new" ? "border-primary bg-primary/5" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="guardian-choice"
+                        className="mt-1"
+                        checked={guardianChoice === "new"}
+                        onChange={() => setGuardianChoice("new")}
+                      />
+                      <span className="flex-1">
+                        <span className="block text-sm font-medium">{a.guardianNew}</span>
+                        <span className="text-muted-foreground block text-xs">{a.guardianNewHint}</span>
+                      </span>
+                    </label>
+                    {matches.map((m) => (
+                      <label
+                        key={m.id}
+                        className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 ${guardianChoice === m.id ? "border-primary bg-primary/5" : ""}`}
+                      >
+                        <input
+                          type="radio"
+                          name="guardian-choice"
+                          className="mt-1"
+                          checked={guardianChoice === m.id}
+                          onChange={() => setGuardianChoice(m.id)}
+                        />
+                        <span className="flex-1">
+                          <span className="block text-sm font-medium">
+                            {a.guardianSame}: {locale === "ar" && m.fullNameAr ? m.fullNameAr : m.fullName}
+                          </span>
+                          <span className="text-muted-foreground block text-xs">
+                            {t.students[RELATIONSHIP_KEYS[m.relationship] ?? "other"]} · <span dir="ltr">{m.phone}</span> ·{" "}
+                            {m.hasLogin ? a.guardianLogin : a.guardianNoLogin}
+                          </span>
+                          {m.children.length > 0 && (
+                            <span className="text-muted-foreground block text-xs">
+                              {a.guardianChildren}: {m.children.map((c) => (locale === "ar" && c.fullNameAr ? c.fullNameAr : c.fullName)).join(locale === "ar" ? "، " : ", ")}
+                            </span>
+                          )}
+                          {guardianChoice === m.id && notSaved(m).length > 0 && (
+                            <span className="bg-warning-soft text-warning-text mt-2 block rounded-md p-2 text-xs" data-testid="guardian-not-saved">
+                              {a.guardianNotSaved}{" "}
+                              {notSaved(m).map((v, i) => (
+                                <span key={v}>
+                                  {i > 0 && " · "}
+                                  <bdi>{v}</bdi>
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {matchesState === "ready" && guardianChoice === "new" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="guardian-relationship">{t.students.relationship}</Label>
+                <Select value={relationship} onValueChange={setRelationship}>
+                  <SelectTrigger id="guardian-relationship" className="w-full" data-testid="guardian-relationship">
+                    <SelectValue placeholder={a.guardianRelationshipChoose} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(RELATIONSHIP_KEYS).map(([value, key]) => (
+                      <SelectItem key={value} value={value}>
+                        {t.students[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEnrollApp(null)}>
                 {t.common.cancel}
               </Button>
-              <Button type="submit" disabled={saving || !enrollClass}>
+              <Button
+                type="submit"
+                disabled={saving || !enrollClass || matchesState !== "ready" || (guardianChoice === "new" && !relationship)}
+              >
                 <Check className="size-4" /> {a.enroll}
               </Button>
             </DialogFooter>

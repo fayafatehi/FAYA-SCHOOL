@@ -4,7 +4,9 @@
 //  - their status is ACTIVE,
 //  - a target class mapping exists for their current class,
 //  - their attendance percentage in the source year meets the configured threshold.
-// Otherwise they are held back with a machine-readable reason.
+// Otherwise they are held back with a machine-readable reason. A student with
+// no attendance to judge by is neither: they go to manual review, and nothing
+// happens to them until staff decide.
 
 export interface PromotionStudentInput {
   studentId: string
@@ -29,7 +31,7 @@ export interface PromotionDecision {
   fromClassId: string | null
   toClassId: string | null
   attendancePct: number | null
-  decision: "PROMOTE" | "HELD_BACK" | "SKIPPED"
+  decision: "PROMOTE" | "HELD_BACK" | "SKIPPED" | "MANUAL_REVIEW"
   reason: string | null
 }
 
@@ -63,15 +65,41 @@ export function evaluatePromotions(students: PromotionStudentInput[], opts: Prom
     if (!s.currentClassRoomId) {
       return { ...base, toClassId: null, attendancePct: null, decision: "SKIPPED" as const, reason: "NO_CLASS" }
     }
+    const pct = attendancePercentage(s.attended, s.totalRecords, s.excused)
+    if (pct === null) {
+      return { ...base, toClassId: null, attendancePct: null, decision: "MANUAL_REVIEW" as const, reason: "NO_ATTENDANCE" }
+    }
     const toClassId = map.get(s.currentClassRoomId) ?? null
     if (!toClassId) {
       return { ...base, toClassId: null, attendancePct: null, decision: "HELD_BACK" as const, reason: "NO_TARGET_CLASS" }
     }
-    const pct = attendancePercentage(s.attended, s.totalRecords, s.excused)
-    if (pct !== null && pct < minPct) {
+    if (pct < minPct) {
       return { ...base, toClassId, attendancePct: pct, decision: "HELD_BACK" as const, reason: `ATTENDANCE_BELOW_${minPct}` }
     }
     return { ...base, toClassId, attendancePct: pct, decision: "PROMOTE" as const, reason: null }
+  })
+}
+
+/** What staff chose for one student who needs manual review. */
+export interface PromotionReview {
+  studentId: string
+  decision: "PROMOTE" | "HELD_BACK"
+}
+
+/**
+ * Applies the choices staff made. Only students in manual review are affected:
+ * a choice for anyone else is ignored, because the attendance rule decides
+ * there. A student without a choice stays in manual review.
+ */
+export function applyReviews(decisions: PromotionDecision[], reviews: PromotionReview[], mappings: PromotionMapping[]): PromotionDecision[] {
+  const choice = new Map(reviews.map((r) => [r.studentId, r.decision]))
+  const target = new Map(mappings.map((m) => [m.fromClassId, m.toClassId]))
+  return decisions.map((d) => {
+    const chosen = choice.get(d.studentId)
+    if (d.decision !== "MANUAL_REVIEW" || !chosen) return d
+    if (chosen === "HELD_BACK") return { ...d, decision: chosen, reason: "STAFF_DECISION" }
+    const toClassId = d.fromClassId ? (target.get(d.fromClassId) ?? null) : null
+    return toClassId ? { ...d, toClassId, decision: chosen, reason: "STAFF_DECISION" } : d
   })
 }
 

@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test"
 //  - admin dashboard panel (server-rendered EarlyWarningPanel, visible only
 //    when at least one student is at non-LOW risk; the seeded school has 3
 //    MEDIUM students so it renders)
-//  - parent + teacher portal cards (EarlyWarningCard; renders an "all clear"
+//  - teacher portal card (EarlyWarningCard; renders an "all clear"
 //    empty state when every student in scope is LOW)
 //
 // Sign-in follows e2e/smoke.spec.ts (UI sign-in; POST /api/v1/auth/login is
@@ -29,11 +29,12 @@ test("admin dashboard shows the early difficulty warning panel", async ({ page }
   await expect(panel.getByText(/high risk|medium risk/).first()).toBeVisible()
 })
 
-test("parent portal overview shows the early warning card", async ({ page }) => {
+test("parent portal never shows a risk level or score", async ({ page }) => {
   await signIn(page, "parent@faya.school", "/portal")
-  const card = page.getByTestId("early-warning-card")
-  // Either risk rows (child at non-LOW risk) or the "All clear" empty state.
-  await expect(card.or(page.getByText("All clear"))).toBeVisible()
+  await expect(page.getByTestId("study-coach-card")).toBeVisible()
+  await expect(page.getByTestId("early-warning-card")).toHaveCount(0)
+  await expect(page.getByText(/high risk|medium risk|low risk/i)).toHaveCount(0)
+  expect((await page.request.get("/api/v1/analytics/early-warning")).status()).toBe(403)
 })
 
 test("teacher portal overview shows the early warning card", async ({ page }) => {

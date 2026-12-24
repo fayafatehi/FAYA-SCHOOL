@@ -63,6 +63,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
       },
     })
     if (!card) return NOT_VALID()
+    // R2: the document check answers with the newest published version's
+    // average, so later grade changes never alter a verified card. (The
+    // endpoint stays read-only; published cards keep their stored average
+    // until staff issue a correction.)
+    const latest = card.publishedAt
+      ? await db.reportCardVersion.findFirst({ where: { cardId: parsed.id }, orderBy: { version: "desc" }, select: { version: true, average: true } })
+      : null
+    const average = (latest ?? card).average
     return ok({
       kind: "REPORT",
       doc: {
@@ -70,8 +78,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
         studentNameAr: card.student.fullNameAr,
         term: card.term.name,
         termAr: card.term.nameAr,
-        gpa: card.average !== null ? gpaFromPct(card.average) : null,
+        gpa: average !== null ? gpaFromPct(average) : null,
         issuedAt: card.publishedAt,
+        version: latest?.version ?? null,
       },
     })
   })

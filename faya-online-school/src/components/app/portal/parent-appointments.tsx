@@ -47,14 +47,12 @@ export function AppointmentRequestDialog({
   onOpenChange,
   defaultStudentId,
   allChildren,
-  contextLabel,
   onSent,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   defaultStudentId?: string | null
   allChildren?: ChildSummary[]
-  contextLabel?: string
   onSent?: () => void
 }) {
   const t = useT()
@@ -130,12 +128,6 @@ export function AppointmentRequestDialog({
           <DialogTitle>{t.appointments.requestMeeting}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
-          {contextLabel && (
-            <div className="bg-muted rounded-md px-3 py-2 text-sm">
-              <span className="text-muted-foreground">{t.appointments.childContext}: </span>
-              <span className="font-medium">{contextLabel}</span>
-            </div>
-          )}
           <div className="space-y-1.5">
             <Label htmlFor="apt-teacher">{t.appointments.teacher}</Label>
             {contactsError ? (

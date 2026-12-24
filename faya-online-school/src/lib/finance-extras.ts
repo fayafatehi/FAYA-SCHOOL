@@ -52,15 +52,28 @@ export function splitMissingFees(
 }
 
 /**
+ * R7: there is NO card-gateway integration code in the app yet. A gateway
+ * address and an API key saved in the settings are not enough to charge a
+ * card — only real charge/refund code is. While this constant is false the
+ * Card option is hidden and card intents are refused, whatever the settings
+ * say. Flip it to true only when the HTTP gateway code actually exists; the
+ * settings screen keeps working either way.
+ */
+export const CARD_GATEWAY_IMPLEMENTED = false
+
+/**
  * A "real" card gateway is connected only when the finance.gateway setting
  * selects the HTTP provider AND carries a gateway URL and an API key (fix
- * task 3): bank details alone (MANUAL) never enable card payments.
+ * task 3): bank details alone (MANUAL) never enable card payments. R7: even
+ * a full HTTP configuration stays disabled until card-gateway code exists
+ * (CARD_GATEWAY_IMPLEMENTED).
  */
 export function isRealGatewayConnected(cfg: {
   provider?: string | null
   gatewayUrl?: string | null
   apiKey?: string | null
 } | null | undefined): boolean {
+  if (!CARD_GATEWAY_IMPLEMENTED) return false
   if (!cfg) return false
   return cfg.provider === "HTTP" && !!cfg.gatewayUrl && !!cfg.apiKey
 }

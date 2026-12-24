@@ -2,22 +2,187 @@
 
 ## [Unreleased] — Fix list
 
+- **Safe CSV exports (task 10):** in the four exports, text that starts with
+  `=`, `+`, `-`, `@`, a tab or a line break gets an apostrophe in front, so
+  Excel shows it and doesn't run it. This includes phone numbers saved with a
+  `+`. Amounts stay numbers. No database command.
+- **Risk alerts cover every student, and stay with staff (task 9):** the
+  dashboard and the alerts check all active students, 200 at a time, and no
+  longer stop after the first 200. Parents and students never receive the risk
+  level or score: `GET /api/v1/analytics/early-warning` answers them 403, the
+  parent portal no longer shows the warning card, and the study coach gives
+  next steps only. No database command.
+- **Parent portal buttons act for the right child (task 8):** in the
+  all-children view, Request meeting and New request open for the child on
+  whose card they were pressed. Both used the first child before. No database
+  command.
+- **Promotion asks staff about students without attendance (task 7):** a
+  student with no attendance to judge by is no longer promoted by itself. They
+  are listed under Manual review, staff promote or hold back each one, and
+  anyone left undecided stays in the old class and is listed again next time.
+  The choices are in the audit log. No database command.
+- **Corrections after the review of R1 to R7 (R8):**
+  - **Report cards:** a correction ranks the student with the same function as
+    Generate, so rank and average stay the same when no grade changed. Other
+    students' cards are still not touched, so two published cards can show the
+    same rank after a correction. The New version box also lists a subject that
+    would disappear, and refuses to save when someone else corrected the card
+    in the meantime. The version and its date show on the card for families and
+    staff. The reason stays with staff.
+  - **Gradebook feed:** the fed grades of every subject the caller may feed are
+    replaced, so the last score of a subject goes away with its exam. Homework
+    that moved to another term moves along, and homework set back to draft is
+    not fed.
+  - **Payroll:** saving a payslip and processing the run take turns on
+    PostgreSQL too, so the totals always match the payslips.
+  - **Draft homework** no longer counts as missing homework.
+  - **Enrolment:** staff see the parent from the application, choose the
+    relationship (nobody is saved as Father by default), see what "same person"
+    leaves out, and can't enroll while the matching guardians are not loaded.
+  - **Exams tab:** school admins and academic managers no longer get
+    "Insufficient permissions" when they open an exam.
+  - **Busy database:** when too many requests meet, the answer is 503 "The
+    system is busy" and not "Unexpected server error".
+  - **PostgreSQL:** the grade-source-key file is corrected. It could not run
+    before.
+- **Small fixes (review finding R7):**
+  - **Card payments stay off until gateway code really exists:** one switch
+    (`CARD_GATEWAY_IMPLEMENTED` in `src/lib/finance-extras.ts`) is off, so the
+    Card option is hidden and card intents are refused (422) even when a
+    gateway address and API key are saved in the settings — only real charge
+    code may enable them. The settings screen keeps working.
+  - **Payslips save in one step:** the payslip adjustment re-checks the run's
+    status and saves inside one transaction (totals refreshed inside it), and
+    processing a run flips the status and computes its totals in one
+    transaction — a payslip saved while the run is being processed is either
+    fully included or refused, never half-applied.
+  - **Draft homework is invisible to families:** students and parents no
+    longer see DRAFT assignments in the assignments list, the portal summary
+    or the study coach, and a submission to a draft is refused (422). Staff
+    still see and finish their drafts. Tested as a student and as a parent.
+  - **Task 4 has real database tests:** the protected homework-file download
+    (teacher opens the student's file, student and strangers refused, missing
+    file 404, tampered path 403) runs with `npm test` on a throwaway database
+    (tests/homework-file.test.ts).
+  - **Existing databases:** the commands for the report-card-versions table
+    (fix task 5) are listed with the other migration commands in the
+    "Access, exams and first setup" section below.
+- **First setup survives a slow database link (review finding R6):** the
+  first-setup routine no longer issues about 260 queries in one transaction.
+  Missing permissions, roles, role permissions and grade levels are written
+  with createMany around a handful of reads (about ten commands), and the
+  transaction now allows 30 seconds with a 10 second maxWait. Same roles and
+  permissions as before, still once only, nothing changes when a run fails.
+  All 10 setup tests pass unchanged, and `npm run seed` still works on a new
+  empty database (verified on a throwaway database; a second seed run still
+  refuses on a filled one).
+- **The report cards screen opens for the staff who run exams and grades
+  (review finding R5):** /admin/lms (and its menu entry) now opens for staff
+  whose rights cover lms:read, exams:manage or grades:manage — the same rule
+  for the page and the menu. A super administrator could always open the
+  screen (the "*" wildcard); school admin and academic manager were wrongly
+  locked out, and now get in. Principal, accountant, HR, librarian, IT
+  support and admissions officer are still refused. Teachers still go to
+  /portal — the admin layout's staff-only bounce is untouched, and so is
+  rbac.ts. Inside the screen, every tab and button already shows only to
+  someone whose rights cover it (questions needs exams:manage, report cards
+  needs exams:grade or grades:manage, analytics needs grades:manage).
+- **Fee generation cannot double-bill any more (review finding R4):** the
+  already-billed invoices are read INSIDE the same transaction that writes the
+  new invoices, under Serializable isolation, and the whole read+write reruns
+  on a unique violation (P2002) or a serialization conflict (P2034). Three
+  concurrent generations now bill each student exactly once — the losers see
+  the winner's invoices and report everyone skipped. Monthly and term billing
+  behaviour is unchanged. Tested on SQLite with three concurrent requests.
+- **Gradebook feed: one row per source, teachers feed only their subjects
+  (review finding R3):** the feed now writes ONE gradebook row per exam and
+  student (the best published attempt) and per homework and student, tagged
+  with a unique `sourceKey` (`exam:<examId>:<studentId>` /
+  `submission:<assignmentId>:<studentId>`) — PRACTICE exams never feed, and
+  the source is no longer written into `note`, which families can read. A
+  teacher feeds only the subjects they teach (`classSubject.teacherId`, the
+  same rule as manual grade entry); school management feeds the whole class.
+  Everything runs in one transaction: rows whose exam is unpublished or whose
+  homework is ungraded are removed — but only for the subjects being fed —
+  and grades entered by hand are never touched. Four feeds at once leave
+  exactly one row per source.
+- **Existing databases:** add the unique `GradeRecord.sourceKey` column and
+  convert the old fed rows (note `fed:...` → source key, duplicate copies
+  removed, hand-entered grades untouched):
+  `npx prisma db execute --file prisma/changes/2026-12-24-grade-source-key.sqlite.sql --schema prisma/schema.prisma`
+  (use the `.postgresql.sql` file on PostgreSQL), then `npx prisma generate`.
+  A new database gets the column from `npx prisma db push`.
+- **Published report cards are frozen snapshots, corrections are versions
+  (review finding R2):** publishing a card now saves the FULL card as version
+  1 — subject lines with averages and letters, total, average, rank and
+  comment — in the same transaction as the publish. Families, the portal, the
+  print page and the public document check always see the newest version;
+  later grade changes never alter a published card. The version number and
+  its date are shown on the card and on the printed copy. A correction (New
+  version) recalculates lines, total, average and rank from the current
+  gradebook, requires a reason, keeps the old comment unless staff change it,
+  and the dialog shows old and new values side by side before staff confirm
+  (the box opens with the current comment filled in). A published card with
+  no version yet (older data) is snapshotted as version 1 on first read or
+  first correction, then the correction lands as version 2. The card and its
+  version are always written in one transaction: two corrections at once give
+  two versions in a row or one clear 409 — never a changed card without a
+  version. Only the corrected student's card is touched.
+- **Existing databases:** add the version-lines column once
+  (`ReportCardVersion.lines`, keeps all data):
+  `npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma`
+  (use the `.postgresql.sql` file on PostgreSQL), then `npx prisma generate`.
+  Then run the freeze script from the list of commands below, which fills in
+  the newest version of cards that were published before.
+- **Enrolment asks staff who the guardian is (review finding R1):** enrolling
+  an approved application no longer hands the child to the first guardian with
+  the same phone number. Staff see every guardian with that phone (name,
+  relationship, their children, whether they have a login) and choose "new
+  guardian" (the default, made from the application, invisible to families
+  until staff link or invite the parent) or "same person". The API accepts a
+  chosen guardian only from someone who manages guardians and only when the
+  saved phone matches by digits (a leading 00 counts like +; saved numbers are
+  never changed). When a match exists and nobody chose, the API answers 409
+  with the matches and enrols nobody. Three concurrent enrolments still make
+  exactly one student, and the whole conversion stays one transaction. Tests:
+  7 new Jest tests (concurrency, family privacy with a shared phone, spaced
+  numbers, chosen guardian, audit fields).
+
+- **Enrolment in one transaction, guardians matched by phone (fix task 6):**
+  double-clicking enroll can no longer create two students — the whole
+  conversion runs in one transaction and the application row arbitrates the
+  race (the loser rolls back and gets a 409); an existing guardian with the
+  same phone is reused instead of duplicated. Verified live against the
+  database.
+- **Report cards: published cards locked, new version with a reason, and a
+  gradebook feed (fix task 5):** a published card can no longer be edited or
+  unpublished — corrections are issued as a new version with a required
+  reason (full version history kept per card, first publication recorded as
+  v1); regeneration no longer overwrites published cards; a new feed route
+  turns PUBLISHED exam results and GRADED homework into gradebook records
+  (idempotent, manual grades untouched). Known issue (corrected by review
+  finding R5, see below): the report cards management screen was unreachable
+  for every STAFF role (lms:read gate vs the staff-only admin layout) — a
+  super administrator could always open it (the "*" wildcard). R5 opens the
+  screen to staff holding lms:read, exams:manage or grades:manage without
+  touching role permissions.
 - **Teachers can open homework files (fix task 4):** student-uploaded
   homework attachments are downloadable through a protected route
   (`assignments/.../submissions/[studentId]/file`) with the same class-access
   rules as grading, path-safety checks and audit logging; the teacher grading
   dialog shows an "Open file" link. Tests: full-loop e2e (upload → open →
   student denied).
-- **Card payments hidden without a real gateway (fix task 3):** the family
-  pay dialog offers card only when the finance.gateway setting is a real HTTP
-  gateway (URL + API key); the intents API rejects card intents with 422 as
-  well. With a gateway configured the option appears; the seed's bank-details
-  config keeps card hidden. Tests: 5 unit tests + e2e (config flip and
-  restore verified).
-- **Payslips lock when the payroll run is processed (fix task 2):** adjusting
-  a payslip on a PROCESSED run is rejected by the API (422) and the HR UI
-  renders those payslips read-only with a bilingual lock notice. Tests:
-  3 unit tests + a real-DB e2e.
+- **Card payments hidden without a real gateway (fix task 3; R7 tightens
+  it):** the family pay dialog offers card only when the finance.gateway
+  setting is a real HTTP gateway (URL + API key); the intents API rejects
+  card intents with 422 as well. R7: even a full HTTP configuration stays
+  hidden until real gateway code exists (see R7 above). The seed's
+  bank-details config keeps card hidden. Tests: unit tests + e2e.
+- **Payslips lock when the payroll run is processed (fix task 2; R7 makes
+  the save atomic):** adjusting a payslip on a PROCESSED run is rejected by
+  the API (422) and the HR UI renders those payslips read-only with a
+  bilingual lock notice. R7: the status check and the save now share one
+  transaction (see above).
 - **Fee generation bills only the missing fees (fix task 1):** a student whose
   invoices already cover part of a grade's fee structures is billed for the
   remaining fees only — previously the generator skipped them wholesale on any
@@ -81,9 +246,25 @@
   npx prisma db execute --file prisma/changes/2026-12-24-school-arabic-name.sql --schema prisma/schema.prisma
   npx prisma db execute --file prisma/changes/2026-12-24-exam-limits.sqlite.sql --schema prisma/schema.prisma
   npx prisma db execute --file prisma/changes/2026-12-24-invitations.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-versions.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-grade-source-key.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma
   npx prisma generate
+  npx tsx prisma/changes/2026-12-24-freeze-published-cards.ts
   npx tsx prisma/changes/2026-12-24-live-class-rooms.ts
   ```
+
+  On PostgreSQL use the `.postgresql.sql` file of the same name for each
+  step, for example the report-card-versions table (fix task 5):
+
+  ```bash
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-versions.postgresql.sql --schema prisma/schema.prisma
+  ```
+
+  The report-card-versions step creates the `ReportCardVersion` table (a
+  published card is locked; corrections are new versions). Existing data is
+  kept. The freeze script saves a copy of every card that is already published,
+  so run it before anyone enters more grades. It is safe to run twice.
 
 ## [Unreleased] — Student exams, practice questions and notices
 

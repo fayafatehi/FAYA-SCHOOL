@@ -126,7 +126,8 @@ export async function GET(req: Request) {
         }),
         classRoom
           ? db.assignment.findMany({
-              where: { classRoomId: classRoom.id, dueDate: { gte: now } },
+              // R7: DRAFT homework is never shown to families.
+              where: { classRoomId: classRoom.id, status: { not: "DRAFT" }, dueDate: { gte: now } },
               orderBy: { dueDate: "asc" },
               take: 5,
               include: {
@@ -230,7 +231,8 @@ export async function GET(req: Request) {
             }),
             child.classRoomId
               ? db.assignment.findMany({
-                  where: { classRoomId: child.classRoomId, dueDate: { gte: now } },
+                  // R7: DRAFT homework is never shown to families.
+                  where: { classRoomId: child.classRoomId, status: { not: "DRAFT" }, dueDate: { gte: now } },
                   orderBy: { dueDate: "asc" },
                   take: 3,
                   include: {

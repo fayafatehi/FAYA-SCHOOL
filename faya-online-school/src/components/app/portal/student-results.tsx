@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PortalEmpty, PortalError, PortalLoading, PortalSection, loadJson, usePortalResource } from "@/components/app/portal/portal-shell"
 import { useLocale, useT } from "@/components/app/locale-provider"
+import { formatDate } from "@/lib/utils"
 import {
   DateText,
   asItems,
@@ -184,6 +185,7 @@ function ReportCardsSection() {
                       <p className="text-muted-foreground mt-0.5 text-xs">
                         {rc.publishedOn.replace("{date}", "")}
                         <DateText date={card.publishedAt} locale={locale} />
+                        {card.version && ` · ${rc.version.replace("{number}", String(card.version.number)).replace("{date}", formatDate(card.version.date, locale))}`}
                       </p>
                     ) : (
                       <p className="text-muted-foreground mt-0.5 text-xs">{rc.notPublished}</p>

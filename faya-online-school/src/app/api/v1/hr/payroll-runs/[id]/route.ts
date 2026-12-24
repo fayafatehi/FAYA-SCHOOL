@@ -10,15 +10,11 @@ const patchSchema = z.object({
 })
 
 /** Sum gross (basic + allowances) and net from a run's payslips. */
-async function recomputeTotals(payrollRunId: string) {
-  const payslips = await db.payslip.findMany({
-    where: { payrollRunId },
-    select: { basic: true, allowances: true, net: true },
-  })
+function totalsFrom(rows: { basic: number; allowances: number; net: number }[]) {
   return {
-    totalGross: round2(payslips.reduce((sum, p) => sum + p.basic + p.allowances, 0)),
-    totalNet: round2(payslips.reduce((sum, p) => sum + p.net, 0)),
-    count: payslips.length,
+    totalGross: round2(rows.reduce((sum, p) => sum + p.basic + p.allowances, 0)),
+    totalNet: round2(rows.reduce((sum, p) => sum + p.net, 0)),
+    count: rows.length,
   }
 }
 
@@ -84,16 +80,32 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       return fail("DUPLICATE", "Payroll run has already been processed", 409)
     }
 
-    const totals = await recomputeTotals(id)
-    await db.payrollRun.update({
-      where: { id },
-      data: {
-        status: "PROCESSED",
-        processedById: g.session.sub,
-        totalGross: totals.totalGross,
-        totalNet: totals.totalNet,
+    // The status is changed first, by a write that only one request can win.
+    // It holds the run's row, so a payslip saved at the same moment is either
+    // already in the totals read below or refused by its own check.
+    const totals = await db.$transaction(
+      async (tx) => {
+        const claimed = await tx.payrollRun.updateMany({
+          where: { id, status: { not: "PROCESSED" } },
+          data: { status: "PROCESSED", processedById: g.session.sub },
+        })
+        if (claimed.count !== 1) return { duplicate: true as const }
+        const rows = await tx.payslip.findMany({
+          where: { payrollRunId: id },
+          select: { basic: true, allowances: true, net: true },
+        })
+        const t = totalsFrom(rows)
+        await tx.payrollRun.update({
+          where: { id },
+          data: { totalGross: t.totalGross, totalNet: t.totalNet },
+        })
+        return { duplicate: false as const, ...t }
       },
-    })
+      { maxWait: 10_000, timeout: 30_000 }
+    )
+    if (totals.duplicate) {
+      return fail("DUPLICATE", "Payroll run has already been processed", 409)
+    }
 
     await logAudit({
       userId: g.session.sub,

@@ -37,6 +37,7 @@ function idFor(name: string): Record<string, string> {
   if (name.startsWith("exams/")) return { id: s.examId }
   if (name.startsWith("courses/")) return { id: s.courseId }
   if (/^(discussions|staff|hr\/payroll-runs)\//.test(name)) return { id: "none", payslipId: "none" }
+  if (name.startsWith("admissions/")) return { id: "none" } // staff-only; "none" is not an application
   if (name.startsWith("verify/")) return { code: "not-a-code" }
   if (name.startsWith("[...path]")) return { path: "x" }
   throw new Error(`Add an id for GET ${name} to this test`)

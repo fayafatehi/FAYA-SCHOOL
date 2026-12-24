@@ -2,6 +2,8 @@
 // A print-optimized page: the browser's "Save as PDF" produces the official
 // document. Access mirrors the report-cards API: students see their own
 // published card, parents their child's, teachers their classes, admins all.
+// R2: the printed copy shows the newest published version (with its number
+// and date) — never live grades.
 import { redirect } from "next/navigation"
 import QRCode from "qrcode"
 
@@ -9,9 +11,10 @@ import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { getLocale } from "@/lib/i18n"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
-import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
+import { letterFromPct, gpaFromPct } from "@/lib/grading"
 import { docCode } from "@/lib/verify"
 import { ownStudentIds } from "@/lib/student-access"
+import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines } from "@/lib/report-cards"
 import { PrintButton } from "@/components/app/print-button"
 
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,38 +48,14 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
   // Students and parents can only print published cards.
   if (!isTeacher && !isAdmin && !card.publishedAt) redirect("/portal")
 
-  const records = await db.gradeRecord.findMany({
-    where: { studentId: card.studentId, termId: card.termId },
-    include: { classSubject: { select: { id: true, weights: true, subject: { select: { name: true, nameAr: true } } } } },
-  })
-
-  const bySubject = new Map<
-    string,
-    { name: string; nameAr: string | null; weights: Record<string, number> | null; records: { type: string; score: number; maxScore: number }[] }
-  >()
-  for (const r of records) {
-    const agg = bySubject.get(r.classSubjectId) ?? {
-      name: r.classSubject.subject.name,
-      nameAr: r.classSubject.subject.nameAr,
-      weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
-      records: [],
-    }
-    agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-    bySubject.set(r.classSubjectId, agg)
-  }
-  const lines = [...bySubject.entries()].map(([csId, agg]) => {
-    const average = Math.round(weightedAverage(agg.records, agg.weights) * 10) / 10
-    return {
-      id: csId,
-      name: agg.name,
-      nameAr: agg.nameAr,
-      average,
-      letter: letterFromPct(average),
-    }
-  })
+  // A published card prints its newest version, never live grades.
+  await ensurePublishedSnapshot(card)
+  const latest = card.publishedAt ? await newestVersion(db, id) : null
+  const { totalScore, average, rank, comment } = latest ?? card
+  const lines = latest ? (parseVersionLines(latest.lines) ?? []) : await buildSubjectLines(db, card.studentId, card.termId)
 
   const school = await db.school.findFirst()
-  const gpa = gpaFromPct(card.average)
+  const gpa = gpaFromPct(average)
 
   // Document verification (P8-07): QR encodes the public verify URL
   // /verify/<code> so anyone with the printed copy can check authenticity.
@@ -107,9 +86,12 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
     gpaLabel: rtl ? "المعدل التراكمي" : "GPA",
     letter: rtl ? "التقدير العام" : "Letter Grade",
     comment: rtl ? "ملاحظات المعلم" : "Teacher's Comments",
-    commentText: card.comment ?? (rtl ? "—" : "—"),
+    commentText: comment ?? "—",
     date: rtl ? "تاريخ الإصدار" : "Issued",
     issued: card.publishedAt ? new Date(card.publishedAt).toISOString().slice(0, 10) : "—",
+    // R2: the version this printed copy shows.
+    versionLabel: rtl ? "النسخة" : "Version",
+    versionText: latest ? `${latest.version} · ${new Date(latest.createdAt).toISOString().slice(0, 10)}` : null,
     principal: rtl ? "مدير المدرسة" : "Principal",
     teacher: rtl ? "معلم الصف" : "Homeroom Teacher",
     parent: rtl ? "ولي الأمر" : "Parent / Guardian",
@@ -135,6 +117,11 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
           <header className="border-b-2 border-teal-700 pb-4 text-center">
             <h1 className="text-xl font-bold text-teal-800">{t.school}</h1>
             <p className="mt-1 text-lg font-semibold">{t.title}</p>
+            {t.versionText && (
+              <p className="text-xs text-neutral-500" data-testid="print-version">
+                {t.versionLabel}: {t.versionText}
+              </p>
+            )}
           </header>
 
           <section className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
@@ -163,11 +150,11 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
             </thead>
             <tbody>
               {lines.map((l, i) => (
-                <tr key={l.id} className={i % 2 === 1 ? "bg-neutral-50" : ""}>
+                <tr key={l.classSubjectId} className={i % 2 === 1 ? "bg-neutral-50" : ""}>
                   <td className="border border-neutral-300 px-3 py-2">{i + 1}</td>
                   <td className="border border-neutral-300 px-3 py-2">
-                    {l.name}
-                    {l.nameAr ? <span className="text-neutral-500"> — {l.nameAr}</span> : null}
+                    {l.subject.name}
+                    {l.subject.nameAr ? <span className="text-neutral-500"> — {l.subject.nameAr}</span> : null}
                   </td>
                   <td className="border border-neutral-300 px-3 py-2 text-center font-semibold">{l.average.toFixed(1)}</td>
                   <td className="border border-neutral-300 px-3 py-2 text-center">{l.letter}</td>
@@ -186,23 +173,23 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
           <section className="mt-5 grid grid-cols-2 gap-3 rounded-md border border-teal-200 bg-teal-50/50 p-4 text-sm sm:grid-cols-5">
             <div>
               <div className="text-neutral-500">{t.totalScore}</div>
-              <div className="text-lg font-bold text-teal-800">{card.totalScore ?? "—"}</div>
+              <div className="text-lg font-bold text-teal-800">{totalScore ?? "—"}</div>
             </div>
             <div>
               <div className="text-neutral-500">{t.averagePct}</div>
-              <div className="text-lg font-bold text-teal-800">{card.average !== null ? card.average.toFixed(1) : "—"}</div>
+              <div className="text-lg font-bold text-teal-800">{average !== null ? average.toFixed(1) : "—"}</div>
             </div>
             <div>
               <div className="text-neutral-500">{t.rank}</div>
-              <div className="text-lg font-bold text-teal-800">{card.rank ?? "—"}</div>
+              <div className="text-lg font-bold text-teal-800">{rank ?? "—"}</div>
             </div>
             <div>
               <div className="text-neutral-500">{t.gpaLabel}</div>
-              <div className="text-lg font-bold text-teal-800">{card.average !== null ? gpa.toFixed(2) : "—"}</div>
+              <div className="text-lg font-bold text-teal-800">{average !== null ? gpa.toFixed(2) : "—"}</div>
             </div>
             <div>
               <div className="text-neutral-500">{t.letter}</div>
-              <div className="text-lg font-bold text-teal-800">{letterFromPct(card.average)}</div>
+              <div className="text-lg font-bold text-teal-800">{letterFromPct(average)}</div>
             </div>
           </section>
 

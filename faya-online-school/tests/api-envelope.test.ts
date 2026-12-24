@@ -4,7 +4,7 @@ jest.mock("next/headers", () => ({
 }))
 jest.mock("@/lib/prisma", () => ({ db: {} }))
 
-import { ok, fail, parseListParams, listMeta } from "@/lib/api"
+import { ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 
 describe("parseListParams", () => {
   it("applies defaults", () => {
@@ -56,5 +56,16 @@ describe("envelope", () => {
     expect(body.error.code).toBe("VALIDATION_ERROR")
     expect(body.error.message).toBe("bad input")
     expect(body.error.details).toEqual({ field: "email" })
+  })
+})
+
+describe("handle", () => {
+  it("says that the system is busy when the database could not keep up", async () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => undefined)
+    for (const code of ["P1008", "P2024", "P2028", "P2034"]) {
+      const res = await handle(async () => { throw Object.assign(new Error("busy"), { code }) })
+      expect([res.status, (await res.json()).error.code]).toEqual([503, "BUSY"])
+    }
+    log.mockRestore()
   })
 })

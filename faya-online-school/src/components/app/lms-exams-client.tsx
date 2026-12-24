@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Printer, RefreshCw } from "lucide-react"
+import { Printer, RefreshCw, Lock } from "lucide-react"
+import { formatDate, formatDateTime } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -15,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { useT, useLocale } from "@/components/app/locale-provider"
-import { apiRequest } from "@/components/app/api-client"
+import { ApiError, apiRequest } from "@/components/app/api-client"
 
 export interface RefOption {
   id: string
@@ -394,12 +395,15 @@ function ExamDetail({
     try {
       const d = await apiRequest<NonNullable<typeof detail>>(`/api/v1/exams/${examId}`)
       setDetail(d)
-      const r = await apiRequest<{ items: ExamResultRow[] }>(`/api/v1/exams/${examId}/results`)
-      setResults(r.items)
+      // Only graders may read the results, and only they get the results table.
+      if (canGrade) {
+        const r = await apiRequest<{ items: ExamResultRow[] }>(`/api/v1/exams/${examId}/results`)
+        setResults(r.items)
+      }
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [examId])
+  }, [examId, canGrade])
 
   useEffect(() => {
     void load()
@@ -787,6 +791,27 @@ export function ReportCardsTab({
   const [cards, setCards] = useState<CardData[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [commentDraft, setCommentDraft] = useState<string | null>(null)
+  // Fix task 5 + R2: new-version dialog state (published cards are locked).
+  // The dialog shows staff the values now on the card beside the recalculated
+  // ones before they confirm, and opens with the current comment filled in.
+  const [versionOpen, setVersionOpen] = useState(false)
+  const [versionReason, setVersionReason] = useState("")
+  const [versionComment, setVersionComment] = useState("")
+  const [versionPreview, setVersionPreview] = useState<VersionPreview | null>(null)
+  const [versionPreviewLoading, setVersionPreviewLoading] = useState(false)
+
+  interface VersionLine {
+    classSubjectId: string
+    subject: { name: string; nameAr: string | null }
+    average: number
+    letter: string
+    weighted: boolean
+  }
+
+  interface VersionPreview {
+    old: { version: number; lines: VersionLine[]; totalScore: number | null; average: number | null; rank: number | null; comment: string | null }
+    new: { version: number; lines: VersionLine[]; totalScore: number; average: number; rank: number | null; comment: string | null }
+  }
 
   interface CardData {
     id: string
@@ -797,7 +822,9 @@ export function ReportCardsTab({
     letter: string
     comment: string | null
     publishedAt: string | null
+    version?: { number: number; date: string } | null
     lines: { classSubjectId: string; subject: { name: string; nameAr: string | null }; average: number; letter: string; weighted: boolean }[]
+    versions?: { version: number; reason: string; comment: string | null; average: number | null; publishedAt: string | null; createdAt: string }[]
   }
 
   useEffect(() => {
@@ -830,11 +857,15 @@ export function ReportCardsTab({
   const generate = async () => {
     setBusy(true)
     try {
-      const d = await apiRequest<{ generated: number }>("/api/v1/report-cards/generate", {
+      const d = await apiRequest<{ generated: number; skippedPublished: number }>("/api/v1/report-cards/generate", {
         method: "POST",
         body: JSON.stringify({ termId, classRoomId }),
       })
-      toast.success(`${a.rcGenerated}: ${d.generated}`)
+      toast.success(
+        d.skippedPublished > 0
+          ? `${a.rcGenerated}: ${d.generated} · ${a.rcSkippedPublished}: ${d.skippedPublished}`
+          : `${a.rcGenerated}: ${d.generated}`
+      )
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -866,6 +897,78 @@ export function ReportCardsTab({
     }
   }
 
+  // Fix task 5: feed published exam results and graded homework into the
+  // gradebook (GradeRecords with provenance notes; idempotent).
+  const feedGradebook = async () => {
+    setBusy(true)
+    try {
+      const d = await apiRequest<{ fed: number; exams: number; homework: number }>("/api/v1/grades/feed", {
+        method: "POST",
+        body: JSON.stringify({ termId, classRoomId }),
+      })
+      toast.success(`${a.rcFed}: ${d.fed} (${a.rcFeedExams}: ${d.exams} · ${a.rcFeedHomework}: ${d.homework})`)
+      await loadCards()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Every subject on the card now or after the correction, so one that
+  // disappears is shown too.
+  const versionRows = ({ old, new: next }: VersionPreview) => {
+    const ids = [...new Set([...next.lines, ...old.lines].map((l) => l.classSubjectId))]
+    return ids.map((id) => {
+      const before = old.lines.find((l) => l.classSubjectId === id)
+      const after = next.lines.find((l) => l.classSubjectId === id)
+      return { id, before, after, subject: (after ?? before)!.subject }
+    })
+  }
+
+  const issueVersion = async () => {
+    if (!card || versionReason.trim().length < 3) return
+    try {
+      const d = await apiRequest<{ version: number }>(`/api/v1/report-cards/${card.id}/versions`, {
+        method: "POST",
+        body: JSON.stringify({ reason: versionReason.trim(), comment: versionComment.trim() || null, baseVersion: versionPreview?.old.version }),
+      })
+      toast.success(`${a.rcNewVersionDone}: ${d.version}`)
+      setVersionOpen(false)
+      setVersionReason("")
+      setVersionComment("")
+      setVersionPreview(null)
+      await loadCards()
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "CARD_CHANGED") {
+        // The box compared with an older version: show the new one instead.
+        toast.error(a.rcCardChanged)
+        setVersionOpen(false)
+        await loadCards()
+        return
+      }
+      toast.error((e as Error).message)
+    }
+  }
+
+  // R2: open the box with the current comment filled in and the old/new
+  // comparison loaded from the preview endpoint.
+  const openVersionDialog = () => {
+    if (!card) return
+    setVersionReason("")
+    setVersionComment(card.comment ?? "")
+    setVersionPreview(null)
+    setVersionOpen(true)
+    setVersionPreviewLoading(true)
+    apiRequest<VersionPreview>(`/api/v1/report-cards/${card.id}/versions/preview`)
+      .then(setVersionPreview)
+      .catch((e) => {
+        toast.error((e as Error).message)
+        setVersionOpen(false)
+      })
+      .finally(() => setVersionPreviewLoading(false))
+  }
+
   return (
     <div className="space-y-4" data-testid="lms-report-cards">
       <div className="flex flex-wrap items-end gap-2">
@@ -888,7 +991,12 @@ export function ReportCardsTab({
           </Select>
         </div>
         {canManageGrades && (
-          <Button onClick={generate} disabled={busy || !termId || !classRoomId}>{a.rcGenerate}</Button>
+          <>
+            <Button onClick={generate} disabled={busy || !termId || !classRoomId}>{a.rcGenerate}</Button>
+            <Button variant="outline" onClick={feedGradebook} disabled={busy || !termId || !classRoomId} data-testid="feed-gradebook">
+              {a.rcFeed}
+            </Button>
+          </>
         )}
         <div className="grid gap-1.5">
           <Label>{t.common.name}</Label>
@@ -917,6 +1025,11 @@ export function ReportCardsTab({
                 <Badge variant={card.publishedAt ? "success" : "warning"}>
                   {card.publishedAt ? a.rcPublished : a.rcUnpublished}
                 </Badge>
+                {card.version && (
+                  <Badge variant="outline" data-testid="card-version">
+                    {a.rcVersionLabel} {card.version.number} · {formatDate(card.version.date, locale)}
+                  </Badge>
+                )}
               </div>
               <div className="flex gap-1.5">
                 <Button size="sm" variant="outline" asChild>
@@ -924,13 +1037,16 @@ export function ReportCardsTab({
                     <Printer className="size-3.5" /> {t.common.print}
                   </a>
                 </Button>
-                {canManageGrades && (
-                  card.publishedAt ? (
-                    <Button size="sm" variant="outline" onClick={() => setPublish(false)}>{a.rcUnpublishAction}</Button>
+                {canManageGrades &&
+                  (card.publishedAt ? (
+                    // Fix task 5: published cards are locked — a correction
+                    // is issued as a new version with a reason.
+                    <Button size="sm" variant="outline" data-testid="new-version" onClick={openVersionDialog}>
+                      <Lock className="size-3.5" /> {a.rcNewVersion}
+                    </Button>
                   ) : (
                     <Button size="sm" onClick={() => setPublish(true)}>{a.rcPublishAction}</Button>
-                  )
-                )}
+                  ))}
               </div>
             </div>
 
@@ -963,12 +1079,127 @@ export function ReportCardsTab({
             {canManageGrades && (
               <div className="grid gap-2">
                 <Label>{a.rcComment}</Label>
-                <Textarea rows={3} value={commentDraft ?? ""} onChange={(e) => setCommentDraft(e.target.value)} />
-                <div>
-                  <Button size="sm" onClick={saveComment}>{t.common.save}</Button>
-                </div>
+                <Textarea
+                  rows={3}
+                  value={commentDraft ?? ""}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  disabled={!!card.publishedAt}
+                />
+                {card.publishedAt && (
+                  <p className="text-muted-foreground flex items-center gap-1.5 text-xs" data-testid="card-locked">
+                    <Lock className="size-3.5" /> {a.rcLocked}
+                  </p>
+                )}
+                {!card.publishedAt && (
+                  <div>
+                    <Button size="sm" onClick={saveComment}>{t.common.save}</Button>
+                  </div>
+                )}
               </div>
             )}
+
+            {card.versions && card.versions.length > 0 && (
+              <div className="grid gap-1.5">
+                <Label className="text-muted-foreground text-xs">{a.rcVersions}</Label>
+                <ul className="space-y-1 text-xs" data-testid="card-versions">
+                  {card.versions.map((v) => (
+                    <li key={v.version} className="flex flex-wrap items-center gap-x-2">
+                      <Badge variant="outline" className="shrink-0">v{v.version}</Badge>
+                      <span className="min-w-0 truncate">{v.reason}</span>
+                      <span className="text-muted-foreground" dir="ltr">{formatDateTime(v.createdAt, locale)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Fix task 5 + R2: new-version dialog — required reason, old vs
+                new values side by side, current comment prefilled. */}
+            <Dialog open={versionOpen} onOpenChange={setVersionOpen}>
+              <DialogContent className="max-w-lg">
+                <DialogHeader>
+                  <DialogTitle>{a.rcNewVersion}</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3">
+                  {versionPreviewLoading && <p className="text-muted-foreground text-sm">{a.rcVersionLoading}</p>}
+                  {versionPreview && (
+                    <div className="overflow-x-auto rounded-lg border" data-testid="version-preview">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-muted-foreground border-b text-xs">
+                            <th className="p-2 text-start font-medium">{t.grades.selectSubject}</th>
+                            <th className="p-2 text-end font-medium">{a.rcVersionOld}</th>
+                            <th className="p-2 text-end font-medium">{a.rcVersionNew}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {versionRows(versionPreview).map(({ subject, id, before, after }) => (
+                            <tr key={id} className="border-t">
+                              <td className="p-2">{refName(locale, subject)}</td>
+                              <td className="p-2 text-end" dir="ltr">{before ? before.average.toFixed(1) : "—"}</td>
+                              <td className="p-2 text-end">
+                                {after ? (
+                                  <span dir="ltr">
+                                    <span className={before?.average !== after.average ? "font-semibold" : "text-muted-foreground"}>{after.average.toFixed(1)}</span>
+                                    <span className="text-muted-foreground ms-1">({after.letter})</span>
+                                  </span>
+                                ) : (
+                                  // On the card now, but its grades are gone from the gradebook.
+                                  <span className="font-semibold">{a.rcVersionRemoved}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                          <tr className="border-t bg-muted/30">
+                            <td className="p-2 font-medium">{a.rcAverage}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.average !== null ? versionPreview.old.average.toFixed(1) : "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">
+                              <span className={versionPreview.old.average !== versionPreview.new.average ? "font-semibold" : ""}>
+                                {versionPreview.new.average.toFixed(1)}
+                              </span>
+                            </td>
+                          </tr>
+                          <tr className="border-t">
+                            <td className="p-2">{a.rcRank}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.rank ?? "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.new.rank ?? "—"}</td>
+                          </tr>
+                          <tr className="border-t">
+                            <td className="p-2">{a.rcVersionTotal}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.totalScore ?? "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.new.totalScore}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="rc-version-reason">{a.rcVersionReason}</Label>
+                    <Textarea
+                      id="rc-version-reason"
+                      rows={3}
+                      value={versionReason}
+                      onChange={(e) => setVersionReason(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="rc-version-comment">{a.rcComment}</Label>
+                    <Textarea
+                      id="rc-version-comment"
+                      rows={3}
+                      value={versionComment}
+                      onChange={(e) => setVersionComment(e.target.value)}
+                      data-testid="version-comment"
+                    />
+                    <p className="text-muted-foreground text-xs">{a.rcVersionCommentKept}</p>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setVersionOpen(false)}>{t.common.cancel}</Button>
+                  <Button onClick={issueVersion} disabled={versionReason.trim().length < 3 || !versionPreview} data-testid="issue-version">{a.rcNewVersion}</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </CardContent>
         </Card>
       )}

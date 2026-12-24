@@ -17,4 +17,22 @@ describe("toCsv", () => {
     const csv = toCsv(["a", "b", "c"], [[null, undefined, 42]])
     expect(csv.slice(1)).toBe("a,b,c\r\n,,42")
   })
+
+  it.each(["=1+1", "+967771234567", "-5", "@SUM(A1)", "\ttab"])("keeps %j as text, not a formula", (value) => {
+    expect(toCsv(["h"], [[value]]).slice(1)).toBe(`h\r\n'${value}`)
+  })
+
+  it("covers formulas that also need quotes, line breaks and headers", () => {
+    expect(toCsv(["=h"], [['=HYPERLINK("http://x","y")'], ["\r=1"], ["\n=1"]]).slice(1)).toBe(
+      `'=h\r\n"'=HYPERLINK(""http://x"",""y"")"\r\n"'\r=1"\r\n"'\n=1"`,
+    )
+  })
+
+  it("quotes a lone carriage return, so it can't start a new row", () => {
+    expect(toCsv(["h"], [["a\r=1+1"]]).slice(1)).toBe('h\r\n"a\r=1+1"')
+  })
+
+  it("leaves real numbers and ordinary text alone", () => {
+    expect(toCsv(["a", "b", "c", "d"], [[-50, 0, "a-b=c@d", "فايا"]]).slice(1)).toBe("a,b,c,d\r\n-50,0,a-b=c@d,فايا")
+  })
 })

@@ -114,6 +114,9 @@ export async function GET(req: Request) {
     let children: Awaited<ReturnType<typeof getParentChildren>> = []
 
     let scopeWhere: Prisma.AssignmentWhereInput = {}
+    // R7: families never see DRAFT homework — students and parents only ever
+    // receive published (or closed) assignments.
+    const familyStatusFilter: Prisma.AssignmentWhereInput = { status: { not: "DRAFT" } }
     if (kind === "TEACHER") {
       const employee = await getTeacherEmployee(g.sub)
       if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
@@ -122,7 +125,7 @@ export async function GET(req: Request) {
     } else if (kind === "STUDENT") {
       const scope = await getStudentScope(g.sub)
       if (!scope?.classRoomId) return ok({ items: [] })
-      scopeWhere = { classRoomId: scope.classRoomId }
+      scopeWhere = { AND: [{ classRoomId: scope.classRoomId }, familyStatusFilter] }
       submissionStudentIds = [scope.studentId]
     } else if (kind === "PARENT") {
       const kids = await getParentChildren(g.sub)
@@ -132,7 +135,7 @@ export async function GET(req: Request) {
       children = studentIdParam ? kids.filter((c) => c.studentId === studentIdParam) : kids
       const classIds = [...new Set(children.map((c) => c.classRoomId).filter((v): v is string => !!v))]
       if (classIds.length === 0) return ok({ items: [] })
-      scopeWhere = { classRoomId: { in: classIds } }
+      scopeWhere = { AND: [{ classRoomId: { in: classIds } }, familyStatusFilter] }
       submissionStudentIds = children.map((c) => c.studentId)
     } else if (kind !== "ADMIN") {
       return fail("FORBIDDEN", "Insufficient permissions", 403)

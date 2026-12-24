@@ -62,6 +62,12 @@ export async function handle(fn: () => Promise<Response>): Promise<Response> {
     if (err.code === "P2025") {
       return fail("NOT_FOUND", "Record not found", 404)
     }
+    // The database could not get to it in time: too many requests at the same
+    // moment, or a conflict that repeated. Not a fault in the request.
+    if (err.code === "P1008" || err.code === "P2024" || err.code === "P2028" || err.code === "P2034") {
+      console.error("[api] database busy:", err)
+      return fail("BUSY", "The system is busy right now. Check whether your change was saved, then try again.", 503)
+    }
     console.error("[api] unexpected error:", err)
     return fail("INTERNAL", "Unexpected server error", 500)
   }

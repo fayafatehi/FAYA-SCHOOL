@@ -169,6 +169,7 @@ export function ParentResults({ child }: { child: ChildSummary }) {
                     {published && (
                       <div className="text-muted-foreground text-xs">
                         {t.reportCards.publishedOn.replace("{date}", formatDate(published, locale))}
+                        {rc.version && ` · ${t.reportCards.version.replace("{number}", String(rc.version.number)).replace("{date}", formatDate(rc.version.date, locale))}`}
                       </div>
                     )}
                   </div>

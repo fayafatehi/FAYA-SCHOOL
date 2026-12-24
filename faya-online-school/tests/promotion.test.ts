@@ -1,4 +1,5 @@
 import {
+  applyReviews,
   attendancePercentage,
   evaluatePromotions,
   planRetention,
@@ -130,5 +131,32 @@ describe("planRetention", () => {
     const planned = planRetention(decisions, sourceClasses, targetClasses)
     expect(planned[0]).toEqual(decisions[0])
     expect(planned[1]).toEqual(decisions[1])
+  })
+})
+
+describe("manual review", () => {
+  const none = student({ attended: 0, excused: 0, totalRecords: 0 })
+
+  it("sends a student with no attendance to judge by to manual review", () => {
+    for (const s of [none, student({ attended: 0, excused: 4, totalRecords: 4 }), { ...none, currentClassRoomId: "unknownClass" }]) {
+      const [d] = evaluatePromotions([s], { mappings, minAttendancePct: 0 })
+      expect([d.decision, d.reason, d.toClassId]).toEqual(["MANUAL_REVIEW", "NO_ATTENDANCE", null])
+    }
+  })
+
+  it("is not touched by the retention plan", () => {
+    const [d] = evaluatePromotions([none], { mappings })
+    expect(planRetention([d], [{ id: "classA1", gradeLevelId: "g1" }], [{ id: "classB1", gradeLevelId: "g1" }])).toEqual([d])
+  })
+
+  it("follows staff's choice, and only for students in review", () => {
+    const decisions = evaluatePromotions([none, student({ studentId: "low", attended: 10 })], { mappings })
+    const after = applyReviews(decisions, [{ studentId: "st1", decision: "PROMOTE" }, { studentId: "low", decision: "PROMOTE" }], mappings)
+    expect(after.map((d) => [d.decision, d.toClassId, d.reason])).toEqual([
+      ["PROMOTE", "classA2", "STAFF_DECISION"],
+      ["HELD_BACK", "classA2", "ATTENDANCE_BELOW_75"],
+    ])
+    expect(applyReviews(decisions, [{ studentId: "st1", decision: "HELD_BACK" }], mappings)[0].decision).toBe("HELD_BACK")
+    expect(applyReviews(decisions, [], mappings)).toEqual(decisions)
   })
 })

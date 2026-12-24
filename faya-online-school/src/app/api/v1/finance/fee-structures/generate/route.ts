@@ -21,6 +21,12 @@ const generateSchema = z.object({
  * the existing convention (`INV-<year>-<0001>` from count()+1) via
  * nextReference, which retries the whole transaction on unique violations
  * with a fresh count.
+ *
+ * Review finding R4: the already-billed invoices are read INSIDE the same
+ * transaction as the writes, under Serializable isolation, so two concurrent
+ * generations cannot both see an empty invoice list and bill everyone twice.
+ * A serialization conflict (P2034) or a unique violation (P2002) retries the
+ * whole read+write from scratch.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -58,86 +64,101 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "No active students enrolled in this grade", 422)
     }
 
-    // Students already holding a non-cancelled invoice issued within this
-    // academic year that contains one of the structure fee types are billed
-    // for the remaining fees only.
-    const studentIds = enrollments.map((e) => e.student.id)
-    const existing = await db.invoice.findMany({
-      where: {
-        studentId: { in: studentIds },
-        status: { not: "CANCELLED" },
-        issueDate: { gte: academicYear.startDate, lte: academicYear.endDate },
-      },
-      select: { studentId: true, items: { select: { feeTypeId: true } } },
-    })
-    const covered = new Map<string, Set<string>>()
-    for (const inv of existing) {
-      const set = covered.get(inv.studentId) ?? new Set<string>()
-      for (const item of inv.items) {
-        if (item.feeTypeId) set.add(item.feeTypeId)
-      }
-      covered.set(inv.studentId, set)
-    }
-
     const dueDate = body.dueDate ? new Date(body.dueDate) : null
     if (dueDate && isNaN(dueDate.getTime())) {
       return fail("VALIDATION_ERROR", "Invalid dueDate", 422)
     }
-    const { targets, skippedStudentIds } = splitMissingFees(
-      structures.map((s) => s.feeTypeId),
-      enrollments.map((e) => ({ studentId: e.student.id })),
-      covered,
-    )
-    const studentById = new Map(enrollments.map((e) => [e.student.id, e.student]))
-    const skipped: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; reason: string }[] = skippedStudentIds.map((studentId) => {
-      const s = studentById.get(studentId)!
-      return { studentId, studentNo: s.studentNo, name: s.fullName, nameAr: s.fullNameAr, reason: "ALL_BILLED" }
-    })
 
-    const { invoices, items, billed } = await nextReference(async () => {
-      let seq = await db.invoice.count()
-      return db.$transaction(async (tx) => {
-        let created = 0
-        let createdItems = 0
-        const billed: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; feeTypes: string[] }[] = []
-        for (const target of targets) {
-          const student = studentById.get(target.studentId)!
-          const missingStructures = structures.filter((s) => target.missingFeeTypeIds.includes(s.feeTypeId))
-          const subtotal = missingStructures.reduce((sum, s) => sum + s.amount, 0)
-          seq += 1
-          const invoiceNo = `INV-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`
-          await tx.invoice.create({
-            data: {
-              schoolId: school.id,
-              studentId: student.id,
-              invoiceNo,
-              issueDate: new Date(),
-              dueDate,
-              status: "ISSUED",
-              subtotal,
-              discount: 0,
-              total: subtotal,
-              paid: 0,
-              createdById: g.session.sub,
-              notes: `${academicYear.name} · ${gradeLevel.name}`,
-              items: {
-                create: missingStructures.map((s) => ({
-                  feeTypeId: s.feeTypeId,
-                  description: s.feeType.name,
-                  quantity: 1,
-                  unitAmount: s.amount,
-                  amount: s.amount,
-                })),
-              },
+    const studentById = new Map(enrollments.map((e) => [e.student.id, e.student]))
+
+    const run = async () =>
+      db.$transaction(
+        async (tx) => {
+          // R4: students already holding a non-cancelled invoice issued
+          // within this academic year that contains one of the structure fee
+          // types are billed for the remaining fees only. This read happens
+          // in the SAME transaction as the writes below, under Serializable
+          // isolation — a concurrent generation's invoices are visible here
+          // (or the conflict aborts this transaction and we retry).
+          const existing = await tx.invoice.findMany({
+            where: {
+              studentId: { in: enrollments.map((e) => e.student.id) },
+              status: { not: "CANCELLED" },
+              issueDate: { gte: academicYear.startDate, lte: academicYear.endDate },
             },
+            select: { studentId: true, items: { select: { feeTypeId: true } } },
           })
-          created += 1
-          createdItems += missingStructures.length
-          billed.push({ studentId: student.id, studentNo: student.studentNo, name: student.fullName, nameAr: student.fullNameAr, feeTypes: missingStructures.map((s) => s.feeType.name) })
-        }
-        return { invoices: created, items: createdItems, billed }
-      })
-    })
+          const covered = new Map<string, Set<string>>()
+          for (const inv of existing) {
+            const set = covered.get(inv.studentId) ?? new Set<string>()
+            for (const item of inv.items) {
+              if (item.feeTypeId) set.add(item.feeTypeId)
+            }
+            covered.set(inv.studentId, set)
+          }
+
+          const { targets, skippedStudentIds } = splitMissingFees(
+            structures.map((s) => s.feeTypeId),
+            enrollments.map((e) => ({ studentId: e.student.id })),
+            covered,
+          )
+          const skipped: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; reason: string }[] = skippedStudentIds.map((studentId) => {
+            const s = studentById.get(studentId)!
+            return { studentId, studentNo: s.studentNo, name: s.fullName, nameAr: s.fullNameAr, reason: "ALL_BILLED" }
+          })
+
+          let seq = await tx.invoice.count()
+          let created = 0
+          let createdItems = 0
+          const billed: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; feeTypes: string[] }[] = []
+          for (const target of targets) {
+            const student = studentById.get(target.studentId)!
+            const missingStructures = structures.filter((s) => target.missingFeeTypeIds.includes(s.feeTypeId))
+            const subtotal = missingStructures.reduce((sum, s) => sum + s.amount, 0)
+            seq += 1
+            const invoiceNo = `INV-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`
+            await tx.invoice.create({
+              data: {
+                schoolId: school.id,
+                studentId: student.id,
+                invoiceNo,
+                issueDate: new Date(),
+                dueDate,
+                status: "ISSUED",
+                subtotal,
+                discount: 0,
+                total: subtotal,
+                paid: 0,
+                createdById: g.session.sub,
+                notes: `${academicYear.name} · ${gradeLevel.name}`,
+                items: {
+                  create: missingStructures.map((s) => ({
+                    feeTypeId: s.feeTypeId,
+                    description: s.feeType.name,
+                    quantity: 1,
+                    unitAmount: s.amount,
+                    amount: s.amount,
+                  })),
+                },
+              },
+            })
+            created += 1
+            createdItems += missingStructures.length
+            billed.push({ studentId: student.id, studentNo: student.studentNo, name: student.fullName, nameAr: student.fullNameAr, feeTypes: missingStructures.map((s) => s.feeType.name) })
+          }
+          return { invoices: created, items: createdItems, billed, skipped }
+        },
+        {
+          isolationLevel: "Serializable",
+          maxWait: 10_000,
+          timeout: 30_000,
+        },
+      )
+
+    // The whole read+write reruns on a unique violation (invoice number
+    // collision) or a serialization conflict (P2034) — both mean another
+    // generation raced us and the database asked for a retry.
+    const { invoices, items, billed, skipped } = await nextReference(run)
 
     await logAudit({
       userId: g.session.sub,

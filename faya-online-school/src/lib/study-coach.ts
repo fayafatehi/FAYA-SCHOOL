@@ -9,7 +9,7 @@
 // the same payload as prompt context — nothing here pretends to be a model.
 import { db } from "@/lib/prisma"
 import { computeEarlyWarningRows, type EarlyWarningStudentRef } from "@/lib/early-warning-server"
-import type { RiskLevel, RiskSignal } from "@/lib/early-warning"
+import type { RiskSignal } from "@/lib/early-warning"
 
 export interface CoachAction {
   code: string
@@ -34,8 +34,6 @@ export interface CoachCard {
   studentNo: string
   fullName: string
   fullNameAr: string | null
-  level: RiskLevel
-  score: number
   headline: string
   headlineAr: string
   actions: CoachAction[]
@@ -43,19 +41,15 @@ export interface CoachCard {
   nextDue: CoachDueItem[]
 }
 
-const HEADLINES: Record<RiskLevel, { en: string; ar: string }> = {
-  HIGH: {
-    en: "Some subjects need attention right now — here is a focused plan.",
-    ar: "بعض المواد تحتاج إلى تركيز الآن — إليك خطة مركزة.",
-  },
-  MEDIUM: {
-    en: "A few signals of difficulty appeared — small steps now prevent bigger gaps.",
-    ar: "ظهرت بعض إشارات الصعوبة — خطوات صغيرة الآن تمنع فجوات أكبر.",
-  },
-  LOW: {
-    en: "You are on track — keep the momentum going.",
-    ar: "أنت على المسار الصحيح — حافظ على هذا التقدم.",
-  },
+// Families read these. They say whether there is something to do, and never
+// how the school rates the student: risk levels and scores stay with staff.
+const HEADLINE_STEPS = {
+  en: "Here are the next steps that help the most right now.",
+  ar: "هذه هي الخطوات الأكثر فائدة الآن.",
+}
+const HEADLINE_ON_TRACK = {
+  en: "You are on track — keep the momentum going.",
+  ar: "أنت على المسار الصحيح — حافظ على هذا التقدم.",
 }
 
 /**
@@ -164,19 +158,19 @@ export async function buildStudyCoachCards(students: EarlyWarningStudentRef[]): 
       .sort((a, b) => a.avgPct - b.avgPct)
       .slice(0, 2)
 
+    const actions = buildCoachActions(row.signals, {
+      weakestSubjectsEn: weakest.map((s) => s.name),
+      weakestSubjectsAr: weakest.map((s) => s.nameAr),
+    })
+    const headline = actions.length > 0 ? HEADLINE_STEPS : HEADLINE_ON_TRACK
     cards.push({
       studentId: row.studentId,
       studentNo: row.studentNo,
       fullName: row.fullName,
       fullNameAr: row.fullNameAr,
-      level: row.level,
-      score: row.score,
-      headline: HEADLINES[row.level].en,
-      headlineAr: HEADLINES[row.level].ar,
-      actions: buildCoachActions(row.signals, {
-        weakestSubjectsEn: weakest.map((s) => s.name),
-        weakestSubjectsAr: weakest.map((s) => s.nameAr),
-      }),
+      headline: headline.en,
+      headlineAr: headline.ar,
+      actions,
       weakestSubjects: weakest,
       nextDue: upcoming
         .filter((a) => a.dueDate !== null)

@@ -956,12 +956,18 @@ model GradeRecord {
   maxScore       Float    @default(100)
   enteredById    String?
   note           String?
+  /// R3: provenance for rows fed from published exams ("exam:<examId>:<studentId>")
+  /// and graded homework ("submission:<assignmentId>:<studentId>") — unique, so a
+  /// source feeds exactly one row per student. The source is never written to
+  /// `note`, which families can see. Null for grades entered by hand.
+  sourceKey      String?
   createdAt      DateTime @default(now())
 
   term         Term         @relation(fields: [termId], references: [id])
   student      Student      @relation(fields: [studentId], references: [id])
   classSubject ClassSubject @relation(fields: [classSubjectId], references: [id])
 
+  @@unique([sourceKey])
   @@index([studentId])
   @@index([termId])
   @@index([classSubjectId])
@@ -978,11 +984,36 @@ model ReportCard {
   publishedAt   DateTime?
   generatedById String?
 
-  term    Term    @relation(fields: [termId], references: [id])
-  student Student @relation(fields: [studentId], references: [id])
+  term     Term    @relation(fields: [termId], references: [id])
+  student  Student @relation(fields: [studentId], references: [id])
+  versions ReportCardVersion[]
 
   @@unique([termId, studentId])
   @@index([studentId])
+}
+
+// Fix task 5: a published card is locked; corrections are issued as a new
+// version with a reason. Each row snapshots the card state of that revision.
+// R2: `lines` holds the full subject lines (average + letter per subject) as
+// JSON, so a published card never changes when grades change later.
+model ReportCardVersion {
+  id          String    @id @default(cuid())
+  cardId      String
+  version     Int
+  reason      String
+  lines       String?
+  totalScore  Float?
+  average     Float?
+  rank        Int?
+  comment     String?
+  publishedAt DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  card ReportCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, version])
+  @@index([cardId])
 }
 
 // -----------------------------------------------------------------------------

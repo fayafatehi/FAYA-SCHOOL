@@ -408,6 +408,10 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   back (إعادة)**, or **Graduate (تخرج)** → check the preview → commit the rollover.
 - Retained students: a held-back student is re-enrolled automatically in the target academic
   year at the same grade; no manual re-enrollment is needed.
+- Manual review: a student with no attendance to judge by (no records, or every absence
+  excused) is listed under **Manual review (مراجعة يدوية)**. Choose promote or held back for
+  each one. A student you leave undecided stays in the old class, and shows up again the next
+  time you open the preview.
 - Roles: School Administrator and Academic Manager run the rollover.
 
 ### 4.25 Transfer and Withdrawal (النقل والانسحاب)
@@ -627,7 +631,8 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 
 1. **Promotion (الترحيل)** — choose the source and target years; review the suggested grade
    mappings.
-2. Set each student's decision (promote, hold back, graduate) and check the preview.
+2. Set each student's decision (promote, hold back, graduate) and check the preview. Decide
+   for each student under **Manual review**.
 3. Commit the rollover; held-back students are re-enrolled in the same grade in the target
    year automatically.
 

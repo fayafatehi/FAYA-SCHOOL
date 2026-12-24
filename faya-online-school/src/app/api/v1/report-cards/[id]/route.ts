@@ -1,5 +1,7 @@
 // Single report card: teacher comment and publication control (P6-13/P6-15).
 // Publishing stamps publishedAt so students and parents can see the card.
+// R2: a published card serves its newest version — the snapshot families
+// first saw (v1) or the latest correction — never live grades.
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
@@ -7,7 +9,10 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { ownStudentIds } from "@/lib/student-access"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
-import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
+import { letterFromPct, gpaFromPct } from "@/lib/grading"
+import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines, snapshotVersion } from "@/lib/report-cards"
+
+const LOCKED = "Published report cards are locked — issue a new version with a reason"
 
 const patchSchema = z.object({
   comment: z.string().trim().max(1000).nullable().optional(),
@@ -39,13 +44,42 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     }
 
     const body = patchSchema.parse(await req.json())
-    const updated = await db.reportCard.update({
-      where: { id },
-      data: {
-        comment: body.comment !== undefined ? body.comment || null : undefined,
-        publishedAt: body.publish === undefined ? undefined : body.publish ? (card.publishedAt ?? new Date()) : null,
-      },
+
+    // Fix task 5: a published card is locked — no comment edits, no
+    // unpublish. Corrections go through POST /versions with a reason.
+    if (card.publishedAt && (body.comment !== undefined || body.publish === false)) {
+      return fail("VALIDATION_ERROR", LOCKED, 409)
+    }
+
+    // The card is changed only while it is still unpublished, checked by the
+    // write itself, and publishing records version 1 (the full card) in the
+    // same transaction. So a comment can't slip onto a card that is being
+    // published at the same moment, and pressing Publish twice publishes once.
+    const updated = await db.$transaction(async (tx) => {
+      const changed = await tx.reportCard.updateMany({
+        where: { id, publishedAt: null },
+        data: {
+          comment: body.comment !== undefined ? body.comment || null : undefined,
+          publishedAt: body.publish ? new Date() : undefined,
+        },
+      })
+      const row = await tx.reportCard.findUniqueOrThrow({ where: { id } })
+      if (changed.count === 0) return { row, locked: body.comment !== undefined || body.publish === false }
+
+      if (body.publish) {
+        await snapshotVersion(tx, id, 1, "First publication", {
+          lines: await buildSubjectLines(tx, row.studentId, row.termId),
+          totalScore: row.totalScore,
+          average: row.average,
+          rank: row.rank,
+          comment: row.comment,
+          publishedAt: row.publishedAt,
+          createdById: g.session.sub,
+        })
+      }
+      return { row, locked: false }
     })
+    if (updated.locked) return fail("VALIDATION_ERROR", LOCKED, 409)
 
     await logAudit({
       userId: g.session.sub,
@@ -56,7 +90,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       ip: getClientIp(req),
     })
 
-    return ok({ id: updated.id, publishedAt: updated.publishedAt })
+    return ok({ id, publishedAt: updated.row.publishedAt })
   })
 }
 
@@ -99,55 +133,38 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       return fail("FORBIDDEN", "Report card is not published yet", 403)
     }
 
-    const records = await db.gradeRecord.findMany({
-      where: { studentId: card.studentId, termId: card.termId },
-      include: { classSubject: { select: { id: true, weights: true, subject: { select: { name: true, nameAr: true } } } } },
-    })
-
-    const bySubject = new Map<
-      string,
-      {
-        name: string
-        nameAr: string | null
-        weights: Record<string, number> | null
-        records: { type: string; score: number; maxScore: number }[]
-      }
-    >()
-    for (const r of records) {
-      const agg = bySubject.get(r.classSubjectId) ?? {
-        name: r.classSubject.subject.name,
-        nameAr: r.classSubject.subject.nameAr,
-        weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
-        records: [],
-      }
-      agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-      bySubject.set(r.classSubjectId, agg)
-    }
-
-    const lines = [...bySubject.entries()].map(([classSubjectId, agg]) => {
-      const average = Math.round(weightedAverage(agg.records, agg.weights) * 10) / 10
-      return {
-        classSubjectId,
-        subject: { name: agg.name, nameAr: agg.nameAr },
-        recordCount: agg.records.length,
-        weighted: !!agg.weights,
-        average,
-        letter: letterFromPct(average),
-      }
-    })
+    // A published card shows its newest version, never live grades. Unpublished
+    // cards (staff only) show the current gradebook.
+    await ensurePublishedSnapshot(card)
+    const latest = card.publishedAt ? await newestVersion(db, card.id) : null
+    const shown = latest ?? card
+    const lines = latest ? (parseVersionLines(latest.lines) ?? []) : await buildSubjectLines(db, card.studentId, card.termId)
 
     return ok({
       id: card.id,
       term: card.term,
       student: card.student,
-      totalScore: card.totalScore,
-      average: card.average,
-      rank: card.rank,
-      gpa: gpaFromPct(card.average),
-      letter: letterFromPct(card.average),
-      comment: card.comment,
+      totalScore: shown.totalScore,
+      average: shown.average,
+      rank: shown.rank,
+      gpa: gpaFromPct(shown.average),
+      letter: letterFromPct(shown.average),
+      comment: shown.comment,
       publishedAt: card.publishedAt,
       lines,
+      // R2: which snapshot a published card is showing, with its date. The
+      // reason is written for staff, so it stays in the staff-only history.
+      version: latest ? { number: latest.version, date: latest.createdAt } : null,
+      // Version history is staff-only (fix task 5).
+      versions:
+        isTeacher || isAdmin
+          ? await db.reportCardVersion.findMany({
+              where: { cardId: card.id },
+              orderBy: { version: "desc" },
+              take: 20,
+              select: { version: true, reason: true, comment: true, average: true, publishedAt: true, createdAt: true },
+            })
+          : [],
     })
   })
 }

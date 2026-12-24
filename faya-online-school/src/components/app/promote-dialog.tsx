@@ -37,9 +37,18 @@ interface Decision {
   fromClassId: string | null
   toClassId: string | null
   attendancePct: number | null
-  decision: "PROMOTE" | "HELD_BACK" | "SKIPPED"
+  decision: "PROMOTE" | "HELD_BACK" | "SKIPPED" | "MANUAL_REVIEW"
   reason: string | null
 }
+
+interface Counts {
+  promote: number
+  heldBack: number
+  skipped: number
+  manualReview: number
+}
+
+type Review = "PROMOTE" | "HELD_BACK"
 
 interface ClassesResponse {
   id: string
@@ -63,7 +72,9 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   const [targetClasses, setTargetClasses] = useState<ClassLite[]>([])
   const [mappings, setMappings] = useState<Mapping[]>([])
   const [decisions, setDecisions] = useState<Decision[] | null>(null)
-  const [counts, setCounts] = useState<{ promote: number; heldBack: number; skipped: number } | null>(null)
+  const [counts, setCounts] = useState<Counts | null>(null)
+  // Staff's choice for each student in manual review. No entry = not decided.
+  const [reviews, setReviews] = useState<Record<string, Review>>({})
   const [previewing, setPreviewing] = useState(false)
   const [committing, setCommitting] = useState(false)
 
@@ -146,10 +157,14 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
     return <Badge variant="secondary">{p.dSkipped}</Badge>
   }
 
+  const inReview = (decisions ?? []).filter((d) => d.decision === "MANUAL_REVIEW")
+  const decided = (decisions ?? []).filter((d) => d.decision !== "MANUAL_REVIEW")
+  const studentName = (d: Decision) => (locale === "ar" && d.fullNameAr ? d.fullNameAr : d.fullName)
+
   async function preview() {
     setPreviewing(true)
     try {
-      const res = await apiRequest<{ dryRun: boolean; decisions: Decision[]; counts: { promote: number; heldBack: number; skipped: number } }>(
+      const res = await apiRequest<{ dryRun: boolean; decisions: Decision[]; counts: Counts }>(
         "/api/v1/students/promote",
         {
           method: "POST",
@@ -164,6 +179,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       )
       setDecisions(res.decisions)
       setCounts(res.counts)
+      setReviews({})
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
       else toast.error(t.common.errorGeneric)
@@ -175,7 +191,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   async function commit() {
     setCommitting(true)
     try {
-      const res = await apiRequest<{ promoted: number; counts: { promote: number; heldBack: number; skipped: number } }>(
+      const res = await apiRequest<{ promoted: number; decisions: Decision[]; counts: Counts }>(
         "/api/v1/students/promote",
         {
           method: "POST",
@@ -185,10 +201,14 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
             mappings,
             minAttendancePct: Number(threshold) || undefined,
             dryRun: false,
+            reviews: Object.entries(reviews).map(([studentId, decision]) => ({ studentId, decision })),
           }),
         }
       )
       toast.success(`${p.committed}: ${res.promoted}`)
+      const notPlaced = res.decisions.filter((d) => d.reason === "NO_RETENTION_CLASS").length
+      if (notPlaced > 0) toast.warning(`${p.rNoTarget}: ${notPlaced}`)
+      if (res.counts.manualReview > 0) toast.warning(p.reviewLeft.replace("{count}", String(res.counts.manualReview)))
       setOpen(false)
       setDecisions(null)
       setCounts(null)
@@ -304,6 +324,44 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
           {/* Preview decisions */}
           {decisions && counts && (
             <div className="space-y-2">
+              {inReview.length > 0 && (
+                <section className="space-y-2 rounded-lg border p-3" aria-labelledby="manual-review" data-testid="manual-review">
+                  <h3 id="manual-review" className="text-sm font-semibold">
+                    {p.reviewTitle} ({inReview.length})
+                  </h3>
+                  <p className="text-muted-foreground text-sm">{p.reviewHint}</p>
+                  <ul className="max-h-48 divide-y overflow-y-auto">
+                    {inReview.map((d) => (
+                      <li key={d.studentId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <span>
+                          {studentName(d)}
+                          <span className="text-muted-foreground block text-xs">{className(d.fromClassId, sourceClasses)}</span>
+                        </span>
+                        <Select
+                          value={reviews[d.studentId] ?? "LATER"}
+                          onValueChange={(v) =>
+                            setReviews((current) => {
+                              const next = { ...current }
+                              if (v === "LATER") delete next[d.studentId]
+                              else next[d.studentId] = v as Review
+                              return next
+                            })
+                          }
+                        >
+                          <SelectTrigger className="w-44" aria-label={`${p.colDecision}: ${studentName(d)}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="LATER">{p.reviewLater}</SelectItem>
+                            <SelectItem value="PROMOTE">{p.dPromote}</SelectItem>
+                            <SelectItem value="HELD_BACK">{p.dHeldBack}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               <p className="text-muted-foreground text-xs">
                 {p.summary}: {counts.promote} / {counts.heldBack} / {counts.skipped}
               </p>
@@ -319,10 +377,10 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {decisions.map((d) => (
+                    {decided.map((d) => (
                       <tr key={d.studentId} className="border-t">
                         <td className="p-2">
-                          {locale === "ar" && d.fullNameAr ? d.fullNameAr : d.fullName}
+                          {studentName(d)}
                           {d.reason && <div className="text-muted-foreground text-xs">{reasonLabel(d.reason)}</div>}
                         </td>
                         <td className="text-muted-foreground p-2 text-xs">{className(d.fromClassId, sourceClasses)}</td>
