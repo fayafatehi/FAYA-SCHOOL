@@ -70,7 +70,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
     const latest = card.publishedAt
       ? await db.reportCardVersion.findFirst({ where: { cardId: parsed.id }, orderBy: { version: "desc" }, select: { version: true, average: true } })
       : null
-    const average = latest?.average ?? card.average
+    const average = (latest ?? card).average
     return ok({
       kind: "REPORT",
       doc: {

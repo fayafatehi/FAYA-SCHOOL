@@ -103,6 +103,9 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
   const [matches, setMatches] = useState<GuardianMatchInfo[]>([])
   const [matchesState, setMatchesState] = useState<"loading" | "ready" | "error">("ready")
   const [guardianChoice, setGuardianChoice] = useState<string>("new")
+  // Asked for a new guardian, with nothing chosen at first: a wrong guess
+  // would save every mother as the father.
+  const [relationship, setRelationship] = useState("")
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -162,6 +165,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
       const body: Record<string, unknown> = { classRoomId: enrollClass }
       if (guardianChoice === "new") {
         body.guardianChoice = "new"
+        body.guardianRelationship = relationship
       } else {
         body.guardianId = guardianChoice
       }
@@ -189,16 +193,30 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
     setEnrollApp(app)
     setEnrollClass(classes[0]?.id ?? "")
     setGuardianChoice("new")
+    setRelationship("")
+    loadMatches(app)
+  }
+
+  function loadMatches(app: ApplicationRow) {
     setMatches([])
-    setMatchesState(app.parentPhone ? "loading" : "ready")
-    if (app.parentPhone) {
-      apiRequest<{ matches: GuardianMatchInfo[] }>(`/api/v1/admissions/${app.id}/guardian-matches`)
-        .then((res) => {
-          setMatches(res.matches)
-          setMatchesState("ready")
-        })
-        .catch(() => setMatchesState("error"))
-    }
+    setMatchesState("loading")
+    apiRequest<{ matches: GuardianMatchInfo[] }>(`/api/v1/admissions/${app.id}/guardian-matches`)
+      .then((res) => {
+        setMatches(res.matches)
+        setMatchesState("ready")
+      })
+      .catch(() => setMatchesState("error"))
+  }
+
+  // "Same person" keeps the saved guardian as they are, so staff see what the
+  // application says differently before it is left behind.
+  function notSaved(match: GuardianMatchInfo): string[] {
+    if (!enrollApp) return []
+    const same = (x: string | null, y: string | null) => (x ?? "").trim().toLowerCase() === (y ?? "").trim().toLowerCase()
+    return [
+      same(enrollApp.parentName, match.fullName) || same(enrollApp.parentName, match.fullNameAr) ? null : enrollApp.parentName,
+      !enrollApp.parentEmail || same(enrollApp.parentEmail, match.email) ? null : enrollApp.parentEmail,
+    ].filter((v): v is string => !!v)
   }
 
   const statusLabel = (s: AdmissionStatus) => a[admissionStatusLabelKey(s) as keyof typeof a] as string
@@ -435,12 +453,30 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
               </Select>
             </div>
 
+            {enrollApp && (
+              <dl className="bg-muted grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg p-3 text-sm" data-testid="application-parent">
+                <dt className="text-muted-foreground">{a.guardianInApplication}</dt>
+                <dd className="font-medium">{enrollApp.parentName}</dd>
+                <dt className="text-muted-foreground">{t.common.phone}</dt>
+                <dd><bdi dir="ltr">{enrollApp.parentPhone}</bdi></dd>
+                <dt className="text-muted-foreground">{t.common.email}</dt>
+                <dd className="break-all">{enrollApp.parentEmail ? <bdi dir="ltr">{enrollApp.parentEmail}</bdi> : "—"}</dd>
+              </dl>
+            )}
+
             {/* Review finding R1: staff choose the guardian. Default = new. */}
-            {enrollApp?.parentPhone && (
+            {enrollApp && (
               <div className="space-y-1.5">
                 <Label>{a.guardianChoose}</Label>
                 {matchesState === "loading" && <p className="text-muted-foreground text-sm">{t.common.loading}</p>}
-                {matchesState === "error" && <p className="text-muted-foreground text-sm">{t.common.errorGeneric}</p>}
+                {matchesState === "error" && (
+                  <div className="bg-danger-soft text-danger-text space-y-2 rounded-lg p-3 text-sm" role="alert">
+                    <p>{a.guardianLoadError}</p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => loadMatches(enrollApp)}>
+                      {t.common.retry}
+                    </Button>
+                  </div>
+                )}
                 {matchesState === "ready" && matches.length === 0 && (
                   <p className="text-muted-foreground text-sm">{a.guardianNoMatches}</p>
                 )}
@@ -462,9 +498,6 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
                       <span className="flex-1">
                         <span className="block text-sm font-medium">{a.guardianNew}</span>
                         <span className="text-muted-foreground block text-xs">{a.guardianNewHint}</span>
-                        <span className="text-muted-foreground mt-1 block text-xs" dir="ltr">
-                          {enrollApp.parentName} · {enrollApp.parentPhone}
-                        </span>
                       </span>
                     </label>
                     {matches.map((m) => (
@@ -489,7 +522,18 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
                           </span>
                           {m.children.length > 0 && (
                             <span className="text-muted-foreground block text-xs">
-                              {a.guardianChildren}: {m.children.map((c) => (locale === "ar" && c.fullNameAr ? c.fullNameAr : c.fullName)).join(", ")}
+                              {a.guardianChildren}: {m.children.map((c) => (locale === "ar" && c.fullNameAr ? c.fullNameAr : c.fullName)).join(locale === "ar" ? "، " : ", ")}
+                            </span>
+                          )}
+                          {guardianChoice === m.id && notSaved(m).length > 0 && (
+                            <span className="bg-warning-soft text-warning-text mt-2 block rounded-md p-2 text-xs" data-testid="guardian-not-saved">
+                              {a.guardianNotSaved}{" "}
+                              {notSaved(m).map((v, i) => (
+                                <span key={v}>
+                                  {i > 0 && " · "}
+                                  <bdi>{v}</bdi>
+                                </span>
+                              ))}
                             </span>
                           )}
                         </span>
@@ -500,11 +544,32 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
               </div>
             )}
 
+            {matchesState === "ready" && guardianChoice === "new" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="guardian-relationship">{t.students.relationship}</Label>
+                <Select value={relationship} onValueChange={setRelationship}>
+                  <SelectTrigger id="guardian-relationship" className="w-full" data-testid="guardian-relationship">
+                    <SelectValue placeholder={a.guardianRelationshipChoose} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(RELATIONSHIP_KEYS).map(([value, key]) => (
+                      <SelectItem key={value} value={value}>
+                        {t.students[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEnrollApp(null)}>
                 {t.common.cancel}
               </Button>
-              <Button type="submit" disabled={saving || !enrollClass || matchesState === "loading"}>
+              <Button
+                type="submit"
+                disabled={saving || !enrollClass || matchesState !== "ready" || (guardianChoice === "new" && !relationship)}
+              >
                 <Check className="size-4" /> {a.enroll}
               </Button>
             </DialogFooter>

@@ -4,10 +4,14 @@ jest.mock("next/headers", () => headersMock)
 import { call } from "./helpers/school"
 import { db } from "@/lib/prisma"
 import { PATCH as cardPATCH, GET as cardGET } from "@/app/api/v1/report-cards/[id]/route"
+import { GET as cardsGET } from "@/app/api/v1/report-cards/route"
 import { POST as versionPOST } from "@/app/api/v1/report-cards/[id]/versions/route"
 import { GET as previewGET } from "@/app/api/v1/report-cards/[id]/versions/preview/route"
 import { GET as verifyGET } from "@/app/api/v1/verify/[code]/route"
+import { POST as generatePOST } from "@/app/api/v1/report-cards/generate/route"
 import { docCode } from "@/lib/verify"
+import { rankStudents } from "@/lib/report-cards"
+import { freezePublishedCards } from "../prisma/changes/2026-12-24-freeze-published-cards"
 
 // Review finding R2: a published report card is a snapshot. Publishing saves
 // the full card (subject lines with averages and letters, total, average,
@@ -210,4 +214,126 @@ it("the document check answers with the newest version", async () => {
   expect(res.status).toBe(200)
   expect(res.data.doc.gpa).toBeTruthy()
   expect(res.data.doc.version).toBe(2)
+})
+
+describe("one ranking for Generate and for corrections", () => {
+  const rec = (studentId: string, classSubjectId: string, score: number, type = "QUIZ") => ({ studentId, classSubjectId, type, score, maxScore: 100 })
+
+  it("ranks by the mean of the subject averages, each subject with its own weights", () => {
+    const records = [rec("a", "maths", 100), rec("a", "maths", 100), rec("a", "maths", 100), rec("a", "arabic", 40), rec("b", "maths", 80), rec("b", "arabic", 80)]
+    expect(rankStudents(records, new Map())).toEqual([
+      { studentId: "b", totalScore: 160, average: 80, rank: 1 },
+      { studentId: "a", totalScore: 340, average: 70, rank: 2 },
+    ])
+
+    // Only Arabic is weighted: the exam counts three times the quiz there.
+    const weighted = [rec("a", "arabic", 100, "EXAM"), rec("a", "arabic", 0, "QUIZ"), rec("a", "maths", 50, "EXAM"), rec("a", "maths", 50, "QUIZ"), rec("b", "arabic", 60, "EXAM"), rec("b", "maths", 60, "QUIZ")]
+    expect(rankStudents(weighted, new Map([["arabic", { EXAM: 75, QUIZ: 25 }]])).map((r) => [r.studentId, r.average, r.rank])).toEqual([["a", 62.5, 1], ["b", 60, 2]])
+  })
+
+  it("lets students with the same average share the better rank", () => {
+    const records = [rec("a", "m", 90), rec("b", "m", 90), rec("c", "m", 70)]
+    expect(rankStudents(records, new Map()).map((r) => [r.studentId, r.rank])).toEqual([["a", 1], ["b", 1], ["c", 3]])
+  })
+
+  it("keeps average and rank in a correction when no grade changed", async () => {
+    const year = await db.academicYear.findFirstOrThrow()
+    const grade = await db.gradeLevel.findFirstOrThrow()
+    const room = await db.classRoom.create({ data: { schoolId: "school", academicYearId: year.id, gradeLevelId: grade.id, name: "1R", nameAr: "1R" } })
+    const subjects: string[] = []
+    for (const code of ["RM", "RA"]) {
+      const subject = await db.subject.create({ data: { schoolId: "school", code, name: code, nameAr: code } })
+      subjects.push((await db.classSubject.create({ data: { classRoomId: room.id, subjectId: subject.id } })).id)
+    }
+    const student = async (no: string, scores: [number, number][]) => {
+      const s = await db.student.create({ data: { schoolId: "school", studentNo: no, fullName: no, gender: "MALE", dateOfBirth: DAY, currentClassRoomId: room.id } })
+      await db.enrollment.create({ data: { studentId: s.id, classRoomId: room.id, academicYearId: year.id, status: "ACTIVE" } })
+      for (const [subject, score] of scores) await db.gradeRecord.create({ data: { termId, studentId: s.id, classSubjectId: subjects[subject], type: "QUIZ", score, maxScore: 100 } })
+      return s.id
+    }
+    const a = await student("RANK-A", [[0, 100], [0, 100], [0, 100], [1, 40]])
+    const b = await student("RANK-B", [[0, 80], [1, 80]])
+    expect((await call(generatePOST, "/x", { method: "POST", body: { termId, classRoomId: room.id } })).data.generated).toBe(2)
+    const cards = await db.reportCard.findMany({ where: { studentId: { in: [a, b] } }, orderBy: { rank: "asc" } })
+    expect(cards.map((c) => [c.studentId, c.average, c.rank])).toEqual([[b, 80, 1], [a, 70, 2]])
+
+    const card = cards[1].id
+    await call(cardPATCH, "/x", { method: "PATCH", body: { publish: true }, params: { id: card } })
+    const preview = await call(previewGET, "/x", { params: { id: card } })
+    expect([preview.data.new.average, preview.data.new.rank]).toEqual([70, 2])
+    expect((await call(versionPOST, "/x", { method: "POST", body: { reason: "Comment only", comment: "Fixed a typo" }, params: { id: card } })).status).toBe(200)
+    const after = await db.reportCard.findUniqueOrThrow({ where: { id: card } })
+    expect([after.totalScore, after.average, after.rank]).toEqual([340, 70, 2])
+    // The other student's card is not touched.
+    expect(await db.reportCard.findUniqueOrThrow({ where: { id: cards[0].id } })).toEqual(cards[0])
+  })
+})
+
+describe("a published card and people pressing at the same moment", () => {
+  it("publishes once, and a comment can't slip onto a published card", async () => {
+    const card = await makeCard((await makeStudent("P1")).student.id, { average: 50, rank: 1, total: 50 })
+    const publish = () => call(cardPATCH, "/x", { method: "PATCH", body: { publish: true }, params: { id: card.id } })
+    const comment = () => call(cardPATCH, "/x", { method: "PATCH", body: { comment: "Late comment" }, params: { id: card.id } })
+    const [, , late] = await Promise.all([publish(), publish(), comment()])
+    const versions = await db.reportCardVersion.findMany({ where: { cardId: card.id } })
+    expect(versions).toHaveLength(1)
+    // Either the comment came first and is part of version 1, or it was refused.
+    const saved = await db.reportCard.findUniqueOrThrow({ where: { id: card.id } })
+    expect(saved.comment).toBe(versions[0].comment)
+    expect([200, 409]).toContain(late.status)
+    expect((await publish()).status).toBe(200)
+    expect((await comment()).status).toBe(409)
+  })
+
+  it("refuses a correction compared with an older version", async () => {
+    const card = await makeCard((await makeStudent("P2")).student.id, { average: 50, rank: 1, total: 50 })
+    await call(cardPATCH, "/x", { method: "PATCH", body: { publish: true }, params: { id: card.id } })
+    const correct = (reason: string) => call(versionPOST, "/x", { method: "POST", body: { reason, baseVersion: 1 }, params: { id: card.id } })
+    expect((await correct("First person")).status).toBe(200)
+    const second = await correct("Second person")
+    expect([second.status, second.error.code]).toEqual([409, "CARD_CHANGED"])
+    expect(await db.reportCardVersion.count({ where: { cardId: card.id } })).toBe(2)
+  })
+
+  it("shows families the version and its date, but not the reason written for staff", async () => {
+    const guardian = await db.guardian.findFirstOrThrow({ where: { userId: parentUserId } })
+    const child = (await makeStudent("P3")).student
+    await db.studentGuardian.create({ data: { studentId: child.id, guardianId: guardian.id } })
+    const card = await makeCard(child.id, { average: 50, rank: 1, total: 50, published: true })
+    await call(versionPOST, "/x", { method: "POST", body: { reason: "ZZSTAFFONLY" }, params: { id: card.id } })
+    await signInAs("PARENT", parentUserId)
+    for (const res of [await call(cardGET, "/x", { params: { id: card.id } }), await call(cardsGET, `/x?studentId=${child.id}`)]) {
+      expect(res.status).toBe(200)
+      expect(res.text).toContain('"version":{"number":2')
+      expect(res.text).not.toContain("ZZSTAFFONLY")
+    }
+  })
+})
+
+describe("cards published before versions were stored", () => {
+  it("are frozen once by the change script, which is safe to run twice", async () => {
+    await freezePublishedCards()
+    const none = await makeStudent("F1")
+    const noLines = await makeStudent("F2")
+    await addRecord(none.student.id, 50)
+    await addRecord(noLines.student.id, 50)
+    const cardA = await makeCard(none.student.id, { average: 50, rank: 3, total: 50, published: true, comment: "Old" })
+    const cardB = await makeCard(noLines.student.id, { average: 50, rank: 3, total: 50, published: true })
+    await db.reportCardVersion.create({ data: { cardId: cardB.id, version: 1, reason: "First publication", average: 50, totalScore: 50, rank: 3 } })
+    const draft = await makeCard((await makeStudent("F3")).student.id, { average: 1, rank: 1, total: 1 })
+
+    expect((await freezePublishedCards()).frozen).toBe(2)
+    expect((await freezePublishedCards()).frozen).toBe(0)
+    expect(await db.reportCardVersion.count({ where: { cardId: draft.id } })).toBe(0)
+
+    // Later grades no longer show on either card.
+    await addRecord(none.student.id, 100)
+    await addRecord(noLines.student.id, 100)
+    for (const id of [cardA.id, cardB.id]) {
+      const read = await call(cardGET, "/x", { params: { id } })
+      expect([read.data.average, read.data.lines[0].average]).toEqual([50, 50])
+    }
+    const v1 = await db.reportCardVersion.findFirstOrThrow({ where: { cardId: cardA.id } })
+    expect([v1.version, v1.comment, v1.createdAt]).toEqual([1, "Old", DAY])
+  })
 })

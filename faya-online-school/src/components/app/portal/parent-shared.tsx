@@ -112,6 +112,7 @@ export interface ReportCardItem {
   comment?: string | null
   publishedAt?: string | null
   publishedOn?: string | null
+  version?: { number: number; date: string } | null
   lines?: ReportCardLine[]
 }
 

@@ -10,9 +10,9 @@
 //  - publishing a card records version 1 (the state families first saw);
 //  - a correction (POST /versions) records a new version recalculated from
 //    the current gradebook, with a reason.
-// A published card that predates versions (or a legacy version row without
-// lines) is snapshotted lazily on its first read, so older databases freeze
-// too without losing data.
+// Cards published before versions existed are frozen once, right after the
+// upgrade, by prisma/changes/2026-12-24-freeze-published-cards.ts. A card that
+// slipped through is frozen the first time someone opens it.
 
 import type { PrismaClient } from "@prisma/client"
 
@@ -46,7 +46,7 @@ export async function buildSubjectLines(tx: Tx, studentId: string, termId: strin
     const agg = bySubject.get(r.classSubjectId) ?? {
       name: r.classSubject.subject.name,
       nameAr: r.classSubject.subject.nameAr,
-      weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
+      weights: parseWeights(r.classSubject.weights),
       records: [],
     }
     agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
@@ -66,69 +66,91 @@ export async function buildSubjectLines(tx: Tx, studentId: string, termId: strin
   })
 }
 
-/** Total (sum of scores) and average (mean of subject percentages) from the current gradebook. */
-export async function currentTotals(tx: Tx, studentId: string, termId: string): Promise<{ totalScore: number; average: number }> {
-  const records = await tx.gradeRecord.findMany({
-    where: { studentId, termId },
-    select: { score: true, maxScore: true, type: true, classSubject: { select: { id: true, weights: true } } },
-  })
-  const bySubject = new Map<string, { weights: Record<string, number> | null; records: { type: string; score: number; maxScore: number }[] }>()
-  let totalScore = 0
-  for (const r of records) {
-    const agg = bySubject.get(r.classSubject.id) ?? {
-      weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
-      records: [],
-    }
-    agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-    bySubject.set(r.classSubject.id, agg)
-    totalScore += r.score
-  }
-  const subjectPcts = [...bySubject.values()].map((agg) => weightedAverage(agg.records, agg.weights))
-  const average = subjectPcts.length > 0 ? Math.round((subjectPcts.reduce((s, p) => s + p, 0) / subjectPcts.length) * 10) / 10 : 0
-  return { totalScore, average }
+/** A subject's weights by assessment type, or null when it has none. */
+function parseWeights(raw: string | null): Record<string, number> | null {
+  return raw ? (JSON.parse(raw) as Record<string, number>) : null
+}
+
+export interface RankRecord {
+  studentId: string
+  classSubjectId: string
+  type: string
+  score: number
+  maxScore: number
+}
+
+export interface RankedStudent {
+  studentId: string
+  totalScore: number
+  average: number
+  rank: number
 }
 
 /**
- * The student's rank within their class for the term, from the current
- * gradebook — the same competition ranking the generator uses (ties share the
- * better rank). Other students' cards are only read, never written.
+ * The one ranking of a class, used when cards are generated and when a card is
+ * corrected, so a correction can never disagree with the cards beside it.
+ * Each subject gives one percentage (with its own weights), the student's
+ * average is the mean of those, rounded to one decimal, and students with the
+ * same average share the better rank. Students without records are left out.
  */
-export async function currentRank(tx: Tx, studentId: string, termId: string, classRoomId: string | null): Promise<number | null> {
-  if (!classRoomId) return null
-  const enrollments = await tx.enrollment.findMany({
-    where: { classRoomId, status: "ACTIVE" },
-    select: { studentId: true },
+export function rankStudents(records: RankRecord[], weightsBySubject: Map<string, Record<string, number> | null>): RankedStudent[] {
+  const byStudent = new Map<string, { totalScore: number; subjects: Map<string, RankRecord[]> }>()
+  for (const r of records) {
+    const entry = byStudent.get(r.studentId) ?? { totalScore: 0, subjects: new Map<string, RankRecord[]>() }
+    entry.totalScore += r.score
+    entry.subjects.set(r.classSubjectId, [...(entry.subjects.get(r.classSubjectId) ?? []), r])
+    byStudent.set(r.studentId, entry)
+  }
+
+  const sorted = [...byStudent.entries()]
+    .map(([studentId, { totalScore, subjects }]) => {
+      const pcts = [...subjects.entries()].map(([id, recs]) => weightedAverage(recs, weightsBySubject.get(id) ?? null))
+      return { studentId, totalScore, average: Math.round((pcts.reduce((sum, p) => sum + p, 0) / pcts.length) * 10) / 10 }
+    })
+    .sort((x, y) => y.average - x.average)
+
+  let lastRank = 0
+  return sorted.map((row, i) => {
+    lastRank = i > 0 && row.average === sorted[i - 1].average ? lastRank : i + 1
+    return { ...row, rank: lastRank }
   })
+}
+
+/** Ranks the students enrolled in a class for a term, from the current gradebook. */
+export async function rankClass(tx: Tx, termId: string, classRoomId: string): Promise<RankedStudent[]> {
+  const [enrollments, classSubjects] = await Promise.all([
+    tx.enrollment.findMany({ where: { classRoomId, status: "ACTIVE" }, select: { studentId: true } }),
+    tx.classSubject.findMany({ where: { classRoomId }, select: { id: true, weights: true } }),
+  ])
+  if (enrollments.length === 0) return []
   const records = await tx.gradeRecord.findMany({
     where: { studentId: { in: enrollments.map((e) => e.studentId) }, termId, classSubject: { classRoomId } },
-    select: { studentId: true, score: true, maxScore: true, type: true, classSubject: { select: { id: true, weights: true } } },
+    select: { studentId: true, classSubjectId: true, type: true, score: true, maxScore: true },
   })
-  const weightsByCs = new Map<string, Record<string, number> | null>()
-  for (const cs of await tx.classSubject.findMany({ where: { classRoomId }, select: { id: true, weights: true } })) {
-    weightsByCs.set(cs.id, cs.weights ? (JSON.parse(cs.weights) as Record<string, number>) : null)
-  }
-  const byStudent = new Map<string, { records: { type: string; score: number; maxScore: number }[]; weights: Record<string, number> | null }>()
-  for (const r of records) {
-    const agg = byStudent.get(r.studentId) ?? { records: [], weights: weightsByCs.get(r.classSubject.id) ?? null }
-    agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-    byStudent.set(r.studentId, agg)
-  }
-  const averages = [...byStudent.entries()]
-    .map(([sid, agg]) => ({ sid, pct: weightedAverage(agg.records, agg.weights) }))
-    .sort((a, b) => b.pct - a.pct)
-  let rank: number | null = null
-  let lastPct: number | null = null
-  let lastRank = 0
-  for (let i = 0; i < averages.length; i++) {
-    const rankHere = lastPct !== null && averages[i].pct === lastPct ? lastRank : i + 1
-    lastPct = averages[i].pct
-    lastRank = rankHere
-    if (averages[i].sid === studentId) {
-      rank = rankHere
-      break
-    }
-  }
-  return rank
+  return rankStudents(records, new Map(classSubjects.map((cs) => [cs.id, parseWeights(cs.weights)])))
+}
+
+/**
+ * What a correction puts on the card: the same numbers Generate would give this
+ * student today. Other students are only read, never written. A student who is
+ * no longer ranked in the class (they left it, or the term belongs to an
+ * earlier class) keeps the rank on the card and gets totals from their own
+ * records.
+ */
+export async function currentStanding(
+  tx: Tx,
+  card: { studentId: string; termId: string; rank: number | null },
+  classRoomId: string | null
+): Promise<{ totalScore: number; average: number; rank: number | null }> {
+  const ranked = classRoomId ? (await rankClass(tx, card.termId, classRoomId)).find((r) => r.studentId === card.studentId) : undefined
+  if (ranked) return { totalScore: ranked.totalScore, average: ranked.average, rank: ranked.rank }
+
+  const own = await tx.gradeRecord.findMany({
+    where: { studentId: card.studentId, termId: card.termId },
+    select: { studentId: true, classSubjectId: true, type: true, score: true, maxScore: true, classSubject: { select: { weights: true } } },
+  })
+  const [alone] = rankStudents(own, new Map(own.map((r) => [r.classSubjectId, parseWeights(r.classSubject.weights)])))
+  return { totalScore: alone?.totalScore ?? 0, average: alone?.average ?? 0, rank: card.rank }
 }
 
 /** What one version of a card remembers. */
@@ -160,7 +182,7 @@ export async function snapshotVersion(
   cardId: string,
   version: number,
   reason: string,
-  data: CardSnapshot & { publishedAt?: Date | null; createdById?: string | null }
+  data: CardSnapshot & { publishedAt?: Date | null; createdById?: string | null; createdAt?: Date }
 ) {
   return tx.reportCardVersion.create({
     data: {
@@ -174,6 +196,7 @@ export async function snapshotVersion(
       comment: data.comment,
       publishedAt: data.publishedAt ?? null,
       createdById: data.createdById ?? null,
+      createdAt: data.createdAt,
     },
   })
 }
@@ -186,29 +209,55 @@ export async function newestVersion(tx: Tx, cardId: string) {
   })
 }
 
+/** The card columns a snapshot is made from. */
+export interface PublishedCard {
+  id: string
+  termId: string
+  studentId: string
+  publishedAt: Date | null
+  totalScore: number | null
+  average: number | null
+  rank: number | null
+  comment: string | null
+}
+
 /**
- * Freezes a published card that has no version yet as version 1 — its present
- * state, with the subject lines built at this moment. Used lazily by readers
- * so cards published before versioning also stop following live grades.
- * Safe to race: the unique (cardId, version) lets only one snapshot win.
+ * Freezes a published card that is not frozen yet, so it stops following live
+ * grades: a card without a version gets its present state as version 1, and a
+ * newest version without subject lines (made before lines were stored) gets
+ * them. Older versions without lines are left alone, because their lines can
+ * no longer be known. Returns true when it wrote something. Safe to run twice
+ * and at the same moment.
  */
-export async function ensurePublishedSnapshot(card: { id: string; termId: string; studentId: string; publishedAt: Date | null; totalScore: number | null; average: number | null; rank: number | null; comment: string | null }): Promise<void> {
-  if (!card.publishedAt) return
+export async function ensurePublishedSnapshot(card: PublishedCard): Promise<boolean> {
+  if (!card.publishedAt) return false
   const existing = await newestVersion(db, card.id)
-  if (existing) return
+  if (existing && parseVersionLines(existing.lines)) return false
+
   const lines = await buildSubjectLines(db, card.studentId, card.termId)
-  try {
-    await db.$transaction(async (tx) => {
-      await snapshotVersion(tx, card.id, 1, "First publication", {
-        lines,
-        totalScore: card.totalScore,
-        average: card.average,
-        rank: card.rank,
-        comment: card.comment,
-        publishedAt: card.publishedAt,
-      })
+  if (existing) {
+    const filled = await db.reportCardVersion.updateMany({
+      where: { id: existing.id, lines: existing.lines },
+      data: { lines: JSON.stringify(lines) },
     })
-  } catch {
-    // A concurrent reader snapshotted first — that row is identical in spirit.
+    return filled.count === 1
+  }
+  try {
+    await snapshotVersion(db, card.id, 1, "First publication", {
+      lines,
+      totalScore: card.totalScore,
+      average: card.average,
+      rank: card.rank,
+      comment: card.comment,
+      publishedAt: card.publishedAt,
+      // The date families read on the card is the day it was published, not
+      // the day it happened to be opened.
+      createdAt: card.publishedAt,
+    })
+    return true
+  } catch (e) {
+    // Someone else froze this card at the same moment.
+    if ((e as { code?: string }).code === "P2002") return false
+    throw e
   }
 }

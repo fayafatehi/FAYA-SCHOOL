@@ -60,7 +60,7 @@ export async function GET(req: Request) {
 
     if (!studentId) return fail("VALIDATION_ERROR", "studentId is required", 422)
 
-    let cards = await db.reportCard.findMany({
+    const cards = await db.reportCard.findMany({
       where: {
         studentId,
         ...(termId ? { termId } : {}),
@@ -72,20 +72,8 @@ export async function GET(req: Request) {
       include: { term: { select: { id: true, name: true } } },
     })
 
-    // R2: cards published before versioning get their version 1 snapshot on
-    // this first read, so they stop following live grades too.
-    for (const card of cards) {
-      if (card.publishedAt) {
-        await ensurePublishedSnapshot(card)
-      }
-    }
-    if (cards.some((c) => c.publishedAt)) {
-      cards = await db.reportCard.findMany({
-        where: { id: { in: cards.map((c) => c.id) } },
-        orderBy: { term: { startDate: "desc" } },
-        include: { term: { select: { id: true, name: true } } },
-      })
-    }
+    // Normally a no-op: published cards are frozen when they are published.
+    for (const card of cards) await ensurePublishedSnapshot(card)
 
     // One version query serves both the displayed snapshot and the staff
     // history.
@@ -103,33 +91,31 @@ export async function GET(req: Request) {
       versionsByCard.set(v.cardId, list)
     }
 
-    // Live gradebook lines are still used for staff previews of unpublished
-    // cards and for legacy version rows stored without lines.
-    const termIds = [...new Set(cards.map((c) => c.termId))]
+    // Only unpublished cards (staff only) follow the current gradebook.
     const liveLinesByTerm = new Map<string, Awaited<ReturnType<typeof buildSubjectLines>>>()
-    for (const t of termIds) {
+    for (const t of new Set(cards.filter((c) => !c.publishedAt).map((c) => c.termId))) {
       liveLinesByTerm.set(t, await buildSubjectLines(db, studentId, t))
     }
 
     return ok({
       items: cards.map((card) => {
         const latest = card.publishedAt ? (versionsByCard.get(card.id) ?? [])[0] ?? null : null
-        const linesFromVersion = latest ? parseVersionLines(latest.lines) : null
-        const lines = linesFromVersion ?? (liveLinesByTerm.get(card.termId) ?? [])
-        const average = latest?.average ?? card.average
+        const shown = latest ?? card
+        const lines = latest ? (parseVersionLines(latest.lines) ?? []) : (liveLinesByTerm.get(card.termId) ?? [])
         return {
           id: card.id,
           term: { id: card.term.id, name: card.term.name },
-          totalScore: latest?.totalScore ?? card.totalScore,
-          average,
-          rank: latest?.rank ?? card.rank,
-          gpa: gpaFromPct(average),
-          letter: letterFromPct(average),
-          comment: latest?.comment ?? card.comment,
+          totalScore: shown.totalScore,
+          average: shown.average,
+          rank: shown.rank,
+          gpa: gpaFromPct(shown.average),
+          letter: letterFromPct(shown.average),
+          comment: shown.comment,
           publishedAt: card.publishedAt,
           lines,
-          // R2: which snapshot this card is showing, with its date.
-          version: latest ? { number: latest.version, reason: latest.reason, date: latest.createdAt } : null,
+          // R2: which snapshot this card is showing, with its date. The
+          // reason is written for staff, so it stays in the staff-only history.
+          version: latest ? { number: latest.version, date: latest.createdAt } : null,
           // Version history is staff-only (fix task 5).
           versions:
             isTeacher || isAdmin

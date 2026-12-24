@@ -14,7 +14,7 @@ import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "
 import { letterFromPct, gpaFromPct } from "@/lib/grading"
 import { docCode } from "@/lib/verify"
 import { ownStudentIds } from "@/lib/student-access"
-import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines, type CardLine } from "@/lib/report-cards"
+import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines } from "@/lib/report-cards"
 import { PrintButton } from "@/components/app/print-button"
 
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,19 +48,11 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
   // Students and parents can only print published cards.
   if (!isTeacher && !isAdmin && !card.publishedAt) redirect("/portal")
 
-  // R2: a published card prints its newest version; cards published before
-  // versioning get their version 1 snapshot on this first read.
+  // A published card prints its newest version, never live grades.
   await ensurePublishedSnapshot(card)
   const latest = card.publishedAt ? await newestVersion(db, id) : null
-  const linesFromVersion = latest ? parseVersionLines(latest.lines) : null
-  const lines: (CardLine & { id: string })[] =
-    linesFromVersion?.map((l) => ({ ...l, id: l.classSubjectId })) ??
-    (await buildSubjectLines(db, card.studentId, card.termId)).map((l) => ({ ...l, id: l.classSubjectId }))
-
-  const totalScore = latest?.totalScore ?? card.totalScore
-  const average = latest?.average ?? card.average
-  const rank = latest?.rank ?? card.rank
-  const comment = latest?.comment ?? card.comment
+  const { totalScore, average, rank, comment } = latest ?? card
+  const lines = latest ? (parseVersionLines(latest.lines) ?? []) : await buildSubjectLines(db, card.studentId, card.termId)
 
   const school = await db.school.findFirst()
   const gpa = gpaFromPct(average)
@@ -158,7 +150,7 @@ export default async function ReportCardPrintPage({ params }: { params: Promise<
             </thead>
             <tbody>
               {lines.map((l, i) => (
-                <tr key={l.id} className={i % 2 === 1 ? "bg-neutral-50" : ""}>
+                <tr key={l.classSubjectId} className={i % 2 === 1 ? "bg-neutral-50" : ""}>
                   <td className="border border-neutral-300 px-3 py-2">{i + 1}</td>
                   <td className="border border-neutral-300 px-3 py-2">
                     {l.subject.name}

@@ -140,6 +140,7 @@ export interface ReportCardItem {
   rank?: number | null
   comment?: string | null
   publishedAt?: string | null
+  version?: { number: number; date: string } | null
   lines: { subject: Ref; recordCount: number; average: number }[]
 }
 

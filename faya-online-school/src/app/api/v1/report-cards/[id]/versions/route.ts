@@ -14,13 +14,19 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
-import { buildSubjectLines, currentRank, currentTotals, newestVersion, snapshotVersion } from "@/lib/report-cards"
+import { buildSubjectLines, currentStanding, ensurePublishedSnapshot, newestVersion, snapshotVersion } from "@/lib/report-cards"
 
 const versionSchema = z.object({
   reason: z.string().trim().min(3).max(300),
   // The old comment is kept unless staff send a new one here.
   comment: z.string().trim().max(1000).nullable().optional(),
+  // The version staff compared with. When the card has moved on since, the
+  // correction is refused, so nobody overwrites a change they have not seen.
+  baseVersion: z.number().int().min(1).optional(),
 })
+
+/** Thrown inside the transaction when the card has a newer version than staff saw. */
+class CardChangedError extends Error {}
 
 /** POST /api/v1/report-cards/[id]/versions — issue a new version with a reason. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -52,59 +58,43 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const body = versionSchema.parse(await req.json())
 
-    const result = await db.$transaction(
-      async (tx) => {
-        // A published card that predates versions keeps the state it showed:
-        // it is snapshotted first (v1), then the correction lands as v2.
-        const existing = await newestVersion(tx, id)
-        let versionNumber = existing ? existing.version + 1 : 1
-        if (!existing) {
-          await snapshotVersion(tx, id, 1, "First publication", {
-            lines: await buildSubjectLines(tx, card.studentId, card.termId),
-            totalScore: card.totalScore,
-            average: card.average,
-            rank: card.rank,
-            comment: card.comment,
-            publishedAt: card.publishedAt,
+    // A card published before versions existed keeps the state it showed as
+    // version 1, and the correction becomes version 2.
+    await ensurePublishedSnapshot(card)
+
+    let result
+    try {
+      result = await db.$transaction(
+        async (tx) => {
+          const existing = await newestVersion(tx, id)
+          if (!existing || (body.baseVersion !== undefined && existing.version !== body.baseVersion)) throw new CardChangedError()
+
+          // Everything comes from the current gradebook, ranked the way
+          // Generate ranks. Only THIS student's card is written.
+          const lines = await buildSubjectLines(tx, card.studentId, card.termId)
+          const standing = await currentStanding(tx, { ...card, rank: existing.rank ?? card.rank }, card.student.currentClassRoomId)
+          const comment = body.comment !== undefined ? body.comment || null : existing.comment
+
+          const updated = await tx.reportCard.update({ where: { id }, data: { ...standing, comment } })
+          const version = await snapshotVersion(tx, id, existing.version + 1, body.reason, {
+            lines,
+            ...standing,
+            comment,
+            publishedAt: updated.publishedAt,
             createdById: g.session.sub,
           })
-          versionNumber = 2
-        }
-
-        // The correction recalculates everything from the current gradebook.
-        // Only THIS student's card is written.
-        const lines = await buildSubjectLines(tx, card.studentId, card.termId)
-        const totals = await currentTotals(tx, card.studentId, card.termId)
-        const rank = await currentRank(tx, card.studentId, card.termId, card.student.currentClassRoomId)
-        const comment = body.comment !== undefined ? body.comment || null : card.comment
-
-        const updated = await tx.reportCard.update({
-          where: { id },
-          data: {
-            totalScore: totals.totalScore,
-            average: totals.average,
-            rank: rank ?? card.rank,
-            comment,
-          },
-        })
-
-        const version = await snapshotVersion(tx, id, versionNumber, body.reason, {
-          lines,
-          totalScore: totals.totalScore,
-          average: totals.average,
-          rank: rank ?? card.rank,
-          comment,
-          publishedAt: updated.publishedAt,
-          createdById: g.session.sub,
-        })
-
-        return { version, publishedAt: updated.publishedAt }
-      },
-      // Concurrent corrections queue on the write lock (SQLite dev, row
-      // locks in production); a true tie breaks on the unique (cardId,
-      // version) and answers a clear 409 instead of half-applying.
-      { maxWait: 10_000, timeout: 30_000 }
-    )
+          return { version, publishedAt: updated.publishedAt }
+        },
+        // Two corrections at once either queue into two versions, or the
+        // unique (cardId, version) refuses the second one as a whole.
+        { maxWait: 10_000, timeout: 30_000 }
+      )
+    } catch (e) {
+      if (e instanceof CardChangedError || (e as { code?: string }).code === "P2002") {
+        return fail("CARD_CHANGED", "Someone else has just corrected this card. Open it again to see the new version.", 409)
+      }
+      throw e
+    }
 
     await logAudit({
       userId: g.session.sub,

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Printer, RefreshCw, Lock } from "lucide-react"
-import { formatDateTime } from "@/lib/utils"
+import { formatDate, formatDateTime } from "@/lib/utils"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { useT, useLocale } from "@/components/app/locale-provider"
-import { apiRequest } from "@/components/app/api-client"
+import { ApiError, apiRequest } from "@/components/app/api-client"
 
 export interface RefOption {
   id: string
@@ -395,12 +395,15 @@ function ExamDetail({
     try {
       const d = await apiRequest<NonNullable<typeof detail>>(`/api/v1/exams/${examId}`)
       setDetail(d)
-      const r = await apiRequest<{ items: ExamResultRow[] }>(`/api/v1/exams/${examId}/results`)
-      setResults(r.items)
+      // Only graders may read the results, and only they get the results table.
+      if (canGrade) {
+        const r = await apiRequest<{ items: ExamResultRow[] }>(`/api/v1/exams/${examId}/results`)
+        setResults(r.items)
+      }
     } catch (e) {
       toast.error((e as Error).message)
     }
-  }, [examId])
+  }, [examId, canGrade])
 
   useEffect(() => {
     void load()
@@ -806,7 +809,7 @@ export function ReportCardsTab({
   }
 
   interface VersionPreview {
-    old: { version: number | null; lines: VersionLine[] | null; totalScore: number | null; average: number | null; rank: number | null; comment: string | null }
+    old: { version: number; lines: VersionLine[]; totalScore: number | null; average: number | null; rank: number | null; comment: string | null }
     new: { version: number; lines: VersionLine[]; totalScore: number; average: number; rank: number | null; comment: string | null }
   }
 
@@ -819,7 +822,7 @@ export function ReportCardsTab({
     letter: string
     comment: string | null
     publishedAt: string | null
-    version?: { number: number; reason: string; date: string } | null
+    version?: { number: number; date: string } | null
     lines: { classSubjectId: string; subject: { name: string; nameAr: string | null }; average: number; letter: string; weighted: boolean }[]
     versions?: { version: number; reason: string; comment: string | null; average: number | null; publishedAt: string | null; createdAt: string }[]
   }
@@ -912,12 +915,23 @@ export function ReportCardsTab({
     }
   }
 
+  // Every subject on the card now or after the correction, so one that
+  // disappears is shown too.
+  const versionRows = ({ old, new: next }: VersionPreview) => {
+    const ids = [...new Set([...next.lines, ...old.lines].map((l) => l.classSubjectId))]
+    return ids.map((id) => {
+      const before = old.lines.find((l) => l.classSubjectId === id)
+      const after = next.lines.find((l) => l.classSubjectId === id)
+      return { id, before, after, subject: (after ?? before)!.subject }
+    })
+  }
+
   const issueVersion = async () => {
     if (!card || versionReason.trim().length < 3) return
     try {
       const d = await apiRequest<{ version: number }>(`/api/v1/report-cards/${card.id}/versions`, {
         method: "POST",
-        body: JSON.stringify({ reason: versionReason.trim(), comment: versionComment.trim() || null }),
+        body: JSON.stringify({ reason: versionReason.trim(), comment: versionComment.trim() || null, baseVersion: versionPreview?.old.version }),
       })
       toast.success(`${a.rcNewVersionDone}: ${d.version}`)
       setVersionOpen(false)
@@ -926,6 +940,13 @@ export function ReportCardsTab({
       setVersionPreview(null)
       await loadCards()
     } catch (e) {
+      if (e instanceof ApiError && e.code === "CARD_CHANGED") {
+        // The box compared with an older version: show the new one instead.
+        toast.error(a.rcCardChanged)
+        setVersionOpen(false)
+        await loadCards()
+        return
+      }
       toast.error((e as Error).message)
     }
   }
@@ -1006,7 +1027,7 @@ export function ReportCardsTab({
                 </Badge>
                 {card.version && (
                   <Badge variant="outline" data-testid="card-version">
-                    {a.rcVersionLabel} {card.version.number}
+                    {a.rcVersionLabel} {card.version.number} · {formatDate(card.version.date, locale)}
                   </Badge>
                 )}
               </div>
@@ -1112,20 +1133,23 @@ export function ReportCardsTab({
                           </tr>
                         </thead>
                         <tbody>
-                          {versionPreview.new.lines.map((l) => {
-                            const oldLine = versionPreview.old.lines?.find((o) => o.classSubjectId === l.classSubjectId)
-                            const changed = !oldLine || oldLine.average !== l.average
-                            return (
-                              <tr key={l.classSubjectId} className="border-t">
-                                <td className="p-2">{refName(locale, l.subject)}</td>
-                                <td className="p-2 text-end" dir="ltr">{oldLine ? oldLine.average.toFixed(1) : "—"}</td>
-                                <td className="p-2 text-end" dir="ltr">
-                                  <span className={changed ? "font-semibold" : "text-muted-foreground"}>{l.average.toFixed(1)}</span>
-                                  <span className="text-muted-foreground ms-1">({l.letter})</span>
-                                </td>
-                              </tr>
-                            )
-                          })}
+                          {versionRows(versionPreview).map(({ subject, id, before, after }) => (
+                            <tr key={id} className="border-t">
+                              <td className="p-2">{refName(locale, subject)}</td>
+                              <td className="p-2 text-end" dir="ltr">{before ? before.average.toFixed(1) : "—"}</td>
+                              <td className="p-2 text-end">
+                                {after ? (
+                                  <span dir="ltr">
+                                    <span className={before?.average !== after.average ? "font-semibold" : "text-muted-foreground"}>{after.average.toFixed(1)}</span>
+                                    <span className="text-muted-foreground ms-1">({after.letter})</span>
+                                  </span>
+                                ) : (
+                                  // On the card now, but its grades are gone from the gradebook.
+                                  <span className="font-semibold">{a.rcVersionRemoved}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
                           <tr className="border-t bg-muted/30">
                             <td className="p-2 font-medium">{a.rcAverage}</td>
                             <td className="p-2 text-end" dir="ltr">{versionPreview.old.average !== null ? versionPreview.old.average.toFixed(1) : "—"}</td>
@@ -1172,7 +1196,7 @@ export function ReportCardsTab({
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setVersionOpen(false)}>{t.common.cancel}</Button>
-                  <Button onClick={issueVersion} disabled={versionReason.trim().length < 3 || versionPreviewLoading} data-testid="issue-version">{a.rcNewVersion}</Button>
+                  <Button onClick={issueVersion} disabled={versionReason.trim().length < 3 || !versionPreview} data-testid="issue-version">{a.rcNewVersion}</Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>

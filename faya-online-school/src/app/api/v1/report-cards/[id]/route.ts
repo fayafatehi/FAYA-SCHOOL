@@ -10,7 +10,9 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { ownStudentIds } from "@/lib/student-access"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 import { letterFromPct, gpaFromPct } from "@/lib/grading"
-import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines } from "@/lib/report-cards"
+import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines, snapshotVersion } from "@/lib/report-cards"
+
+const LOCKED = "Published report cards are locked — issue a new version with a reason"
 
 const patchSchema = z.object({
   comment: z.string().trim().max(1000).nullable().optional(),
@@ -46,40 +48,38 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // Fix task 5: a published card is locked — no comment edits, no
     // unpublish. Corrections go through POST /versions with a reason.
     if (card.publishedAt && (body.comment !== undefined || body.publish === false)) {
-      return fail("VALIDATION_ERROR", "Published report cards are locked — issue a new version with a reason", 409)
+      return fail("VALIDATION_ERROR", LOCKED, 409)
     }
 
-    // R2: publishing records version 1 (the full card state) in the SAME
-    // transaction as the card update — a card is never published without its
-    // snapshot.
+    // The card is changed only while it is still unpublished, checked by the
+    // write itself, and publishing records version 1 (the full card) in the
+    // same transaction. So a comment can't slip onto a card that is being
+    // published at the same moment, and pressing Publish twice publishes once.
     const updated = await db.$transaction(async (tx) => {
-      const row = await tx.reportCard.update({
-        where: { id },
+      const changed = await tx.reportCard.updateMany({
+        where: { id, publishedAt: null },
         data: {
           comment: body.comment !== undefined ? body.comment || null : undefined,
-          publishedAt: body.publish === undefined ? undefined : body.publish ? (card.publishedAt ?? new Date()) : null,
+          publishedAt: body.publish ? new Date() : undefined,
         },
       })
+      const row = await tx.reportCard.findUniqueOrThrow({ where: { id } })
+      if (changed.count === 0) return { row, locked: body.comment !== undefined || body.publish === false }
 
-      if (body.publish === true && !card.publishedAt) {
-        const lines = await buildSubjectLines(tx, card.studentId, card.termId)
-        await tx.reportCardVersion.create({
-          data: {
-            cardId: id,
-            version: 1,
-            reason: "First publication",
-            lines: JSON.stringify(lines),
-            totalScore: row.totalScore,
-            average: row.average,
-            rank: row.rank,
-            comment: row.comment,
-            publishedAt: row.publishedAt,
-            createdById: g.session.sub,
-          },
+      if (body.publish) {
+        await snapshotVersion(tx, id, 1, "First publication", {
+          lines: await buildSubjectLines(tx, row.studentId, row.termId),
+          totalScore: row.totalScore,
+          average: row.average,
+          rank: row.rank,
+          comment: row.comment,
+          publishedAt: row.publishedAt,
+          createdById: g.session.sub,
         })
       }
-      return row
+      return { row, locked: false }
     })
+    if (updated.locked) return fail("VALIDATION_ERROR", LOCKED, 409)
 
     await logAudit({
       userId: g.session.sub,
@@ -90,7 +90,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       ip: getClientIp(req),
     })
 
-    return ok({ id: updated.id, publishedAt: updated.publishedAt })
+    return ok({ id, publishedAt: updated.row.publishedAt })
   })
 }
 
@@ -133,32 +133,28 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       return fail("FORBIDDEN", "Report card is not published yet", 403)
     }
 
-    // R2: a published card never follows live grades. Cards published before
-    // versioning get their version 1 snapshot on this first read.
+    // A published card shows its newest version, never live grades. Unpublished
+    // cards (staff only) show the current gradebook.
     await ensurePublishedSnapshot(card)
-
     const latest = card.publishedAt ? await newestVersion(db, card.id) : null
-    const linesFromVersion = latest ? parseVersionLines(latest.lines) : null
-
-    // Unpublished cards (staff preview) and legacy version rows without
-    // stored lines still show the gradebook's subject lines.
-    const lines = linesFromVersion ?? (await buildSubjectLines(db, card.studentId, card.termId))
+    const shown = latest ?? card
+    const lines = latest ? (parseVersionLines(latest.lines) ?? []) : await buildSubjectLines(db, card.studentId, card.termId)
 
     return ok({
       id: card.id,
       term: card.term,
       student: card.student,
-      // The displayed values come from the newest version when one exists.
-      totalScore: latest?.totalScore ?? card.totalScore,
-      average: latest?.average ?? card.average,
-      rank: latest?.rank ?? card.rank,
-      gpa: gpaFromPct(latest?.average ?? card.average),
-      letter: letterFromPct(latest?.average ?? card.average),
-      comment: latest?.comment ?? card.comment,
+      totalScore: shown.totalScore,
+      average: shown.average,
+      rank: shown.rank,
+      gpa: gpaFromPct(shown.average),
+      letter: letterFromPct(shown.average),
+      comment: shown.comment,
       publishedAt: card.publishedAt,
       lines,
-      // R2: which snapshot a published card is showing, with its date.
-      version: latest ? { number: latest.version, reason: latest.reason, date: latest.createdAt } : null,
+      // R2: which snapshot a published card is showing, with its date. The
+      // reason is written for staff, so it stays in the staff-only history.
+      version: latest ? { number: latest.version, date: latest.createdAt } : null,
       // Version history is staff-only (fix task 5).
       versions:
         isTeacher || isAdmin

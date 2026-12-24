@@ -1,10 +1,11 @@
 // R2: what staff see before confirming a correction — the values the
 // published card shows now (its newest version) beside what the new version
-// would record, recalculated from the current gradebook. Nothing is written.
+// would record, recalculated from the current gradebook. The card itself is
+// not changed; one that was never frozen is frozen first, as on any read.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
-import { buildSubjectLines, currentRank, currentTotals, newestVersion, parseVersionLines, type CardLine } from "@/lib/report-cards"
+import { buildSubjectLines, currentStanding, ensurePublishedSnapshot, newestVersion, parseVersionLines } from "@/lib/report-cards"
 
 /** GET /api/v1/report-cards/[id]/versions/preview — old vs new for the dialog. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -34,49 +35,26 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       return fail("VALIDATION_ERROR", "Unpublished cards can be edited directly — no version needed", 422)
     }
 
+    await ensurePublishedSnapshot(card)
     const latest = await newestVersion(db, id)
-    const oldLines = latest ? parseVersionLines(latest.lines) : null
-    const old: {
-      version: number | null
-      lines: CardLine[] | null
-      totalScore: number | null
-      average: number | null
-      rank: number | null
-      comment: string | null
-    } = latest
-      ? {
-          version: latest.version,
-          lines: oldLines,
-          totalScore: latest.totalScore,
-          average: latest.average,
-          rank: latest.rank,
-          comment: latest.comment,
-        }
-      : {
-          version: null,
-          lines: await buildSubjectLines(db, card.studentId, card.termId),
-          totalScore: card.totalScore,
-          average: card.average,
-          rank: card.rank,
-          comment: card.comment,
-        }
-
-    const newLines = await buildSubjectLines(db, card.studentId, card.termId)
-    const totals = await currentTotals(db, card.studentId, card.termId)
-    const rank = await currentRank(db, card.studentId, card.termId, card.student.currentClassRoomId)
+    if (!latest) return fail("NOT_FOUND", "Report card not found", 404)
+    const standing = await currentStanding(db, { ...card, rank: latest.rank ?? card.rank }, card.student.currentClassRoomId)
 
     return ok({
-      old,
+      old: {
+        version: latest.version,
+        lines: parseVersionLines(latest.lines) ?? [],
+        totalScore: latest.totalScore,
+        average: latest.average,
+        rank: latest.rank,
+        comment: latest.comment,
+      },
       new: {
-        // A legacy card with no version first records version 1 (its present
-        // state), so the correction itself becomes version 2.
-        version: latest ? latest.version + 1 : 2,
-        lines: newLines,
-        totalScore: totals.totalScore,
-        average: totals.average,
-        rank: rank ?? card.rank,
+        version: latest.version + 1,
+        lines: await buildSubjectLines(db, card.studentId, card.termId),
+        ...standing,
         // The old comment is kept unless staff change it in the dialog.
-        comment: card.comment,
+        comment: latest.comment,
       },
     })
   })
