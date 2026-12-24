@@ -2,6 +2,15 @@
 
 ## [Unreleased] — Fix list
 
+- **First setup survives a slow database link (review finding R6):** the
+  first-setup routine no longer issues about 260 queries in one transaction.
+  Missing permissions, roles, role permissions and grade levels are written
+  with createMany around a handful of reads (about ten commands), and the
+  transaction now allows 30 seconds with a 10 second maxWait. Same roles and
+  permissions as before, still once only, nothing changes when a run fails.
+  All 10 setup tests pass unchanged, and `npm run seed` still works on a new
+  empty database (verified on a throwaway database; a second seed run still
+  refuses on a filled one).
 - **The report cards screen opens for the staff who run exams and grades
   (review finding R5):** /admin/lms (and its menu entry) now opens for staff
   whose rights cover lms:read, exams:manage or grades:manage — the same rule

@@ -1,6 +1,15 @@
 // First-run setup: one school, the built-in roles, the grade levels and one
 // administrator. It works once, on a database with no user and no school, and
 // only for someone who knows the SETUP_KEY of the server.
+//
+// Review finding R6: the old version issued about 260 queries inside one
+// transaction (an upsert per permission, a lookup and a create per role,
+// a create per grade level), which failed on a slow database link. The
+// missing permissions, roles, role permissions and grade levels are now
+// written with createMany around a handful of reads — about ten commands in
+// the transaction — and the transaction gets a 30 s timeout with a 10 s
+// maxWait. The result is the same roles and permissions, still once only,
+// with nothing changed when a run fails.
 import { createHash, timingSafeEqual } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { z } from "zod"
@@ -9,11 +18,15 @@ import { hashPassword, newPasswordSchema } from "@/lib/auth/password"
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from "@/lib/rbac"
 
 type Client = Pick<Prisma.TransactionClient, "user" | "school" | "role" | "permission" | "rolePermission" | "gradeLevel">
-type Connection = Client & { $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> }
+type Connection = Client & {
+  $transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { maxWait?: number; timeout?: number }): Promise<T>
+}
 
 const MIN_KEY_LENGTH = 16
 /** One fixed value: the column is unique, so two setups at once cannot both succeed. */
 const SCHOOL_CODE = "MAIN"
+/** R6: slow database links need more than the defaults (2 s / 5 s). */
+const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 }
 
 export const setupSchema = z
   .object({
@@ -51,37 +64,66 @@ export function setupKeyMatches(given: string): boolean {
 
 /** Creates the permissions and built-in roles that are missing. Returns role ids by key. */
 export async function createRoles(db: Client): Promise<Record<string, string>> {
-  const permissionIds: Record<string, string> = {}
-  for (const { key, name, nameAr, category } of PERMISSIONS) {
-    permissionIds[key] = (await db.permission.upsert({ where: { key }, update: {}, create: { key, name, nameAr, category } })).id
+  // Permissions: read once, create the missing ones in one command, read again.
+  const knownPermissions = new Map(
+    (await db.permission.findMany({ select: { key: true, id: true } })).map((p) => [p.key, p.id])
+  )
+  const missingPermissions = PERMISSIONS.filter((p) => !knownPermissions.has(p.key))
+  if (missingPermissions.length > 0) {
+    await db.permission.createMany({
+      data: missingPermissions.map(({ key, name, nameAr, category }) => ({ key, name, nameAr, category })),
+    })
+  }
+  const permissionIds = new Map(
+    (await db.permission.findMany({ select: { key: true, id: true } })).map((p) => [p.key, p.id])
+  )
+
+  // Roles: read once, create the missing ones in one command, read again.
+  const knownRoles = new Map((await db.role.findMany({ select: { key: true, id: true } })).map((r) => [r.key, r.id]))
+  const missingRoles = ROLES.filter((role) => !knownRoles.has(role.key))
+  if (missingRoles.length > 0) {
+    await db.role.createMany({
+      data: missingRoles.map((role) => ({ ...role, isSystem: true })),
+    })
   }
   const roleIds: Record<string, string> = {}
-  for (const role of ROLES) {
-    const existing = await db.role.findUnique({ where: { key: role.key } })
-    if (existing) {
-      roleIds[role.key] = existing.id
-      continue
-    }
-    const created = await db.role.create({ data: { ...role, isSystem: true } })
-    roleIds[role.key] = created.id
-    const keys = ROLE_PERMISSIONS[role.key]
-    if (Array.isArray(keys)) {
-      await db.rolePermission.createMany({ data: keys.map((key) => ({ roleId: created.id, permissionId: permissionIds[key] })) })
-    }
+  for (const r of await db.role.findMany({ select: { key: true, id: true } })) {
+    roleIds[r.key] = r.id
   }
+
+  // Role permissions only for the roles this run created (existing roles keep
+  // what they have) — one command for all of them.
+  const pairs = missingRoles.flatMap((role) => {
+    const roleId = roleIds[role.key]
+    const keys = ROLE_PERMISSIONS[role.key]
+    if (!roleId || !Array.isArray(keys)) return []
+    return keys.flatMap((key) => {
+      const permissionId = permissionIds.get(key)
+      return permissionId ? [{ roleId, permissionId }] : []
+    })
+  })
+  if (pairs.length > 0) await db.rolePermission.createMany({ data: pairs })
+
   return roleIds
 }
 
 export async function createGradeLevels(db: Client, schoolId: string, first: number, last: number) {
-  const created: { id: string; level: number }[] = []
+  const rows: { schoolId: string; level: number; name: string; nameAr: string; stage: string }[] = []
   for (let level = first; level <= last; level++) {
-    created.push(
-      await db.gradeLevel.create({
-        data: { schoolId, level, name: `Grade ${level}`, nameAr: `الصف ${level}`, stage: level <= 6 ? "PRIMARY" : level <= 9 ? "MIDDLE" : "SECONDARY" },
-      })
-    )
+    rows.push({
+      schoolId,
+      level,
+      name: `Grade ${level}`,
+      nameAr: `الصف ${level}`,
+      stage: level <= 6 ? "PRIMARY" : level <= 9 ? "MIDDLE" : "SECONDARY",
+    })
   }
-  return created
+  if (rows.length > 0) await db.gradeLevel.createMany({ data: rows })
+  return db.gradeLevel.findMany({
+    where: { schoolId, level: { gte: first, lte: last } },
+    orderBy: { level: "asc" },
+    select: { id: true, level: true },
+  })
 }
 
 /** Runs the setup. Returns null, and changes nothing, when it was already done. */
@@ -99,7 +141,7 @@ export async function runSetup(db: Connection, input: SetupInput): Promise<{ sch
         data: { email: input.email, fullName: input.fullName, passwordHash, locale: input.locale, roles: { create: { roleId: roleIds.SUPER_ADMIN } } },
       })
       return { schoolId: school.id, userId: user.id }
-    })
+    }, TX_OPTIONS)
   } catch (e) {
     // Another setup finished first.
     if ((e as { code?: string }).code === "P2002") return null
