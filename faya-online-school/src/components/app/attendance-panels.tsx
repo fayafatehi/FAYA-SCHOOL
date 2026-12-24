@@ -344,3 +344,262 @@ export function QrCheckinPanel({ classes }: { classes: { id: string; name: strin
     </Card>
   )
 }
+
+// ---------------------------------------------------------------------------
+// FUT-08 part 2 — attendance analytics (attendance:read; export with
+// attendance:export). By class, weekday and month, compared with the previous
+// period of the same length, frequent lateness and rising absences. All
+// counting happens in the database; a class or student with no records shows
+// "no data", never 0% or 100%.
+// ---------------------------------------------------------------------------
+
+interface AnalyticsPayload {
+  period: { from: string; to: string }
+  previousPeriod: { from: string; to: string }
+  countedSessions: number
+  current: { counts: { records: number; present: number; late: number; absent: number; excused: number }; pct: number | null }
+  previous: { counts: { records: number }; pct: number | null }
+  deltaPct: number | null
+  classes: { classRoomId: string; className: string; classNameAr: string; counts: { records: number; late: number; absent: number; excused: number }; pct: number | null }[]
+  weekdays: { dayOfWeek: number; counts: { records: number; late: number; absent: number; excused: number }; pct: number | null }[]
+  months: { month: string; counts: { records: number; late: number; absent: number; excused: number }; pct: number | null }[]
+  frequentLateness: { studentId: string; fullName: string; fullNameAr: string | null; className: string; classNameAr: string; late: number }[]
+  risingAbsences: { studentId: string; fullName: string; fullNameAr: string | null; className: string; classNameAr: string; currentAbsences: number; previousAbsences: number; delta: number }[]
+}
+
+export function AttendanceAnalyticsPanel({ classes, canExport }: { classes: { id: string; name: string; nameAr: string }[]; canExport: boolean }) {
+  const t = useT()
+  const at = t.attendanceAnalytics
+  const base = t.attendance
+  const { locale } = useLocale()
+
+  const defaultFrom = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10)
+  const [from, setFrom] = useState(defaultFrom)
+  const [to, setTo] = useState(new Date().toISOString().slice(0, 10))
+  const [classId, setClassId] = useState("all")
+  const [data, setData] = useState<AnalyticsPayload | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({ from, to })
+      if (classId !== "all") params.set("classRoomId", classId)
+      const payload = await apiRequest<AnalyticsPayload>(`/api/v1/analytics/attendance?${params.toString()}`)
+      setData(payload)
+      setLoaded(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setLoading(false)
+    }
+  }, [from, to, classId, t.common.errorGeneric])
+
+  const pctText = (p: number | null) => (p === null ? at.noData : `${p}%`)
+  const pctTone = (p: number | null) => (p === null ? "text-muted-foreground" : p >= 90 ? "text-emerald-600" : p >= 75 ? "text-amber-600" : "text-destructive")
+  const dayName = (d: number) => t.timetable[`days${d}` as keyof typeof t.timetable] as string
+  const classNameOf = (id: string) => {
+    const c = classes.find((x) => x.id === id)
+    return c ? (locale === "ar" ? c.nameAr : c.name) : id
+  }
+
+  return (
+    <Card data-testid="attendance-analytics">
+      <CardContent className="pt-6">
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="ana-from">{at.from}</Label>
+            <Input id="ana-from" type="date" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ana-to">{at.to}</Label>
+            <Input id="ana-to" type="date" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>{base.classLabel}</Label>
+            <Select value={classId} onValueChange={setClassId}>
+              <SelectTrigger className="w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{base.allClasses}</SelectItem>
+                {classes.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {locale === "ar" ? c.nameAr : c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button onClick={load} disabled={loading}>
+            {loading ? t.common.loading : at.load}
+          </Button>
+          {canExport && (
+            <Button
+              variant="outline"
+              disabled={!loaded}
+              onClick={async () => {
+                const params = new URLSearchParams({ from, to })
+                if (classId !== "all") params.set("classRoomId", classId)
+                try {
+                  const res = await fetch(`/api/v1/analytics/attendance/export?${params.toString()}`)
+                  if (!res.ok) throw new Error(await res.text())
+                  const blob = await res.blob()
+                  const a = document.createElement("a")
+                  a.href = URL.createObjectURL(blob)
+                  a.download = `attendance-${from}-to-${to}.csv`
+                  a.click()
+                  URL.revokeObjectURL(a.href)
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+                }
+              }}
+            >
+              {at.exportCsv}
+            </Button>
+          )}
+        </div>
+
+        {loading ? (
+          <div className="text-muted-foreground py-8 text-center text-sm">{t.common.loading}</div>
+        ) : !loaded || !data ? (
+          <div className="text-muted-foreground py-8 text-center text-sm">{at.pickHint}</div>
+        ) : (
+          <div className="space-y-6">
+            <p className="text-muted-foreground text-sm">
+              {at.countedHint}: {data.countedSessions} · {at.countedRule}
+            </p>
+            <div className="flex flex-wrap gap-3 text-sm">
+              <span>
+                {at.rate}: <b className={pctTone(data.current.pct)} dir="ltr">{pctText(data.current.pct)}</b>
+              </span>
+              <span className="text-muted-foreground">
+                {at.previous} ({data.previousPeriod.from} → {data.previousPeriod.to}):{" "}
+                <b className={pctTone(data.previous.pct)} dir="ltr">{pctText(data.previous.pct)}</b>
+              </span>
+              {data.deltaPct !== null && (
+                <Badge variant={data.deltaPct >= 0 ? "success" : "warning"} dir="ltr">
+                  {data.deltaPct >= 0 ? "▲" : "▼"} {Math.abs(data.deltaPct)}%
+                </Badge>
+              )}
+            </div>
+
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-muted-foreground border-b text-start text-xs">
+                    <th className="p-2 text-start font-medium">{base.classLabel}</th>
+                    <th className="p-2 text-center font-medium">{at.records}</th>
+                    <th className="p-2 text-center font-medium">{base.lateShort}</th>
+                    <th className="p-2 text-center font-medium">{base.absentShort}</th>
+                    <th className="p-2 text-center font-medium">{base.excusedShort}</th>
+                    <th className="p-2 text-end font-medium">{at.rate}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.classes.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="text-muted-foreground p-4 text-center text-sm">{at.noData}</td>
+                    </tr>
+                  ) : (
+                    data.classes.map((c) => (
+                      <tr key={c.classRoomId} className="border-b last:border-0">
+                        <td className="p-2">{locale === "ar" ? c.classNameAr : c.className}</td>
+                        <td className="p-2 text-center">{c.counts.records}</td>
+                        <td className="p-2 text-center">{c.counts.late}</td>
+                        <td className="p-2 text-center">{c.counts.absent}</td>
+                        <td className="p-2 text-center">{c.counts.excused}</td>
+                        <td className={`text-end font-semibold ${pctTone(c.pct)}`} dir="ltr">{pctText(c.pct)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">{at.byWeekday}</h3>
+                {data.weekdays.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">{at.noData}</p>
+                ) : (
+                  <ul className="space-y-1 text-sm">
+                    {data.weekdays.map((w) => (
+                      <li key={w.dayOfWeek} className="flex items-center justify-between gap-2 border-b pb-1 last:border-0">
+                        <span>{dayName(w.dayOfWeek)}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="text-muted-foreground text-xs" dir="ltr">{w.counts.records}</span>
+                          <b className={pctTone(w.pct)} dir="ltr">{pctText(w.pct)}</b>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">{at.byMonth}</h3>
+                {data.months.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">{at.noData}</p>
+                ) : (
+                  <ul className="space-y-1 text-sm">
+                    {data.months.map((m) => (
+                      <li key={m.month} className="flex items-center justify-between gap-2 border-b pb-1 last:border-0">
+                        <span dir="ltr">{m.month}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="text-muted-foreground text-xs" dir="ltr">{m.counts.records}</span>
+                          <b className={pctTone(m.pct)} dir="ltr">{pctText(m.pct)}</b>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">{at.frequentLateness}</h3>
+                {data.frequentLateness.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">{at.noneFound}</p>
+                ) : (
+                  <ul className="space-y-1 text-sm" data-testid="frequent-lateness">
+                    {data.frequentLateness.map((r) => (
+                      <li key={r.studentId} className="flex items-center justify-between gap-2 border-b pb-1 last:border-0">
+                        <span>
+                          {locale === "ar" && r.fullNameAr ? r.fullNameAr : r.fullName}
+                          <span className="text-muted-foreground ms-1 text-xs">{locale === "ar" ? r.classNameAr : r.className}</span>
+                        </span>
+                        <Badge variant="warning" dir="ltr">{r.late}×</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">{at.risingAbsences}</h3>
+                {data.risingAbsences.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">{at.noneFound}</p>
+                ) : (
+                  <ul className="space-y-1 text-sm" data-testid="rising-absences">
+                    {data.risingAbsences.map((r) => (
+                      <li key={r.studentId} className="flex items-center justify-between gap-2 border-b pb-1 last:border-0">
+                        <span>
+                          {locale === "ar" && r.fullNameAr ? r.fullNameAr : r.fullName}
+                          <span className="text-muted-foreground ms-1 text-xs">{locale === "ar" ? r.classNameAr : r.className}</span>
+                        </span>
+                        <Badge variant="destructive" dir="ltr">
+                          {r.previousAbsences} → {r.currentAbsences}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
