@@ -11,15 +11,18 @@
 //    ("exam:<examId>:<studentId>" / "submission:<assignmentId>:<studentId>");
 //    PRACTICE exams never feed;
 //  - the source is NOT written to `note` — families can read notes;
-//  - everything happens in ONE transaction: rows whose exam is unpublished or
-//    whose homework is ungraded are removed, but only for the subjects being
-//    fed, and grades entered by hand (no sourceKey, no fed: note) are never
-//    touched.
+//  - everything, reading included, happens in ONE transaction. The fed rows of
+//    every subject the caller may feed are replaced, so a score goes away when
+//    its exam is unpublished or its homework is ungraded, even when nothing
+//    else is left to feed in that subject. Grades entered by hand (no
+//    sourceKey, no fed: note) are never touched.
+import type { Prisma } from "@prisma/client"
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { nextReference } from "@/lib/seq"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 
 const feedSchema = z.object({
@@ -71,119 +74,14 @@ export async function POST(req: Request) {
       }
     }
 
-    // 1. Published exam results of this class and term (read-only on exams).
-    //    PRACTICE exams never feed; each student keeps only their BEST
-    //    published attempt per exam.
-    const examResults = await db.examResult.findMany({
-      where: {
-        published: true,
-        score: { not: null },
-        exam: { classRoomId: body.classRoomId, termId: body.termId, type: { not: "PRACTICE" } },
-      },
-      include: { exam: { select: { id: true, type: true, subjectId: true, totalScore: true } } },
-    })
-    const bestExamScore = new Map<string, { studentId: string; score: number; exam: { id: string; type: string; subjectId: string; totalScore: number } }>()
-    for (const r of examResults) {
-      if (r.score === null) continue
-      const key = `${r.exam.id}:${r.studentId}`
-      const current = bestExamScore.get(key)
-      if (!current || r.score > current.score) {
-        bestExamScore.set(key, { studentId: r.studentId, score: r.score, exam: r.exam })
-      }
-    }
-
-    // 2. Graded homework submissions whose assignment fell inside the term;
-    //    the best graded attempt per assignment and student.
-    const gradedHomework = await db.submission.findMany({
-      where: {
-        status: "GRADED",
-        score: { not: null },
-        assignment: { classRoomId: body.classRoomId, dueDate: { gte: term.startDate, lte: term.endDate } },
-      },
-      include: { assignment: { select: { id: true, subjectId: true, maxScore: true } } },
-    })
-    const bestHomeworkScore = new Map<string, { studentId: string; score: number; assignment: { id: string; subjectId: string; maxScore: number } }>()
-    for (const s of gradedHomework) {
-      if (s.score === null) continue
-      const key = `${s.assignment.id}:${s.studentId}`
-      const current = bestHomeworkScore.get(key)
-      if (!current || s.score > current.score) {
-        bestHomeworkScore.set(key, { studentId: s.studentId, score: s.score, assignment: s.assignment })
-      }
-    }
-
-    const rows: FedRow[] = []
-    let skipped = 0
-    for (const { studentId, score, exam } of bestExamScore.values()) {
-      const classSubjectId = classSubjects.find((cs) => cs.subjectId === exam.subjectId)?.id
-      if (!classSubjectId) {
-        skipped++
-        continue
-      }
-      if (!ownSubjectIds.has(classSubjectId)) {
-        skipped++ // another teacher's subject (R3)
-        continue
-      }
-      rows.push({
-        termId: body.termId,
-        classSubjectId,
-        studentId,
-        type: exam.type || "EXAM",
-        score,
-        maxScore: exam.totalScore || 100,
-        sourceKey: `exam:${exam.id}:${studentId}`,
-        enteredById,
+    // The feed can be repeated safely, so a race on the unique sourceKey just
+    // runs it again.
+    const result = await nextReference(() =>
+      db.$transaction((tx) => syncFedGrades(tx, { term, classRoomId: body.classRoomId, classSubjects, ownSubjectIds, enteredById }), {
+        maxWait: 10_000,
+        timeout: 30_000,
       })
-    }
-    for (const { studentId, score, assignment } of bestHomeworkScore.values()) {
-      const classSubjectId = classSubjects.find((cs) => cs.subjectId === assignment.subjectId)?.id
-      if (!classSubjectId) {
-        skipped++
-        continue
-      }
-      if (!ownSubjectIds.has(classSubjectId)) {
-        skipped++ // another teacher's subject (R3)
-        continue
-      }
-      rows.push({
-        termId: body.termId,
-        classSubjectId,
-        studentId,
-        type: "HOMEWORK",
-        score,
-        maxScore: assignment.maxScore || 100,
-        sourceKey: `submission:${assignment.id}:${studentId}`,
-        enteredById,
-      })
-    }
-
-    // One transaction: the fed subjects' fed rows are replaced and the
-    // current rows are written together. A true write race breaks on the
-    // unique sourceKey and can be retried safely — the sync is idempotent.
-    const fedSubjectIds = [...new Set(rows.map((r) => r.classSubjectId))]
-    let removed = 0
-    await withFeedRetry(async () => {
-      await db.$transaction(
-        async (tx) => {
-          // Replace exactly the fed rows of the subjects being fed: every row
-          // with a sourceKey, plus legacy rows still tagged by note (their
-          // source may be gone). Rows entered by hand have no sourceKey and
-          // no fed: note — they are never touched.
-          if (fedSubjectIds.length > 0) {
-            const deleteRes = await tx.gradeRecord.deleteMany({
-              where: {
-                termId: body.termId,
-                classSubjectId: { in: fedSubjectIds },
-                OR: [{ sourceKey: { not: null } }, { note: { startsWith: "fed:" } }],
-              },
-            })
-            removed = deleteRes.count
-          }
-          if (rows.length > 0) await tx.gradeRecord.createMany({ data: rows })
-        },
-        { maxWait: 10_000, timeout: 30_000 }
-      )
-    })
+    )
 
     await logAudit({
       userId: g.session.sub,
@@ -192,35 +90,133 @@ export async function POST(req: Request) {
       entityId: body.classRoomId,
       meta: {
         action: "FEED",
-        exams: bestExamScore.size,
-        homework: bestHomeworkScore.size,
-        fed: rows.length,
-        removed,
-        skipped,
+        ...result,
         termId: body.termId,
         classRoomId: body.classRoomId,
       },
       ip: getClientIp(req),
     })
 
-    return ok(
-      { fed: rows.length, exams: bestExamScore.size, homework: bestHomeworkScore.size, removed, skipped },
-      201
-    )
+    return ok(result, 201)
   })
 }
 
-/** The sync is idempotent — a unique-index race or a serialization hiccup can simply retry. */
-async function withFeedRetry(fn: () => Promise<void>, attempts = 3): Promise<void> {
-  let lastError: unknown
-  for (let attempt = 0; attempt < attempts; attempt++) {
-    try {
-      return await fn()
-    } catch (e) {
-      lastError = e
-      const code = (e as { code?: string } | null)?.code
-      if (code !== "P2002" && code !== "P2034") throw e
+interface FeedScope {
+  term: { id: string; startDate: Date; endDate: Date }
+  classRoomId: string
+  classSubjects: { id: string; subjectId: string }[]
+  ownSubjectIds: Set<string>
+  enteredById: string | null
+}
+
+/** Replaces the fed grades of the caller's subjects with what the exams and homework say now. */
+async function syncFedGrades(tx: Prisma.TransactionClient, { term, classRoomId, classSubjects, ownSubjectIds, enteredById }: FeedScope) {
+  // 1. Published exam results of this class and term (read-only on exams).
+  //    PRACTICE exams never feed; each student keeps only their BEST
+  //    published attempt per exam.
+  const examResults = await tx.examResult.findMany({
+    where: {
+      published: true,
+      score: { not: null },
+      exam: { classRoomId, termId: term.id, type: { not: "PRACTICE" } },
+    },
+    include: { exam: { select: { id: true, type: true, subjectId: true, totalScore: true } } },
+  })
+  const bestExamScore = new Map<string, { studentId: string; score: number; exam: { id: string; type: string; subjectId: string; totalScore: number } }>()
+  for (const r of examResults) {
+    if (r.score === null) continue
+    const key = `${r.exam.id}:${r.studentId}`
+    const current = bestExamScore.get(key)
+    if (!current || r.score > current.score) {
+      bestExamScore.set(key, { studentId: r.studentId, score: r.score, exam: r.exam })
     }
   }
-  throw lastError
+
+  // 2. Graded homework submissions whose assignment fell inside the term and
+  //    is not back in draft; the best graded attempt per assignment and student.
+  const gradedHomework = await tx.submission.findMany({
+    where: {
+      status: "GRADED",
+      score: { not: null },
+      assignment: { classRoomId, status: { not: "DRAFT" }, dueDate: { gte: term.startDate, lte: term.endDate } },
+    },
+    include: { assignment: { select: { id: true, subjectId: true, maxScore: true } } },
+  })
+  const bestHomeworkScore = new Map<string, { studentId: string; score: number; assignment: { id: string; subjectId: string; maxScore: number } }>()
+  for (const s of gradedHomework) {
+    if (s.score === null) continue
+    const key = `${s.assignment.id}:${s.studentId}`
+    const current = bestHomeworkScore.get(key)
+    if (!current || s.score > current.score) {
+      bestHomeworkScore.set(key, { studentId: s.studentId, score: s.score, assignment: s.assignment })
+    }
+  }
+
+  const rows: FedRow[] = []
+  let skipped = 0
+  for (const { studentId, score, exam } of bestExamScore.values()) {
+    const classSubjectId = classSubjects.find((cs) => cs.subjectId === exam.subjectId)?.id
+    if (!classSubjectId) {
+      skipped++
+      continue
+    }
+    if (!ownSubjectIds.has(classSubjectId)) {
+      skipped++ // another teacher's subject (R3)
+      continue
+    }
+    rows.push({
+      termId: term.id,
+      classSubjectId,
+      studentId,
+      type: exam.type || "EXAM",
+      score,
+      maxScore: exam.totalScore || 100,
+      sourceKey: `exam:${exam.id}:${studentId}`,
+      enteredById,
+    })
+  }
+  for (const { studentId, score, assignment } of bestHomeworkScore.values()) {
+    const classSubjectId = classSubjects.find((cs) => cs.subjectId === assignment.subjectId)?.id
+    if (!classSubjectId) {
+      skipped++
+      continue
+    }
+    if (!ownSubjectIds.has(classSubjectId)) {
+      skipped++ // another teacher's subject (R3)
+      continue
+    }
+    rows.push({
+      termId: term.id,
+      classSubjectId,
+      studentId,
+      type: "HOMEWORK",
+      score,
+      maxScore: assignment.maxScore || 100,
+      sourceKey: `submission:${assignment.id}:${studentId}`,
+      enteredById,
+    })
+  }
+
+  // A source fed before keeps the date it first got, so feeding again does not
+  // make old grades look recent. It may sit in another term or subject when
+  // the homework's due date or subject was changed, and then it moves along.
+  const sourceKeys = rows.map((r) => r.sourceKey)
+  const before = await tx.gradeRecord.findMany({ where: { sourceKey: { in: sourceKeys } }, select: { sourceKey: true, createdAt: true } })
+  const firstFed = new Map(before.map((r) => [r.sourceKey, r.createdAt]))
+  const { count: removed } = await tx.gradeRecord.deleteMany({
+    where: {
+      OR: [
+        { sourceKey: { in: sourceKeys } },
+        // Old rows fed before sourceKey existed carry a "fed:" note.
+        {
+          termId: term.id,
+          classSubjectId: { in: [...ownSubjectIds] },
+          OR: [{ sourceKey: { not: null } }, { note: { startsWith: "fed:" } }],
+        },
+      ],
+    },
+  })
+  const now = new Date()
+  if (rows.length > 0) await tx.gradeRecord.createMany({ data: rows.map((r) => ({ ...r, createdAt: firstFed.get(r.sourceKey) ?? now })) })
+  return { fed: rows.length, exams: bestExamScore.size, homework: bestHomeworkScore.size, removed, skipped }
 }

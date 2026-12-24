@@ -197,3 +197,41 @@ it("manual grade entry still works beside the feed (same rule)", async () => {
   expect(fedRes.status).toBe(201)
   expect(fedRes.data.skipped).toBeGreaterThan(0)
 })
+
+it("the last score of a subject goes away when its exam is unpublished", async () => {
+  await feed({ termId, classRoomId })
+  expect(await db.gradeRecord.count({ where: { classSubjectId: cs2, sourceKey: { not: null } } })).toBe(1)
+  const manual = await db.gradeRecord.create({ data: { termId, classSubjectId: cs2, studentId: students[2].id, type: "QUIZ", score: 61, maxScore: 100 } })
+  await db.examResult.updateMany({ where: { examId: "exam2" }, data: { published: false } })
+  // Teacher A's feed must leave teacher B's subject alone.
+  await signInAs("TEACHER", teacherA)
+  await feed({ termId, classRoomId })
+  expect(await db.gradeRecord.count({ where: { classSubjectId: cs2, sourceKey: { not: null } } })).toBe(1)
+  await signInAs("TEACHER", teacherB)
+  const res = await feed({ termId, classRoomId })
+  expect([res.status, res.data.fed, res.data.removed]).toEqual([201, 0, 1])
+  expect(await db.gradeRecord.count({ where: { classSubjectId: cs2, sourceKey: { not: null } } })).toBe(0)
+  expect(await db.gradeRecord.findUnique({ where: { id: manual.id } })).not.toBeNull()
+  // Teacher A's rows are still there too.
+  expect(await db.gradeRecord.count({ where: { classSubjectId: cs1, sourceKey: { not: null } } })).toBeGreaterThan(0)
+})
+
+it("homework moved to the next term is fed there and leaves the old term", async () => {
+  await db.term.create({ data: { id: "term2", academicYearId: "year", name: "T2", nameAr: "T2", startDate: new Date("2027-01-01"), endDate: new Date("2027-05-31") } })
+  const key = `submission:${hw1Id}:${students[0].id}`
+  await feed({ termId, classRoomId })
+  const first = await db.gradeRecord.findUniqueOrThrow({ where: { sourceKey: key } })
+  await db.assignment.update({ where: { id: hw1Id }, data: { dueDate: new Date("2027-01-15") } })
+  const res = await feed({ termId: "term2", classRoomId })
+  expect(res.status).toBe(201)
+  const moved = await db.gradeRecord.findMany({ where: { sourceKey: key } })
+  expect(moved.map((r) => r.termId)).toEqual(["term2"])
+  // It keeps the date it first got, so it does not look like a new grade.
+  expect(moved[0].createdAt).toEqual(first.createdAt)
+})
+
+it("homework set back to draft is not fed", async () => {
+  await db.assignment.update({ where: { id: hw1Id }, data: { status: "DRAFT" } })
+  const res = await feed({ termId: "term2", classRoomId })
+  expect([res.status, res.data.fed, res.data.removed]).toEqual([201, 0, 1])
+})

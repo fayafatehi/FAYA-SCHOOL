@@ -8,7 +8,7 @@
 // a serialization conflict (P2034) — retrying those is equally safe, because
 // the whole operation re-reads current data.
 
-export async function nextReference<T>(fn: (attempt: number) => Promise<T>, attempts = 3): Promise<T> {
+export async function nextReference<T>(fn: (attempt: number) => Promise<T>, attempts = 8): Promise<T> {
   let lastError: unknown
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
