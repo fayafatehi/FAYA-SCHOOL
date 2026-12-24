@@ -3,7 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { computeNet, round2, isPayrollRunLocked } from "@/lib/payroll"
+import { computeNet, round2 } from "@/lib/payroll"
 
 const patchSchema = z.object({
   allowances: z.number().min(0).optional(),
@@ -15,11 +15,10 @@ const patchSchema = z.object({
  * allowances / deductions (hr:manage). Recomputes the net, then refreshes the
  * parent run's totals.
  *
- * R7: the run's status is re-checked and the payslip saved in ONE transaction
- * (with the run totals refreshed inside it) — a payslip can no longer be
- * saved while the run is being processed on another request: whichever
- * transaction runs first wins cleanly, and a save that would land on a
- * PROCESSED run is refused.
+ * The transaction first writes to the run's own row, and only while the run is
+ * not processed. That holds the row, so processing the run (or saving another
+ * payslip of it) waits its turn on PostgreSQL too, where only reading the
+ * status would not stop anyone. A save that comes after Process is refused.
  */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; payslipId: string }> }) {
   return handle(async () => {
@@ -33,21 +32,18 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; p
       return fail("NOT_FOUND", "Payslip not found", 404)
     }
 
-    const allowances = body.allowances ?? payslip.allowances
-    const deductions = body.deductions ?? payslip.deductions
-    const net = computeNet(payslip.basic, allowances, deductions)
-
-    // One transaction: status re-check → payslip save → totals refresh.
-    const outcome = await db.$transaction(
+    const saved = await db.$transaction(
       async (tx) => {
-        const run = await tx.payrollRun.findUnique({ where: { id }, select: { status: true } })
-        if (!run) return { code: "NOT_FOUND" as const }
-        if (isPayrollRunLocked(run.status)) return { code: "LOCKED" as const }
+        const held = await tx.payrollRun.updateMany({ where: { id, status: { not: "PROCESSED" } }, data: { processedById: null } })
+        if (held.count !== 1) return null
 
-        await tx.payslip.update({
-          where: { id: payslipId },
-          data: { allowances, deductions, net },
-        })
+        // Read again now that the run is held: another save may have changed
+        // the other figure of this payslip.
+        const current = await tx.payslip.findUniqueOrThrow({ where: { id: payslipId } })
+        const allowances = body.allowances ?? current.allowances
+        const deductions = body.deductions ?? current.deductions
+        const net = computeNet(current.basic, allowances, deductions)
+        await tx.payslip.update({ where: { id: payslipId }, data: { allowances, deductions, net } })
 
         const rows = await tx.payslip.findMany({
           where: { payrollRunId: id },
@@ -60,13 +56,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; p
             totalNet: round2(rows.reduce((sum, p) => sum + p.net, 0)),
           },
         })
-        return { code: "OK" as const }
+        return { allowances, deductions, net }
       },
       { maxWait: 10_000, timeout: 30_000 }
     )
 
-    if (outcome.code === "NOT_FOUND") return fail("NOT_FOUND", "Payroll run not found", 404)
-    if (outcome.code === "LOCKED") {
+    if (!saved) {
       return fail("VALIDATION_ERROR", "Processed payroll runs are locked — payslips cannot be adjusted", 422)
     }
 
@@ -75,10 +70,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; p
       action: "UPDATE",
       entity: "Payslip",
       entityId: payslipId,
-      meta: { payrollRunId: id, employeeId: payslip.employeeId, allowances, deductions, net },
+      meta: { payrollRunId: id, employeeId: payslip.employeeId, ...saved },
       ip: getClientIp(req),
     })
 
-    return ok({ id: payslipId, allowances, deductions, net })
+    return ok({ id: payslipId, ...saved })
   })
 }

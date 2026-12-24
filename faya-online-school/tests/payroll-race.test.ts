@@ -46,7 +46,7 @@ const editPayslip = (allowances: number) =>
 const processRun = () => call(runPATCH, "/x", { method: "PATCH", body: { action: "process" }, params: { id: runId } })
 
 it("a payslip saved while the run is being processed is refused or fully included", async () => {
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 30; round++) {
     // Reset to a DRAFT run with known figures before each race.
     await db.payrollRun.update({ where: { id: runId }, data: { status: "DRAFT", totalGross: 1100, totalNet: 1100 } })
     await db.payslip.update({ where: { id: payslipId }, data: { allowances: 100, deductions: 0, net: 1100 } })
@@ -78,4 +78,17 @@ it("a payslip saved while the run is being processed is refused or fully include
 it("a processed run still refuses direct edits, and re-processing answers 409", async () => {
   expect((await processRun()).status).toBe(409)
   expect((await editPayslip(700)).status).toBe(422)
+})
+
+it("two people changing one payslip at the same moment keep both changes", async () => {
+  for (let round = 0; round < 10; round++) {
+    await db.payrollRun.update({ where: { id: runId }, data: { status: "DRAFT", totalGross: 1100, totalNet: 1100 } })
+    await db.payslip.update({ where: { id: payslipId }, data: { allowances: 100, deductions: 0, net: 1100 } })
+    const deduct = call(payslipPATCH, "/x", { method: "PATCH", body: { deductions: 50 }, params: { id: runId, payslipId } })
+    const results = await Promise.all([editPayslip(600), deduct])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    const payslip = await db.payslip.findUniqueOrThrow({ where: { id: payslipId } })
+    expect([payslip.allowances, payslip.deductions, payslip.net]).toEqual([600, 50, 1550])
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: runId } })).totalNet).toBe(1550)
+  }
 })

@@ -80,16 +80,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       return fail("DUPLICATE", "Payroll run has already been processed", 409)
     }
 
-    // R7: the totals recompute and the status flip happen in ONE transaction,
-    // so a payslip adjusted concurrently is either fully included in the
-    // processed totals or refused by its own transactional status re-check —
-    // never half-applied.
+    // The status is changed first, by a write that only one request can win.
+    // It holds the run's row, so a payslip saved at the same moment is either
+    // already in the totals read below or refused by its own check.
     const totals = await db.$transaction(
       async (tx) => {
-        const current = await tx.payrollRun.findUnique({ where: { id }, select: { status: true } })
-        if (current?.status === "PROCESSED") {
-          return { duplicate: true as const }
-        }
+        const claimed = await tx.payrollRun.updateMany({
+          where: { id, status: { not: "PROCESSED" } },
+          data: { status: "PROCESSED", processedById: g.session.sub },
+        })
+        if (claimed.count !== 1) return { duplicate: true as const }
         const rows = await tx.payslip.findMany({
           where: { payrollRunId: id },
           select: { basic: true, allowances: true, net: true },
@@ -97,12 +97,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         const t = totalsFrom(rows)
         await tx.payrollRun.update({
           where: { id },
-          data: {
-            status: "PROCESSED",
-            processedById: g.session.sub,
-            totalGross: t.totalGross,
-            totalNet: t.totalNet,
-          },
+          data: { totalGross: t.totalGross, totalNet: t.totalNet },
         })
         return { duplicate: false as const, ...t }
       },
