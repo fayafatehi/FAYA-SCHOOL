@@ -2,6 +2,32 @@
 
 ## [Unreleased] — Fix list
 
+- **Learning helpers, batch 2 (FUT-05 batch 2 + FUT-04 batch 2, task 16):**
+  two deterministic upgrades to the assistant, still with no model calls (the
+  app holds no LLM credentials). (1) The practice quiz now learns: every graded
+  answer is stored in a new PracticeQuizAttempt table (one row per question per
+  submission; schema change — fresh databases via `prisma db push`, existing
+  ones via prisma/changes/2026-12-25-practice-attempts(.sqlite/.postgresql).sql),
+  and selection uses that memory — questions the student got WRONG last time
+  come back to the front (still interleaved weak-subject first), never-attempted
+  questions follow, and the mastered ones wait at the end; without a history
+  the batch-1 behaviour is unchanged. The chosen quiz is ordered easy → medium
+  → hard by a stable sort (unknown difficulty counts as medium), so it ramps up
+  instead of bouncing, and the response reports how many questions are being
+  re-asked (reviewCount). (2) A teacher-facing coach: GET
+  /api/v1/assistant/teacher-coach (TEACHER only, scoped to the classes they
+  teach through homeroom + class-subject, staff without an employee profile
+  and families 403) evaluates their students with the FUT-06 signals and
+  details the highest-risk ones (capped at 10, worst first) with their
+  weakest subjects and the study-coach suggested first step — the same rule
+  engine the family cards use, so a teacher sees exactly what their student
+  is being told to do next. The bilingual TeacherCoachCard sits under the
+  early-warning card in the teacher portal overview (all-clear state when
+  nothing fires; silent when the teacher has no classes). Tests: 12 new
+  (7 spaced-repetition incl. an end-to-end generate → answer-wrong → re-ask →
+  answer-right memory cycle, 5 teacher-coach incl. scoping and refusals).
+  Gates: tsc clean, lint 0 errors (40 warnings, baseline), jest 643/643
+  (78 suites), build ✓, seed ✓ on a fresh database. No new package.
 - **Achievement badges and digital portfolios (FUT-09, task 15):** gamification
   lands as three pieces. (1) Badge definitions — a school defines badges once
   (bilingual names, emoji icon, colour) with an optional auto rule
