@@ -790,6 +790,13 @@ const en = {
     filterEntity: "All entities",
     noEntries: "No audit entries",
   },
+  teacherCoach: {
+    title: "Who needs attention first",
+    allClear: "All clear",
+    allClearHint: "No difficulty signals in your classes right now.",
+    weakestSubjects: "Weakest subjects",
+    suggestedStep: "Suggested next step",
+  },
   earlyWarning: {
     title: "Early difficulty warning",
     subtitle: "Live difficulty signals from attendance, homework and grades",

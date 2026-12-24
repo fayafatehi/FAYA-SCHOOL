@@ -4,6 +4,7 @@ import { BookOpen, CalendarClock, ClipboardList, Users } from "lucide-react"
 
 import { StatCard } from "@/components/app/stat-card"
 import { EarlyWarningCard } from "@/components/app/portal/early-warning-card"
+import { TeacherCoachCard } from "@/components/app/portal/teacher-coach-card"
 import { PortalEmpty, PortalSection } from "@/components/app/portal/portal-shell"
 import { TeacherAppointments } from "@/components/app/portal/teacher-appointments"
 import { bi, timeLabel, type TeacherSummary } from "@/components/app/portal/teacher-shared"
@@ -86,6 +87,9 @@ export function TeacherOverview({
       </PortalSection>
 
       <EarlyWarningCard />
+
+      {/* FUT-04 batch 2: which students need attention first + the suggested next step */}
+      <TeacherCoachCard />
 
       <TeacherAppointments compact />
     </div>

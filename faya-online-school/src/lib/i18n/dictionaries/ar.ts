@@ -792,6 +792,13 @@ const ar: typeof en = {
     filterEntity: "جميع الكيانات",
     noEntries: "لا توجد سجلات",
   },
+  teacherCoach: {
+    title: "من يحتاج الانتباه أولًا",
+    allClear: "لا شيء يدعو للقلق",
+    allClearHint: "لا توجد إشارات صعوبة في صفوفك الآن.",
+    weakestSubjects: "أضعف المواد",
+    suggestedStep: "الخطوة المقترحة",
+  },
   earlyWarning: {
     title: "إنذار مبكر للصعوبات",
     subtitle: "إشارات فورية من الحضور والواجبات والدرجات",
