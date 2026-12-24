@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { BriefcaseBusiness, CalendarClock, ClipboardList, CreditCard, GraduationCap, PlugZap, ScrollText, UserCog, UsersRound, Webhook, type LucideIcon } from "lucide-react"
+import { BriefcaseBusiness, CalendarClock, ClipboardList, CreditCard, GraduationCap, PlugZap, ScrollText, UserCog, UserPlus, UsersRound, Webhook, type LucideIcon } from "lucide-react"
 
 import { fayaIcon } from "@/components/brand/icons"
 import { useT } from "@/components/app/locale-provider"
@@ -31,7 +31,8 @@ const NAV_ICONS = {
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "roles" | "settings" | "audit" | "portal" | "publicSite"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users"
+    | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
   permission?: string
 }
@@ -89,6 +90,7 @@ export const NAV: NavGroup[] = [
     labelKey: "gAdmin",
     items: [
       { href: "/admin/users", labelKey: "users", icon: UserCog, permission: "users:read" },
+      { href: "/admin/invitations", labelKey: "invitations", icon: UserPlus, permission: "guardians:manage" },
       { href: "/admin/roles", labelKey: "roles", icon: NAV_ICONS.security, permission: "roles:read" },
       { href: "/admin/settings", labelKey: "settings", icon: NAV_ICONS.settings, permission: "settings:read" },
       { href: "/admin/audit", labelKey: "audit", icon: ScrollText, permission: "audit:read" },

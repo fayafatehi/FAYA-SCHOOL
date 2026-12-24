@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { AlarmClock, ArrowLeft, Send } from "lucide-react"
+import { AlarmClock, ArrowLeft, CloudOff, CheckCircle2, Send } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { PortalError, PortalLoading, loadJson } from "@/components/app/portal/portal-shell"
+import { ApiError } from "@/components/app/api-client"
 import { useLocale, useT } from "@/components/app/locale-provider"
-import { pick, type ExamItem } from "@/components/app/portal/student-shared"
+import { DateText, pick, type ExamItem } from "@/components/app/portal/student-shared"
+import { readLocalAnswers, unsavedAnswers, writeLocalAnswers } from "@/lib/exam-local-copy"
 
 interface AttemptQuestion {
   id: string
@@ -22,6 +24,7 @@ interface AttemptQuestion {
 
 interface AttemptState {
   active: boolean
+  attemptId?: string
   attemptNo?: number
   startedAt?: string
   remainingSeconds?: number
@@ -42,8 +45,13 @@ interface SubmitOutcome {
 }
 
 const AUTOSAVE_MS = 15_000
+const RETRY_MS = 10_000
 
-/** Online exam delivery (Phase 6): server-owned countdown, autosave, auto-submit. */
+/**
+ * Online exam delivery (Phase 6): server-owned countdown, autosave, auto-submit.
+ * Answers the server has not confirmed are kept on the device and the student
+ * is told. Submitting sends the answers themselves, not only the request.
+ */
 export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => void }) {
   const t = useT()
   const a = t.lmsAdmin
@@ -55,27 +63,73 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
   const [error, setError] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [remaining, setRemaining] = useState<number | null>(null)
-  const [outcome, setOutcome] = useState<SubmitOutcome | null>(null)
+  const [outcome, setOutcome] = useState<SubmitOutcome | "received" | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  // Latest answers for the autosave timer, which outlives single renders.
-  const answersRef = useRef(answers)
+  const [saveFailed, setSaveFailed] = useState(false)
+  // What the server has confirmed, so the rest can be shown as not saved.
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({})
+  const [submitFailures, setSubmitFailures] = useState(0)
+  const attemptId = state?.attemptId
+  const unsaved = unsavedAnswers(answers, confirmed)
+  const unsavedCount = Object.keys(unsaved).length
+
+  // Latest values for timers, which outlive single renders.
+  const latest = useRef({ answers, confirmed })
   useEffect(() => {
-    answersRef.current = answers
-  }, [answers])
+    latest.current = { answers, confirmed }
+  }, [answers, confirmed])
+
+  // Keep the unconfirmed answers on the device.
+  useEffect(() => {
+    if (attemptId && !outcome) writeLocalAnswers(attemptId, unsavedAnswers(answers, confirmed))
+  }, [attemptId, answers, confirmed, outcome])
+
+  // Opens an attempt, putting back answers this device kept and the server lacks.
+  const open = useCallback((s: AttemptState) => {
+    const fromServer = s.answers ?? {}
+    setState(s)
+    setConfirmed(fromServer)
+    setAnswers({ ...fromServer, ...(s.attemptId ? readLocalAnswers(s.attemptId) : {}) })
+    setRemaining(s.remainingSeconds ?? (s.durationMin ?? 0) * 60)
+  }, [])
+
+  const save = useCallback(async () => {
+    const sent = latest.current.answers
+    if (Object.keys(unsavedAnswers(sent, latest.current.confirmed)).length === 0) return true
+    try {
+      await loadJson(`/api/v1/exams/${exam.id}/attempt`, { method: "PATCH", body: JSON.stringify({ answers: sent }) })
+      setConfirmed(sent)
+      setSaveFailed(false)
+      return true
+    } catch {
+      setSaveFailed(true)
+      return false
+    }
+  }, [exam.id])
 
   const submit = useCallback(async () => {
-    if (submitting) return
     setSubmitting(true)
     try {
-      const res = await loadJson<SubmitOutcome>(`/api/v1/exams/${exam.id}/attempt/submit`, { method: "POST" })
+      const res = await loadJson<SubmitOutcome>(`/api/v1/exams/${exam.id}/attempt/submit`, {
+        method: "POST",
+        body: JSON.stringify({ answers: latest.current.answers }),
+      })
+      if (attemptId) writeLocalAnswers(attemptId, {})
       setOutcome(res)
       toast.success(a.saved)
     } catch (e) {
-      toast.error((e as Error).message)
+      // An earlier try may have reached the server although its answer was lost.
+      if (submitFailures > 0 && e instanceof ApiError && e.code === "NOT_FOUND") {
+        if (attemptId) writeLocalAnswers(attemptId, {})
+        setOutcome("received")
+      } else {
+        setSubmitFailures((n) => n + 1)
+        toast.error((e as Error).message)
+      }
     } finally {
       setSubmitting(false)
     }
-  }, [exam.id, submitting, a.saved])
+  }, [exam.id, attemptId, submitFailures, a.saved])
 
   // Initial state: resume an active attempt or open the start screen.
   useEffect(() => {
@@ -84,13 +138,8 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
       try {
         const s = await loadJson<AttemptState>(`/api/v1/exams/${exam.id}/attempt`)
         if (cancelled) return
-        if (s.active && s.questions) {
-          setState(s)
-          setAnswers(s.answers ?? {})
-          setRemaining(s.remainingSeconds ?? 0)
-        } else {
-          setState(null)
-        }
+        if (s.active && s.questions) open(s)
+        else setState(null)
       } catch (e) {
         if (!cancelled) setError((e as Error).message)
       } finally {
@@ -100,34 +149,34 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
     return () => {
       cancelled = true
     }
-  }, [exam.id])
+  }, [exam.id, open])
 
-  // Countdown + auto-submit at zero.
+  // Countdown.
   useEffect(() => {
-    if (remaining === null || outcome) return
-    if (remaining <= 0) {
-      void submit()
-      return
-    }
+    if (remaining === null || remaining <= 0 || outcome) return
     const id = setTimeout(() => setRemaining((r) => (r === null ? null : r - 1)), 1000)
     return () => clearTimeout(id)
-  }, [remaining, outcome, submit])
+  }, [remaining, outcome])
 
-  // Periodic autosave.
+  // Auto-submit at zero, and again every few seconds until it arrives.
+  const timeOver = remaining !== null && remaining <= 0
   useEffect(() => {
-    if (!state?.active || outcome) return
-    const id = setInterval(async () => {
-      try {
-        await loadJson(`/api/v1/exams/${exam.id}/attempt`, {
-          method: "PATCH",
-          body: JSON.stringify({ answers: answersRef.current }),
-        })
-      } catch {
-        // save failures are non-fatal; the next tick retries
-      }
-    }, AUTOSAVE_MS)
-    return () => clearInterval(id)
-  }, [state?.active, outcome, exam.id])
+    if (!timeOver || outcome || submitting) return
+    const id = setTimeout(() => void submit(), submitFailures === 0 ? 0 : RETRY_MS)
+    return () => clearTimeout(id)
+  }, [timeOver, outcome, submitting, submitFailures, submit])
+
+  // Periodic autosave, and at once when the connection comes back.
+  useEffect(() => {
+    if (!state?.active || outcome || timeOver) return
+    const id = setInterval(() => void save(), AUTOSAVE_MS)
+    const online = () => void save()
+    window.addEventListener("online", online)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener("online", online)
+    }
+  }, [state?.active, outcome, timeOver, save])
 
   const start = async () => {
     setLoading(true)
@@ -135,23 +184,17 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
     try {
       const s = await loadJson<AttemptState>(`/api/v1/exams/${exam.id}/attempt`, { method: "POST" })
       if (!s.active || !s.questions) throw new Error(x.noExams)
-      setState(s)
-      setAnswers(s.answers ?? {})
-      setRemaining(s.remainingSeconds ?? s.durationMin! * 60)
+      open(s)
     } catch (e) {
       const msg = (e as Error).message
       if (msg.includes("already in progress")) {
         // Resume instead of failing.
         const resumed = await loadJson<AttemptState>(`/api/v1/exams/${exam.id}/attempt`).catch(() => null)
-        if (resumed?.active && resumed.questions) {
-          setState(resumed)
-          setAnswers(resumed.answers ?? {})
-          setRemaining(resumed.remainingSeconds ?? 0)
-        } else {
-          setError(msg)
-        }
+        if (resumed?.active && resumed.questions) open(resumed)
+        else setError(msg)
       } else {
-        setError(msg)
+        const code = e instanceof ApiError ? e.code : ""
+        setError(code === "EXAM_CLOSED" ? x.closed : code === "NO_ATTEMPTS_LEFT" ? x.noAttemptsLeft : msg)
       }
     } finally {
       setLoading(false)
@@ -159,15 +202,8 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
   }
 
   const saveNow = async () => {
-    try {
-      await loadJson(`/api/v1/exams/${exam.id}/attempt`, {
-        method: "PATCH",
-        body: JSON.stringify({ answers }),
-      })
-      toast.success(a.saved)
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
+    if (await save()) toast.success(a.saved)
+    else toast.error(x.notSaved)
   }
 
   if (loading) return <PortalLoading rows={3} />
@@ -179,6 +215,9 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
         <Button size="sm" variant="outline" onClick={onBack}>
           <ArrowLeft className="size-4 rtl:rotate-180" /> {t.common.back}
         </Button>
+        {outcome === "received" ? (
+          <p className="rounded-lg border p-4 text-center text-sm">{x.received}</p>
+        ) : (
         <div className="rounded-lg border p-4 text-center">
           <p className="text-muted-foreground text-sm">{a.examPublish}</p>
           <p className="mt-1 text-2xl font-bold" dir="ltr">
@@ -190,6 +229,7 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
             {outcome.status === "SUBMITTED" ? a.statPending : `${a.rcLetter}: ${outcome.grade ?? "—"}`}
           </p>
         </div>
+        )}
       </div>
     )
   }
@@ -204,6 +244,10 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
           <h3 className="text-base font-semibold">{pick(locale, exam.title, exam.titleAr)}</h3>
           <p className="text-muted-foreground mt-2 text-sm">
             <span dir="ltr">{exam.durationMin}</span> {x.minutes} · <span dir="ltr">{exam.totalScore}</span> {x.totalScore}
+          </p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            {exam.closesAt ? <>{x.closesAt}: <DateText date={exam.closesAt} time locale={locale} /> · </> : null}
+            {x.attempts}: <span dir="ltr">{exam.attemptsUsed ?? 0} / {exam.maxAttempts}</span>
           </p>
           <Button className="mt-4" onClick={start}>{a.examStart}</Button>
         </div>
@@ -230,8 +274,21 @@ export function ExamRunner({ exam, onBack }: { exam: ExamItem; onBack: () => voi
           <span className="text-muted-foreground text-xs" dir="ltr">
             {answeredCount}/{questions.length}
           </span>
+          {saveFailed && unsavedCount > 0 ? (
+            <Badge variant="destructive" data-testid="exam-not-saved"><CloudOff className="size-3" /> {x.notSavedShort}</Badge>
+          ) : (
+            <Badge variant="secondary" data-testid="exam-save-state">
+              {unsavedCount === 0 ? <CheckCircle2 className="size-3" /> : null} {unsavedCount === 0 ? x.savedShort : x.savingSoon}
+            </Badge>
+          )}
         </div>
       </div>
+
+      {(saveFailed && unsavedCount > 0) || submitFailures > 0 ? (
+        <p role="alert" className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-sm">
+          {submitFailures > 0 ? x.notSubmitted : x.notSaved}
+        </p>
+      ) : null}
 
       <ol className="space-y-3">
         {questions.map((q, i) => (

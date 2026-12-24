@@ -5,6 +5,7 @@ import path from "path"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { canReadStudent, studentAccess } from "@/lib/student-access"
 
 const ALLOWED_TYPES = ["BIRTH_CERT", "ID_CARD", "PHOTO", "PREV_REPORT", "VACCINATION", "TRANSFER_CERT", "OTHER"]
 const ALLOWED_MIMES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain"]
@@ -17,12 +18,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
-    const student = await db.student.findUnique({ where: { id }, include: { guardians: { include: { guardian: true } } } })
+    const student = await db.student.findUnique({ where: { id }, select: { id: true } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
-    if (g.session.roles.includes("PARENT") && !g.session.roles.includes("TEACHER")) {
-      const own = student.guardians.some((sg) => sg.guardian.userId === g.session.sub)
-      if (!own) return fail("FORBIDDEN", "Not your child", 403)
-    }
+    if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
 
     const docs = await db.studentDocument.findMany({
       where: { studentId: id },

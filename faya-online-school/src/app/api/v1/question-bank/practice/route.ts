@@ -6,31 +6,18 @@
 // Exam managers handle every question; a teacher handles the subjects they
 // teach. A question used in an exam cannot be turned on. Answers are left out.
 import { z } from "zod"
-import type { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import type { SessionPayload } from "@/lib/auth/session"
-import { getTeacherClassSubjects, getTeacherEmployee } from "@/lib/portal"
-import { hasPermission } from "@/lib/rbac"
-
-/** Questions this user may switch, or null when they may switch none. */
-async function manageableQuestions(session: SessionPayload): Promise<Prisma.QuestionBankWhereInput | null> {
-  if (hasPermission(session.perms, "exams:manage")) return {}
-  if (!session.roles.includes("TEACHER")) return null
-  const employee = await getTeacherEmployee(session.sub)
-  if (!employee) return null
-  const taught = await getTeacherClassSubjects(employee.id)
-  return { schoolId: employee.schoolId, subjectId: { in: taught.map((cs) => cs.subject.id) } }
-}
+import { questionScope } from "@/lib/question-bank"
 
 /** GET /api/v1/question-bank/practice */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "exams:read")
     if (isGuardFailure(g)) return g.response
-    const mine = await manageableQuestions(g.session)
+    const mine = await questionScope(g.session)
     if (!mine) return fail("FORBIDDEN", "Only teachers and exam managers can choose practice questions", 403)
 
     const rows = await db.questionBank.findMany({
@@ -58,7 +45,7 @@ export async function PATCH(req: Request) {
   return handle(async () => {
     const g = await guard(req, "exams:read")
     if (isGuardFailure(g)) return g.response
-    const mine = await manageableQuestions(g.session)
+    const mine = await questionScope(g.session)
     if (!mine) return fail("FORBIDDEN", "Only teachers and exam managers can choose practice questions", 403)
 
     const body = patchSchema.parse(await req.json())

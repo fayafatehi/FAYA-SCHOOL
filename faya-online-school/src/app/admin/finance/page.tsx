@@ -1,13 +1,14 @@
 import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { FinanceClient } from "@/components/app/finance-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function FinancePage() {
   const session = await getSession()
-  if (!session || !hasPermission(session.perms, "finance:read")) return <ForbiddenScreen />
+  if (!session || !staffHasPermission(session.roles, "finance:read")) return <ForbiddenScreen />
 
   const [students, academicYears, gradeLevels] = await Promise.all([
     db.student.findMany({

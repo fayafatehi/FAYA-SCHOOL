@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hasPermission } from "@/lib/rbac"
+import { canReadStudent, studentAccess } from "@/lib/student-access"
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
@@ -36,10 +37,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
     // Parents may only view their own children
-    if (g.session.roles.includes("PARENT") && !g.session.roles.includes("TEACHER")) {
-      const isParentOf = student.guardians.some((sg) => sg.guardian.userId === g.session.sub)
-      if (!isParentOf) return fail("FORBIDDEN", "Not your child", 403)
-    }
+    if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
 
     // Restricted medical data: only for privileged roles
     const canSeeMedical = hasPermission(g.session.perms, "students:update")
@@ -58,6 +56,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         phone: sg.guardian.phone,
         email: sg.guardian.email,
         occupation: sg.guardian.occupation,
+        hasLogin: !!sg.guardian.userId,
       })),
     })
   })

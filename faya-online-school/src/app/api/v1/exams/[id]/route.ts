@@ -6,14 +6,17 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { examPortalAccess, viewerKind, assertExamManage, studentIdForSession } from "@/lib/exams"
-import { getParentChildren, isChildOfParent } from "@/lib/portal"
+import { examPortalAccess, viewerKind, assertExamManage } from "@/lib/exams"
+import { studentsInClass } from "@/lib/exam-attempt"
+import { ownStudentIds } from "@/lib/student-access"
 
 const patchSchema = z.object({
   title: z.string().trim().min(1).max(150).optional(),
   titleAr: z.string().trim().max(150).nullable().optional(),
   type: z.enum(["QUIZ", "MIDTERM", "FINAL", "PRACTICE"]).optional(),
   examDate: z.coerce.date().optional(),
+  closesAt: z.coerce.date().optional(),
+  maxAttempts: z.number().int().min(1).max(50).optional(),
   durationMin: z.number().int().min(5).max(300).optional(),
   totalScore: z.number().int().min(1).max(1000).optional(),
   status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED", "CLOSED"]).optional(),
@@ -47,15 +50,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const canManage = await assertExamManage(session, exam)
 
     if (kind === "STUDENT" || kind === "PARENT") {
-      let studentId: string | null = null
-      if (kind === "STUDENT") {
-        studentId = await studentIdForSession(session.sub)
-        if (!studentId) return fail("FORBIDDEN", "No student profile linked", 403)
-      } else {
-        const children = await getParentChildren(session.sub)
-        if (!studentId) studentId = children[0]?.studentId ?? null
-        if (!studentId || !isChildOfParent(children, studentId)) return fail("FORBIDDEN", "Not your child", 403)
-      }
+      // The exam must belong to the student's class, or be one they already
+      // sat. A parent of several children can name one with ?studentId.
+      const own = await ownStudentIds({ sub: session.sub, roles: [kind] })
+      if (own.length === 0) return fail("FORBIDDEN", "No student profile linked", 403)
+      const asked = new URL(req.url).searchParams.get("studentId")
+      if (asked && !own.includes(asked)) return fail("FORBIDDEN", "Not your child", 403)
+      const sat = await db.examResult.findMany({ where: { examId: id, studentId: { in: own } }, select: { studentId: true } })
+      const may = [...(await studentsInClass({ sub: session.sub, roles: [kind] }, exam.classRoomId)), ...sat.map((r) => r.studentId)]
+      const studentId = asked ? may.find((m) => m === asked) : may[0]
+      if (!studentId) return fail("FORBIDDEN", "This exam is for another class", 403)
 
       // Students/parents see scheduled/published/closed exams of their class
       // (CLOSED keeps published results reachable) — attempts are gated to
@@ -67,7 +71,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         where: { examId: id, studentId },
         orderBy: { attemptNo: "desc" },
       })
-      const best = results.filter((r) => r.score !== null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0] ?? null
+      const best = results.filter((r) => r.published && r.score !== null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0] ?? null
       const active = results.find((r) => r.status === "IN_PROGRESS") ?? null
       return ok({
         exam: {
@@ -76,6 +80,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
           titleAr: exam.titleAr,
           type: exam.type,
           examDate: exam.examDate,
+          closesAt: exam.closesAt,
+          maxAttempts: exam.maxAttempts,
+          attemptsUsed: results.length,
           durationMin: exam.durationMin,
           totalScore: exam.totalScore,
           status: exam.status,
@@ -119,6 +126,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         titleAr: exam.titleAr,
         type: exam.type,
         examDate: exam.examDate,
+        closesAt: exam.closesAt,
+        maxAttempts: exam.maxAttempts,
         durationMin: exam.durationMin,
         totalScore: exam.totalScore,
         status: exam.status,
@@ -162,6 +171,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (!(await assertExamManage(g.session, exam))) return fail("FORBIDDEN", "You cannot manage this exam", 403)
 
     const body = patchSchema.parse(await req.json())
+    const closesAt = body.closesAt ?? exam.closesAt
+    if ((body.closesAt || body.examDate) && closesAt && closesAt <= (body.examDate ?? exam.examDate)) {
+      return fail("VALIDATION_ERROR", "The closing time must be after the start", 422)
+    }
     const updated = await db.exam.update({
       where: { id },
       data: {
@@ -169,6 +182,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         titleAr: body.titleAr !== undefined ? body.titleAr || null : undefined,
         type: body.type,
         examDate: body.examDate,
+        closesAt: body.closesAt,
+        maxAttempts: body.maxAttempts,
         durationMin: body.durationMin,
         totalScore: body.totalScore,
         status: body.status,

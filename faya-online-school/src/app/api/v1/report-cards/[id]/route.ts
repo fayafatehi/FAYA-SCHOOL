@@ -5,6 +5,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { ownStudentIds } from "@/lib/student-access"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
 
@@ -80,8 +81,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const isTeacher = roles.includes("TEACHER")
 
     if (roles.includes("STUDENT")) {
-      const own = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
-      if (!own || own.id !== card.studentId) return fail("FORBIDDEN", "Students can only view their own report cards", 403)
+      const own = await ownStudentIds(g.session)
+      if (!own.includes(card.studentId)) return fail("FORBIDDEN", "Students can only view their own report cards", 403)
     } else if (isTeacher && !isAdmin) {
       const employee = await getTeacherEmployee(g.session.sub)
       if (!employee) return fail("FORBIDDEN", "No employee profile linked", 403)
@@ -89,11 +90,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       const classRoomId = card.student.currentClassRoomId
       if (!classRoomId || !classIds.includes(classRoomId)) return fail("FORBIDDEN", "Student is not in one of your classes", 403)
     } else if (!isAdmin) {
-      const children = await db.studentGuardian.findMany({
-        where: { guardian: { userId: g.session.sub } },
-        select: { studentId: true },
-      })
-      if (!children.some((c) => c.studentId === card.studentId)) return fail("FORBIDDEN", "Student is not your child", 403)
+      const own = await ownStudentIds(g.session)
+      if (!own.includes(card.studentId)) return fail("FORBIDDEN", "Student is not your child", 403)
     }
 
     // Students and parents only receive published cards.

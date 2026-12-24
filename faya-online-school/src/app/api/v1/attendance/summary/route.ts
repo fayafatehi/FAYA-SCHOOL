@@ -1,16 +1,20 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 /**
  * GET /api/v1/attendance/summary?month=YYYY-MM[&classRoomId=..]
  * Per-student attendance totals for the month with attendance rate.
  * rate = (present + late) / (total - excused non-counted?) — we count
  * present + late as attended; excused excluded from the denominator.
+ * Families get their own children only.
  */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "attendance:read")
     if (isGuardFailure(g)) return g.response
+
+    const access = await studentAccess(g.session, "attendance:read")
 
     const url = new URL(req.url)
     const monthStr = url.searchParams.get("month") ?? new Date().toISOString().slice(0, 7)
@@ -22,7 +26,7 @@ export async function GET(req: Request) {
     const end = new Date(y, m, 1) // exclusive
 
     const enrollments = await db.enrollment.findMany({
-      where: { status: "ACTIVE", ...(classRoomId ? { classRoomId } : {}), classRoom: { academicYear: { isActive: true } } },
+      where: { status: "ACTIVE", studentId: studentIdFilter(access), ...(classRoomId ? { classRoomId } : {}), classRoom: { academicYear: { isActive: true } } },
       include: {
         student: { select: { id: true, studentNo: true, fullName: true, fullNameAr: true } },
         classRoom: { select: { id: true, name: true, nameAr: true, gradeLevel: { select: { level: true } } } },

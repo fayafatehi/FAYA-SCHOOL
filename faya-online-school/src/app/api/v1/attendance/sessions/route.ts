@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const saveSchema = z.object({
   classRoomId: z.string(),
@@ -19,11 +20,16 @@ const saveSchema = z.object({
     .min(1),
 })
 
-/** GET /api/v1/attendance/sessions?classRoomId=..&date=YYYY-MM-DD */
+/**
+ * GET /api/v1/attendance/sessions?classRoomId=..&date=YYYY-MM-DD
+ * Families get their own children only, and not the note about the whole class.
+ */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "attendance:read")
     if (isGuardFailure(g)) return g.response
+
+    const access = await studentAccess(g.session, "attendance:read")
 
     const url = new URL(req.url)
     const classRoomId = url.searchParams.get("classRoomId")
@@ -33,14 +39,16 @@ export async function GET(req: Request) {
     const date = new Date(`${dateStr}T00:00:00`)
 
     const roster = await db.enrollment.findMany({
-      where: { classRoomId, status: "ACTIVE" },
+      where: { classRoomId, status: "ACTIVE", studentId: studentIdFilter(access) },
       include: { student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } } },
       orderBy: { student: { fullName: "asc" } },
     })
 
+    if (!access.all && roster.length === 0) return fail("FORBIDDEN", "None of your children are in this class", 403)
+
     const session = await db.attendanceSession.findFirst({
       where: { classRoomId, date },
-      include: { records: true },
+      include: { records: { where: { studentId: studentIdFilter(access) } } },
     })
 
     return ok({
@@ -48,7 +56,7 @@ export async function GET(req: Request) {
         ? {
             id: session.id,
             status: session.status,
-            note: session.note,
+            note: access.all ? session.note : null,
             records: session.records.map((r) => ({
               studentId: r.studentId,
               status: r.status,
@@ -116,51 +124,52 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "Some students are not enrolled in this class", 422, { studentIds: notEnrolled })
     }
 
-    let session = await db.attendanceSession.findFirst({
-      where: { classRoomId: body.classRoomId, date, subjectId: null },
-    })
-    if (session) {
-      session = await db.attendanceSession.update({
-        where: { id: session.id },
-        data: {
-          takenById: takenBy?.id ?? undefined,
-          note: body.note || null,
-          status: "SUBMITTED",
-        },
+    // Everything or nothing: if one record fails, the day's roll stays as it was.
+    // Each record is updated in place, so what this form doesn't send (absence
+    // reason, approval, check-in and check-out time, note) is kept.
+    const session = await db.$transaction(async (tx) => {
+      const existing = await tx.attendanceSession.findFirst({
+        where: { classRoomId: body.classRoomId, date, subjectId: null },
+        include: { records: { select: { id: true, studentId: true, approvalStatus: true } } },
       })
-    } else {
-      session = await db.attendanceSession.create({
-        data: {
-          schoolId: classRoom.schoolId,
-          classRoomId: body.classRoomId,
-          date,
-          takenById: takenBy?.id ?? null,
-          note: body.note || null,
-          status: "SUBMITTED",
-          records: {
-            create: body.records.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note || null })),
-          },
-        },
-      })
-    }
+      const saved = existing
+        ? await tx.attendanceSession.update({
+            where: { id: existing.id },
+            data: {
+              takenById: takenBy?.id ?? undefined,
+              note: body.note === undefined ? undefined : body.note || null,
+              status: "SUBMITTED",
+            },
+          })
+        : await tx.attendanceSession.create({
+            data: {
+              schoolId: classRoom.schoolId,
+              classRoomId: body.classRoomId,
+              date,
+              takenById: takenBy?.id ?? null,
+              note: body.note || null,
+              status: "SUBMITTED",
+            },
+          })
 
-    // replace records on update, but carry over QR check-in data so student
-    // self check-ins (checkInAt / minutesLate) survive the roster submission.
-    const prior = await db.attendanceRecord.findMany({ where: { sessionId: session.id } })
-    const priorByStudent = new Map(prior.map((r) => [r.studentId, r]))
-    await db.attendanceRecord.deleteMany({ where: { sessionId: session.id } })
-    await db.attendanceRecord.createMany({
-      data: body.records.map((r) => {
-        const before = priorByStudent.get(r.studentId)
-        return {
-          sessionId: session.id,
-          studentId: r.studentId,
-          status: r.status,
-          note: r.note || null,
-          checkInAt: before?.checkInAt ?? null,
-          minutesLate: before?.minutesLate ?? null,
+      const before = new Map(existing?.records.map((r) => [r.studentId, r]))
+      for (const r of body.records) {
+        const old = before.get(r.studentId)
+        if (!old) {
+          await tx.attendanceRecord.create({
+            data: { sessionId: saved.id, studentId: r.studentId, status: r.status, note: r.note || null },
+          })
+          continue
         }
-      }),
+        // An approved absence is an excused one, whatever a roll opened before
+        // the approval still says.
+        const status = r.status === "ABSENT" && old.approvalStatus === "APPROVED" ? "EXCUSED" : r.status
+        await tx.attendanceRecord.update({
+          where: { id: old.id },
+          data: { status, note: r.note === undefined ? undefined : r.note || null },
+        })
+      }
+      return saved
     })
 
     await logAudit({

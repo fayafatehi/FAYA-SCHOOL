@@ -34,7 +34,7 @@ export function useConfirm() {
             {t.common.cancel}
           </Button>
           <Button
-            variant="destructive"
+            variant={state.confirmLabel ? "default" : "destructive"}
             onClick={async () => {
               setState((s) => ({ ...s, open: false }))
               await state.onConfirm?.()

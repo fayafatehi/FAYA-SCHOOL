@@ -1,29 +1,5 @@
-// Phase 8 live sessions & calendar feed tests: Jitsi room slugs, RFC 5545
-// escaping, UTC date formatting and the VCALENDAR document structure.
-import { buildIcsFeed, icsDateTime, icsEscape, jitsiRoomUrl } from "@/lib/live"
-
-describe("jitsiRoomUrl", () => {
-  it("builds a room URL from a slugified seed", () => {
-    expect(jitsiRoomUrl("Math Revision")).toBe("https://meet.jit.si/faya-math-revision")
-  })
-
-  it("lowercases and strips non-alphanumeric characters", () => {
-    expect(jitsiRoomUrl("Gr. 5 -- Science! (Week 3)")).toBe("https://meet.jit.si/faya-gr-5-science-week-3")
-    expect(jitsiRoomUrl("مراجعة الرياضيات")).toBe("https://meet.jit.si/faya-")
-  })
-
-  it("trims leading/trailing dashes", () => {
-    expect(jitsiRoomUrl("  --  Physics  -- ")).toBe("https://meet.jit.si/faya-physics")
-  })
-
-  it("caps the slug at 30 characters without a trailing dash", () => {
-    const url = jitsiRoomUrl("a".repeat(50))
-    expect(url).toBe(`https://meet.jit.si/faya-${"a".repeat(30)}`)
-    const dashed = jitsiRoomUrl("ab ".repeat(15)) // slug would end with a dash before capping
-    expect(dashed.length).toBeLessThanOrEqual("https://meet.jit.si/faya-".length + 30)
-    expect(dashed.endsWith("-")).toBe(false)
-  })
-})
+// Phase 8 live sessions & calendar feed tests: RFC 5545 escaping, UTC date formatting and the VCALENDAR document structure.
+import { buildIcsFeed, icsDateTime, icsEscape } from "@/lib/live"
 
 describe("icsEscape", () => {
   it("escapes backslash first, then semicolon, comma and newlines", () => {

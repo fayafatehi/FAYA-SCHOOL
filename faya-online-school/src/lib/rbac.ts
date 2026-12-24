@@ -106,6 +106,22 @@ export const PERMISSIONS: PermissionDef[] = [
 
 export const ALL_PERMISSION_KEYS = PERMISSIONS.map((p) => p.key)
 
+/** The built-in roles. */
+export const ROLES: { key: string; name: string; nameAr: string; description: string }[] = [
+  { key: "SUPER_ADMIN", name: "Super Administrator", nameAr: "مدير النظام", description: "Full platform control" },
+  { key: "SCHOOL_ADMIN", name: "School Administrator", nameAr: "مدير المدرسة", description: "School configuration and operations" },
+  { key: "PRINCIPAL", name: "Principal", nameAr: "مدير المدرسة التنفيذي", description: "Academic and administrative supervision" },
+  { key: "ACADEMIC_MANAGER", name: "Academic Manager", nameAr: "المدير الأكاديمي", description: "Curriculum and academic management" },
+  { key: "TEACHER", name: "Teacher", nameAr: "معلم", description: "Classes, lessons, attendance, grading" },
+  { key: "STUDENT", name: "Student", nameAr: "طالب", description: "Courses, homework, exams, results" },
+  { key: "PARENT", name: "Parent / Guardian", nameAr: "ولي أمر", description: "Children progress, attendance, payments" },
+  { key: "ACCOUNTANT", name: "Accountant", nameAr: "محاسب", description: "Fees, invoices, expenses, financial reports" },
+  { key: "ADMISSION_OFFICER", name: "Admission Officer", nameAr: "مسؤول القبول", description: "Applications and enrollment" },
+  { key: "HR_MANAGER", name: "HR Manager", nameAr: "مدير الموارد البشرية", description: "Staff and payroll" },
+  { key: "LIBRARIAN", name: "Librarian", nameAr: "أمين المكتبة", description: "Books and library operations" },
+  { key: "IT_SUPPORT", name: "IT Support", nameAr: "الدعم الفني", description: "Users, permissions, monitoring" },
+]
+
 /** Role -> permission keys. "*" means all permissions (Super Administrator). */
 export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   SUPER_ADMIN: "*",

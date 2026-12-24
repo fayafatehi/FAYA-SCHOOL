@@ -1,5 +1,6 @@
 import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
+import { canInvite, staffRolesToGive } from "@/lib/invitations"
 import { hasPermission } from "@/lib/rbac"
 import { StaffClient } from "@/components/app/staff-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
@@ -9,6 +10,8 @@ export default async function StaffPage() {
   const session = await getSession()
   if (!session || !hasPermission(session.perms, "staff:read")) return <ForbiddenScreen />
 
+  const mayInvite = canInvite(session.perms, "EMPLOYEE")
+  const roles = mayInvite ? await db.role.findMany({ orderBy: { key: "asc" }, select: { key: true, name: true, nameAr: true } }) : []
   const departments = await db.department.findMany({ orderBy: { name: "asc" } })
 
   return (
@@ -19,6 +22,7 @@ export default async function StaffPage() {
         update: hasPermission(session.perms, "staff:update"),
         delete: hasPermission(session.perms, "staff:delete"),
       }}
+      inviteRoles={mayInvite ? staffRolesToGive(session.roles, roles) : null}
       canHr={{
         read: hasPermission(session.perms, "hr:read"),
         manage: hasPermission(session.perms, "hr:manage"),

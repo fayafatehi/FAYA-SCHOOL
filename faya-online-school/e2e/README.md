@@ -37,6 +37,9 @@ Config (`playwright.config.ts`): one worker, `fullyParallel: false`,
 | `verify.spec.ts` | P9-04 journey 3 | API login as admin → `GET /api/v1/finance` to find a seeded payment → `GET /api/v1/print/receipt/<paymentId>` to get `docCode` → `/verify/<code>` in a **cookie-free** page shows "This document is authentic"; `/verify/doc.v1.RECEIPT.bogus.AAAA` shows "This verification code is not valid". Proves the verify page is public. |
 | `visual.spec.ts` | P9-05 | RTL/LTR checks on `/login` via the real language switcher (`aria-label="Language"`): Arabic flips `<html dir>` to `rtl`, `lang="ar"`, Arabic title "مدرسة فايا الإلكترونية" renders; English restores `ltr`. Screenshots `login-ar.png` / `login-en.png` are first-run baseline captures (asserted > 10KB, **not** `toHaveScreenshot()` comparisons — no baselines committed yet). |
 | `mobile.spec.ts` | P9-06 | Viewport 375x667: `/login`, `/portal` (parent) and `/admin` (admin) must have no horizontal overflow (`documentElement.scrollWidth <= 377`), main content renders, and the admin nav works via the `aria-label="Menu"` sheet button. Screenshots `mobile-login.png`, `mobile-portal.png`, `mobile-admin.png`. |
+| `exam-not-saved.spec.ts` | review fix 8 | A student goes offline during an exam: "Not saved" shows, answers survive a reload and go in with the submit. |
+| `setup.spec.ts` | review fix 1 | First-run setup. Skipped unless the server runs on a new empty database with `SETUP_KEY`, and `E2E_SETUP_KEY` holds the same value. |
+| `invitations.spec.ts` | review fix 7 | Staff invite a parent, who sees nothing until approved. |
 | `smoke.spec.ts`, `phase4.spec.ts`, `phase5.spec.ts` | earlier phases | Legacy suite (public site, admissions, check-in, timetable, portal role dashboards) — still part of the run. |
 
 ## Artifacts

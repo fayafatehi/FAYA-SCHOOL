@@ -4,7 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
-import { getStudentScope, getParentChildren } from "@/lib/portal"
+import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const feeTypeSchema = z.object({
   code: z.string().trim().min(1).max(10).toUpperCase(),
@@ -25,6 +25,13 @@ export async function GET(req: Request) {
     if (kind === "fee-types") {
       const feeTypes = await db.feeType.findMany({ orderBy: { code: "asc" }, include: { _count: { select: { invoiceItems: true } } } })
       return ok(feeTypes)
+    }
+
+    // Families hold finance:read for their own invoices. The school's own
+    // income and expenses are for finance staff.
+    const access = await studentAccess(g.session, "finance:read")
+    if (!access.all && (kind === "expenses" || kind === "summary")) {
+      return fail("FORBIDDEN", "Insufficient permissions", 403)
     }
 
     if (kind === "expenses") {
@@ -49,30 +56,11 @@ export async function GET(req: Request) {
     const p = parseListParams(url)
     const status = url.searchParams.get("status") ?? ""
     const studentId = url.searchParams.get("studentId") ?? ""
-
-    // Portal scoping (Phase 8 fix): STUDENT/PARENT callers see only invoices
-    // of their own student / children, even though they hold finance:read.
-    // Staff roles with finance:read are admin-family and stay unrestricted.
-    let portalStudentIds: string[] | null = null
-    if (g.session.roles.includes("STUDENT") || g.session.roles.includes("PARENT")) {
-      const ids: string[] = []
-      if (g.session.roles.includes("STUDENT")) {
-        const scope = await getStudentScope(g.session.sub)
-        if (scope) ids.push(scope.studentId)
-      }
-      if (g.session.roles.includes("PARENT")) {
-        const children = await getParentChildren(g.session.sub)
-        ids.push(...children.map((c) => c.studentId))
-      }
-      portalStudentIds = ids
-      if (portalStudentIds.length === 0) {
-        return ok({ meta: listMeta(0, p), items: [] })
-      }
-    }
+    if (studentId && !canReadStudent(access, studentId)) return fail("FORBIDDEN", "Not your child", 403)
 
     const where = {
       status: status || undefined,
-      ...(portalStudentIds ? { studentId: { in: portalStudentIds } } : { studentId: studentId || undefined }),
+      studentId: studentId || studentIdFilter(access),
       OR: p.search ? [{ invoiceNo: { contains: p.search } }, { student: { fullName: { contains: p.search } } }, { student: { studentNo: { contains: p.search } } }] : undefined,
     }
 

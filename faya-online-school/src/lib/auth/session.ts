@@ -1,6 +1,7 @@
 // Session management: signed JWT (HS256 via jose) in an httpOnly cookie.
 import { SignJWT, jwtVerify } from "jose"
 import { cookies } from "next/headers"
+import { authSecretKey } from "./secret"
 
 export const SESSION_COOKIE = "faya_session"
 export const MFA_COOKIE = "faya_mfa"
@@ -18,25 +19,17 @@ export interface SessionPayload {
   [key: string]: unknown
 }
 
-function secretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET missing or too short (min 32 chars)")
-  }
-  return new TextEncoder().encode(secret)
-}
-
 export async function signSession(payload: SessionPayload): Promise<string> {
   return new SignJWT({ ...payload, typ: "session" })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_HOURS}h`)
-    .sign(secretKey())
+    .sign(authSecretKey())
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey())
+    const { payload } = await jwtVerify(token, authSecretKey())
     if (payload.typ !== "session") return null
     return payload as unknown as SessionPayload
   } catch {
@@ -49,12 +42,12 @@ export async function signMfaToken(userId: string): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${MFA_MINUTES}m`)
-    .sign(secretKey())
+    .sign(authSecretKey())
 }
 
 export async function verifyMfaToken(token: string): Promise<string | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey())
+    const { payload } = await jwtVerify(token, authSecretKey())
     if (payload.typ !== "mfa") return null
     return String(payload.sub)
   } catch {

@@ -82,6 +82,14 @@ export function StudentExams() {
                       <Badge variant="info">
                         {e.totalScore}: <span dir="ltr">{ex.totalScore}</span>
                       </Badge>
+                      {ex.closesAt ? (
+                        <Badge variant={new Date(ex.closesAt) <= new Date() ? "secondary" : "outline"}>
+                          {e.closesAt}: <DateText date={ex.closesAt} time locale={locale} />
+                        </Badge>
+                      ) : null}
+                      <Badge variant="outline">
+                        {e.attempts}: <span dir="ltr">{ex.attemptsUsed ?? 0} / {ex.maxAttempts}</span>
+                      </Badge>
                       <Button size="sm" onClick={() => setActiveExam(ex)}>
                         <LogIn className="size-3.5" /> {t.lmsAdmin.examStart}
                       </Button>

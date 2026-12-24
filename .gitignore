@@ -2,3 +2,7 @@ skills/
 node_modules/
 db/backups/
 pg-embed/
+
+# Each computer has its own settings and database.
+.env
+db/custom.db

@@ -1,13 +1,14 @@
 import { db } from "@/lib/prisma"
 import { getSession } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { LmsClient } from "@/components/app/lms-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 /** Phase 6: LMS & examinations administration (courses, question bank, exams, grading, report cards). */
 export default async function LmsPage() {
   const session = await getSession()
-  if (!session || !hasPermission(session.perms, "lms:read")) return <ForbiddenScreen />
+  if (!session || !staffHasPermission(session.roles, "lms:read")) return <ForbiddenScreen />
 
   const [classes, subjects, terms] = await Promise.all([
     db.classRoom
