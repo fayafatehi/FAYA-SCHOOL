@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { useConfirm } from "@/components/app/confirm"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
+import { TimetableSuggest } from "@/components/app/timetable-suggest"
 import { SCHOOL_DAYS } from "@/lib/timetable"
 
 interface ClassOption {
@@ -34,6 +35,7 @@ interface ClassSubjectOption {
   teacherId: string | null
   teacherName: string | null
   teacherNameAr: string | null
+  weeklyHours: number
 }
 interface SlotRow {
   id: string
@@ -363,6 +365,10 @@ export function TimetableClient({
       </Dialog>
 
       {confirmDialog}
+
+      {canManage && (
+        <TimetableSuggest classes={classes} classSubjects={classSubjects} onSaved={load} />
+      )}
     </div>
   )
 }

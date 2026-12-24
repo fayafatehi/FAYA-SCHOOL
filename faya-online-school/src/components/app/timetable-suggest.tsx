@@ -1,0 +1,380 @@
+"use client"
+
+import { useState } from "react"
+import { Wand2, Plus, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { useT, useLocale } from "@/components/app/locale-provider"
+import { apiRequest } from "@/components/app/api-client"
+import { SCHOOL_DAYS } from "@/lib/timetable"
+import type { SuggestSlot, SuggestUnplaced } from "@/lib/timetable-suggest"
+
+interface ClassOption {
+  id: string
+  name: string
+  nameAr: string
+}
+interface ClassSubjectOption {
+  id: string
+  classRoomId: string
+  subjectName: string
+  subjectNameAr: string
+  teacherName: string | null
+  weeklyHours: number
+}
+interface SlotRow {
+  id: string
+  dayOfWeek: number
+  startTime: string
+  endTime: string
+  room: string | null
+  subject: string
+  subjectAr: string
+}
+
+/**
+ * FUT-08 part 1 — suggest a timetable by fixed rules for one or more
+ * classes. The suggestion shows beside the present timetable; nothing is
+ * saved until staff confirm, and the save re-checks every clash and refuses
+ * with a clear message when the timetable changed meanwhile.
+ */
+export function TimetableSuggest({
+  classes,
+  classSubjects,
+  onSaved,
+}: {
+  classes: ClassOption[]
+  classSubjects: ClassSubjectOption[]
+  onSaved?: () => void
+}) {
+  const t = useT()
+  const { locale } = useLocale()
+  const s = t.timetableSuggest
+  const tt = t.timetable
+
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [days, setDays] = useState<Set<number>>(new Set(SCHOOL_DAYS))
+  const [periods, setPeriods] = useState([
+    { startTime: "08:00", endTime: "08:45" },
+    { startTime: "08:55", endTime: "09:40" },
+    { startTime: "09:50", endTime: "10:35" },
+  ])
+  const [lessons, setLessons] = useState<Record<string, string>>({})
+  const [suggesting, setSuggesting] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<{
+    slots: SuggestSlot[]
+    unplaced: SuggestUnplaced[]
+    signature: string
+    currentByClass: Record<string, SlotRow[]>
+  } | null>(null)
+
+  const dayName = (d: number) => tt[`days${d}` as keyof typeof tt] as string
+  const nameOf = (c: ClassOption) => (locale === "ar" ? c.nameAr : c.name)
+
+  const chosenSubjects = classSubjects.filter((cs) => chosen.has(cs.classRoomId))
+  const classNameOf = (id: string) => {
+    const c = classes.find((x) => x.id === id)
+    return c ? nameOf(c) : id
+  }
+
+  function toggle<T>(set: Set<T>, value: T, setter: (v: Set<T>) => void) {
+    const next = new Set(set)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    setter(next)
+  }
+
+  async function suggest() {
+    if (chosen.size === 0) return
+    setSuggesting(true)
+    try {
+      const data = await apiRequest<{
+        slots: SuggestSlot[]
+        unplaced: SuggestUnplaced[]
+        signature: string
+      }>("/api/v1/timetable/suggest", {
+        method: "POST",
+        body: JSON.stringify({
+          classRoomIds: [...chosen],
+          days: [...days],
+          periods,
+          requirements: chosenSubjects.map((cs) => ({
+            classSubjectId: cs.id,
+            lessonsPerWeek: parseInt(lessons[cs.id] ?? "", 10) || cs.weeklyHours || 1,
+            room: "",
+          })),
+        }),
+      })
+      // The present timetable of every chosen class, for the side-by-side view.
+      const currentByClass: Record<string, SlotRow[]> = {}
+      await Promise.all(
+        [...chosen].map(async (classRoomId) => {
+          const rows = await apiRequest<{ items: SlotRow[] }>(`/api/v1/timetable?classRoomId=${classRoomId}`)
+          currentByClass[classRoomId] = rows.items
+        })
+      )
+      setResult({ ...data, currentByClass })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  async function save() {
+    if (!result) return
+    setSaving(true)
+    try {
+      const data = await apiRequest<{ saved: number }>("/api/v1/timetable/save-suggestion", {
+        method: "POST",
+        body: JSON.stringify({ slots: result.slots, signature: result.signature, classRoomIds: [...chosen] }),
+      })
+      toast.success(`${s.saved}: ${data.saved}`)
+      setResult(null)
+      onSaved?.()
+    } catch (err) {
+      // 409 TIMETABLE_CHANGED / TIMETABLE_CLASH: the timetable moved under
+      // the suggestion — staff must suggest again against the new state.
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      setResult(null)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const unplacedReason = (r: SuggestUnplaced) =>
+    r.reason === "TOO_FEW_PERIODS" ? s.reasonTooFew : r.reason === "TIME_LIMIT" ? s.reasonTime : s.reasonNoSlot
+
+  const slotCard = (key: string, subject: string, start: string, end: string, room: string | null) => (
+    <div key={key} className="rounded-md border px-2.5 py-2">
+      <div className="flex items-baseline justify-between gap-2" dir="ltr">
+        <span className="font-mono text-xs font-semibold">
+          {start}–{end}
+        </span>
+        {room && <span className="text-muted-foreground text-xs">{room}</span>}
+      </div>
+      <div className="mt-0.5 truncate text-sm font-medium">{subject}</div>
+    </div>
+  )
+
+  return (
+    <Card data-testid="timetable-suggest">
+      <CardContent className="pt-6">
+        <div className="mb-4 flex items-center gap-2">
+          <Wand2 className="text-primary size-4" />
+          <div>
+            <h2 className="font-display text-base font-semibold">{s.title}</h2>
+            <p className="text-muted-foreground text-xs">{s.subtitle}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-4">
+          <div className="space-y-1.5">
+            <Label>{s.chooseClasses}</Label>
+            <div className="flex flex-wrap gap-2">
+              {classes.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggle(chosen, c.id, setChosen)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs ${chosen.has(c.id) ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`}
+                >
+                  {nameOf(c)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>{s.chooseDays}</Label>
+              <div className="flex flex-wrap gap-2">
+                {SCHOOL_DAYS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => toggle(days, d, setDays)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs ${days.has(d) ? "border-primary bg-primary/5 font-medium" : "text-muted-foreground"}`}
+                  >
+                    {dayName(d)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {s.periods} <span className="text-muted-foreground text-xs">({s.periodsHint})</span>
+              </Label>
+              <div className="space-y-1.5">
+                {periods.map((p, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      type="time"
+                      dir="ltr"
+                      aria-label={`${s.periods} ${i + 1} — ${tt.startTime}`}
+                      className="w-28"
+                      value={p.startTime}
+                      onChange={(e) => setPeriods((ps) => ps.map((x, j) => (j === i ? { ...x, startTime: e.target.value } : x)))}
+                    />
+                    <span className="text-muted-foreground">–</span>
+                    <Input
+                      type="time"
+                      dir="ltr"
+                      aria-label={`${s.periods} ${i + 1} — ${tt.endTime}`}
+                      className="w-28"
+                      value={p.endTime}
+                      onChange={(e) => setPeriods((ps) => ps.map((x, j) => (j === i ? { ...x, endTime: e.target.value } : x)))}
+                    />
+                    {periods.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t.common.delete}
+                        onClick={() => setPeriods((ps) => ps.filter((_, j) => j !== i))}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <Button type="button" variant="outline" size="sm" onClick={() => setPeriods((ps) => [...ps, { startTime: "11:00", endTime: "11:45" }])}>
+                  <Plus className="size-3.5" /> {s.addPeriod}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {chosenSubjects.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>{s.lessonsPerWeek}</Label>
+              <div className="grid gap-2 md:grid-cols-2">
+                {chosenSubjects.map((cs) => (
+                  <div key={cs.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">{locale === "ar" ? cs.subjectNameAr : cs.subjectName}</div>
+                      <div className="text-muted-foreground truncate text-xs">
+                        {classNameOf(cs.classRoomId)}
+                        {cs.teacherName ? ` · ${cs.teacherName}` : ""}
+                      </div>
+                    </div>
+                    <Input
+                      type="number"
+                      dir="ltr"
+                      min={0}
+                      max={30}
+                      className="w-20"
+                      aria-label={`${s.lessonsPerWeek}: ${locale === "ar" ? cs.subjectNameAr : cs.subjectName}`}
+                      value={lessons[cs.id] ?? String(cs.weeklyHours || 1)}
+                      onChange={(e) => setLessons((l) => ({ ...l, [cs.id]: e.target.value }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <Button onClick={suggest} disabled={suggesting || chosen.size === 0 || periods.length === 0}>
+              {suggesting ? t.common.loading : s.suggest}
+            </Button>
+          </div>
+        </div>
+
+        {result && (
+          <div className="mt-6 space-y-4" data-testid="timetable-suggestion">
+            <p className="text-muted-foreground text-xs">{s.replaces}</p>
+
+            {[...chosen].map((classRoomId) => {
+              const suggested = result.slots.filter((x) => x.classRoomId === classRoomId)
+              const current = result.currentByClass[classRoomId] ?? []
+              return (
+                <div key={classRoomId} className="space-y-2">
+                  <h3 className="text-sm font-semibold">{classNameOf(classRoomId)}</h3>
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div>
+                      <div className="text-muted-foreground mb-1 text-xs font-medium uppercase">{s.current}</div>
+                      {current.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">{tt.noSlots}</p>
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                          {SCHOOL_DAYS.map((day) => (
+                            <div key={day} className="rounded-lg border p-2">
+                              <div className="bg-muted/60 mb-1.5 rounded px-2 py-1 text-xs font-semibold">{dayName(day)}</div>
+                              <div className="space-y-1.5">
+                                {current
+                                  .filter((x) => x.dayOfWeek === day)
+                                  .map((x) => slotCard(x.id, locale === "ar" ? x.subjectAr : x.subject, x.startTime, x.endTime, x.room))}
+                                {current.filter((x) => x.dayOfWeek === day).length === 0 && <div className="text-muted-foreground text-xs">—</div>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground mb-1 text-xs font-medium uppercase">{s.suggested}</div>
+                      {suggested.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">{tt.noSlots}</p>
+                      ) : (
+                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                          {[...days].sort((a, b) => a - b).map((day) => (
+                            <div key={day} className="rounded-lg border border-dashed p-2">
+                              <div className="bg-muted/60 mb-1.5 rounded px-2 py-1 text-xs font-semibold">{dayName(day)}</div>
+                              <div className="space-y-1.5">
+                                {suggested
+                                  .filter((x) => x.dayOfWeek === day)
+                                  .map((x, i) => {
+                                    const cs = chosenSubjects.find((c) => c.id === x.classSubjectId)
+                                    return slotCard(`${x.classSubjectId}-${i}`, cs ? (locale === "ar" ? cs.subjectNameAr : cs.subjectName) : x.classSubjectId, x.startTime, x.endTime, x.room)
+                                  })}
+                                {suggested.filter((x) => x.dayOfWeek === day).length === 0 && <div className="text-muted-foreground text-xs">—</div>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+
+            <div className="space-y-1.5">
+              <Label>{s.unplaced}</Label>
+              {result.unplaced.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{s.unplacedNone}</p>
+              ) : (
+                <ul className="space-y-1" data-testid="timetable-unplaced">
+                  {result.unplaced.map((u) => (
+                    <li key={u.classSubjectId} className="flex flex-wrap items-center gap-2 text-sm">
+                      <Badge variant="warning">{unplacedReason(u)}</Badge>
+                      <span>
+                        {u.subjectName} · {classNameOf(u.classRoomId)} — {u.placed}/{u.wanted}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <Button onClick={save} disabled={saving}>
+                {saving ? t.common.saving : s.save}
+              </Button>
+              <Button variant="outline" onClick={() => setResult(null)}>
+                {s.discard}
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
