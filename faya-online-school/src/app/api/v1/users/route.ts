@@ -1,10 +1,11 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle, parseListParams, listMeta } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hashPassword } from "@/lib/auth/password"
 import { ROLE_PERMISSIONS } from "@/lib/rbac"
+import { roleChangeProblem } from "@/lib/role-rules"
 
 const createSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
@@ -75,6 +76,8 @@ export async function POST(req: Request) {
 
     const validRoles = body.roleKeys.filter((k) => k in ROLE_PERMISSIONS)
     if (validRoles.length === 0) return ok(null, 422)
+    const problem = roleChangeProblem(g.session, null, [], validRoles)
+    if (problem) return fail("FORBIDDEN", problem, 403)
 
     const roleRecords = await db.role.findMany({ where: { key: { in: validRoles } } })
 

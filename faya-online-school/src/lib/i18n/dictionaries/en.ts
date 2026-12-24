@@ -587,6 +587,8 @@ const en = {
     fullNameAr: "Full name (Arabic)",
     roles: "Roles",
     assignRoles: "Assign roles",
+    ownRolesHint: "You cannot change your own roles.",
+    roleLimitHint: "You can only add roles that do no more than your own. Use an invitation from the student or staff page for student, parent and teacher logins.",
     lastLogin: "Last sign-in",
     mfa: "MFA",
     mfaOn: "Enabled",

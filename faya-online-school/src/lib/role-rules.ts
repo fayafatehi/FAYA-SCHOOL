@@ -1,0 +1,36 @@
+// Who may change whose roles and account.
+//  - Only a Super Administrator may touch a Super Administrator's account.
+//  - Nobody changes their own roles.
+//  - Nobody hands out a role that can do more than they can themselves.
+import { hasPermission, resolveRolePerms } from "@/lib/rbac"
+
+type Actor = { sub: string; roles: string[] }
+
+export const SUPER_ADMIN = "SUPER_ADMIN"
+
+/** True when the actor holds every permission the role gives. */
+export function canGrantRole(actorRoles: string[], roleKey: string): boolean {
+  if (actorRoles.includes(SUPER_ADMIN)) return true
+  if (roleKey === SUPER_ADMIN) return false
+  const own = resolveRolePerms(actorRoles)
+  return resolveRolePerms([roleKey]).every((permission) => hasPermission(own, permission))
+}
+
+/** Reason this account may not be edited by the actor, or null. */
+export function accountEditProblem(actor: Actor, targetRoles: string[]): string | null {
+  if (targetRoles.includes(SUPER_ADMIN) && !actor.roles.includes(SUPER_ADMIN)) {
+    return "Only a super administrator can change this account"
+  }
+  return null
+}
+
+/** Reason the role change is not allowed, or null. Keeping the same roles is fine. */
+export function roleChangeProblem(actor: Actor, targetUserId: string | null, currentRoles: string[], nextRoles: string[]): string | null {
+  const added = nextRoles.filter((r) => !currentRoles.includes(r))
+  const removed = currentRoles.filter((r) => !nextRoles.includes(r))
+  if (added.length === 0 && removed.length === 0) return null
+  if (targetUserId === actor.sub) return "You cannot change your own roles"
+  const tooStrong = added.filter((r) => !canGrantRole(actor.roles, r))
+  if (tooStrong.length > 0) return `You cannot give a role that can do more than your own: ${tooStrong.join(", ")}`
+  return null
+}
