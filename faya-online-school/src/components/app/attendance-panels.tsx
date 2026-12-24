@@ -373,9 +373,9 @@ export function AttendanceAnalyticsPanel({ classes, canExport }: { classes: { id
   const base = t.attendance
   const { locale } = useLocale()
 
-  const defaultFrom = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10)
-  const [from, setFrom] = useState(defaultFrom)
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10))
+  const [today] = useState(() => Date.now())
+  const [from, setFrom] = useState(() => new Date(today - 29 * 86_400_000).toISOString().slice(0, 10))
+  const [to, setTo] = useState(() => new Date(today).toISOString().slice(0, 10))
   const [classId, setClassId] = useState("all")
   const [data, setData] = useState<AnalyticsPayload | null>(null)
   const [loading, setLoading] = useState(false)
