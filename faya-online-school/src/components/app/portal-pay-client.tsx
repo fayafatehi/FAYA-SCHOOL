@@ -52,11 +52,14 @@ export function PortalPayClient({
   locale,
   invoices,
   intents,
+  cardEnabled = false,
 }: {
   dict: Dictionary
   locale: string
   invoices: InvoiceRow[]
   intents: IntentRow[]
+  /** Fix task 3: the card option renders only with a real gateway connected. */
+  cardEnabled?: boolean
 }) {
   const op = dict.onlinePay
   const router = useRouter()
@@ -64,6 +67,9 @@ export function PortalPayClient({
   const [method, setMethod] = useState<(typeof METHODS)[number]>("BANK_TRANSFER")
   const [amount, setAmount] = useState("")
   const [reference, setReference] = useState("")
+  // CARD is hidden until a real gateway is connected; the intents API
+  // rejects card intents without one as well.
+  const methods = METHODS.filter((m) => m !== "CARD" || cardEnabled)
   const [busy, setBusy] = useState(false)
 
   const methodLabel = useMemo(
@@ -202,7 +208,7 @@ export function PortalPayClient({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {METHODS.map((m) => (
+                    {methods.map((m) => (
                       <SelectItem key={m} value={m}>
                         {methodLabel[m]}
                       </SelectItem>

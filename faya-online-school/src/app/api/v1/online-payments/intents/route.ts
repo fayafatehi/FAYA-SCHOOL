@@ -9,6 +9,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { getParentChildren } from "@/lib/portal"
+import { isRealGatewayConnected } from "@/lib/finance-extras"
 import type { SessionPayload } from "@/lib/auth/session"
 
 const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
@@ -61,14 +62,18 @@ async function scopedStudentIds(session: SessionPayload, portal: boolean): Promi
   return []
 }
 
-/** Reads the configured provider from the "finance.gateway" setting. */
-async function gatewayProvider(): Promise<"MANUAL" | "HTTP"> {
+/** Reads the full gateway config from the "finance.gateway" setting. */
+async function gatewayConfig(): Promise<{ provider: "MANUAL" | "HTTP"; gatewayUrl?: string; apiKey?: string }> {
   const setting = await db.setting.findUnique({ where: { key: GATEWAY_SETTINGS_KEY } })
   try {
-    const parsed = JSON.parse(setting?.value ?? "{}") as { provider?: string }
-    return parsed.provider === "HTTP" ? "HTTP" : "MANUAL"
+    const parsed = (JSON.parse(setting?.value ?? "{}") ?? {}) as { provider?: string; gatewayUrl?: string; apiKey?: string }
+    return {
+      provider: parsed.provider === "HTTP" ? "HTTP" : "MANUAL",
+      gatewayUrl: parsed.gatewayUrl,
+      apiKey: parsed.apiKey,
+    }
   } catch {
-    return "MANUAL"
+    return { provider: "MANUAL" }
   }
 }
 
@@ -154,6 +159,15 @@ export async function POST(req: Request) {
     if (!access.ok) return access.response
 
     const body = createSchema.parse(await req.json())
+
+    // Fix task 3: card intents require a REAL gateway (HTTP provider with
+    // URL + API key) — bank details alone never enable card payments. The
+    // gate runs right after parsing, before any invoice work.
+    const gateway = await gatewayConfig()
+    if (body.method === "CARD" && !isRealGatewayConnected(gateway)) {
+      return fail("VALIDATION_ERROR", "Card payments are not available — no payment gateway is connected", 422)
+    }
+
     const studentIds = await scopedStudentIds(access.session, access.portal)
     if (studentIds !== null && studentIds.length === 0) {
       return fail("FORBIDDEN", "No student linked to this account", 403)
@@ -180,9 +194,9 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "Payment intent exceeds the remaining due", 422, { remaining: Math.max(0, remaining) })
     }
 
-    const provider = (await gatewayProvider()) === "HTTP" && body.method === "CARD" ? "HTTP" : "MANUAL"
     // HTTP card intents are handed to the external gateway; manual ones wait
     // for the finance office to check the transfer reference.
+    const provider = gateway.provider === "HTTP" && body.method === "CARD" ? "HTTP" : "MANUAL"
     const status = provider === "HTTP" ? "PENDING" : "AWAITING_CONFIRMATION"
 
     const intent = await db.paymentIntent.create({

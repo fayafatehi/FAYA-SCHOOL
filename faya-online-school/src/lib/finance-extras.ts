@@ -50,3 +50,17 @@ export function splitMissingFees(
   }
   return { targets, skippedStudentIds }
 }
+
+/**
+ * A "real" card gateway is connected only when the finance.gateway setting
+ * selects the HTTP provider AND carries a gateway URL and an API key (fix
+ * task 3): bank details alone (MANUAL) never enable card payments.
+ */
+export function isRealGatewayConnected(cfg: {
+  provider?: string | null
+  gatewayUrl?: string | null
+  apiKey?: string | null
+} | null | undefined): boolean {
+  if (!cfg) return false
+  return cfg.provider === "HTTP" && !!cfg.gatewayUrl && !!cfg.apiKey
+}

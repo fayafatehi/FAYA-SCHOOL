@@ -2,6 +2,12 @@
 
 ## [Unreleased] — Fix list
 
+- **Card payments hidden without a real gateway (fix task 3):** the family
+  pay dialog offers card only when the finance.gateway setting is a real HTTP
+  gateway (URL + API key); the intents API rejects card intents with 422 as
+  well. With a gateway configured the option appears; the seed's bank-details
+  config keeps card hidden. Tests: 5 unit tests + e2e (config flip and
+  restore verified).
 - **Payslips lock when the payroll run is processed (fix task 2):** adjusting
   a payslip on a PROCESSED run is rejected by the API (422) and the HR UI
   renders those payslips read-only with a bilingual lock notice. Tests:
