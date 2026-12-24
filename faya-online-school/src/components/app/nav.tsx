@@ -31,7 +31,7 @@ const NAV_ICONS = {
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users"
     | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
   /** One permission, or several of which ANY one is enough (R5: same rule as the page gate). */
@@ -62,6 +62,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/academics", labelKey: "academics", icon: NAV_ICONS.courses, permission: "academic:read" },
       { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
       { href: "/admin/attendance", labelKey: "attendance", icon: NAV_ICONS.attendance, permission: "attendance:read" },
+      { href: "/admin/achievements", labelKey: "achievements", icon: NAV_ICONS.homework, permission: ["academic:read", "portfolio:manage"] },
       { href: "/admin/lms", labelKey: "lms", icon: NAV_ICONS.homework, permission: ["lms:read", "exams:manage", "grades:manage"] },
     ],
   },
