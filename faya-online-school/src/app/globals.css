@@ -1,58 +1,80 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./fonts.css";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * FAYA brand tokens (from faya-tokens.css):
- * teal #0B4F4A · saffron #F2AE1C · ink #14232B · mist #EEF3F2 · paper #FFFFFF · danger #A62B1F
+ * FAYA design tokens, light and dark. Rules for using them: docs/DESIGN_SYSTEM.md.
+ * Teal leads and saffron points. Saffron always carries ink text.
  * Display: Alexandria · Body: IBM Plex Sans Arabic
  * Radius: controls 8px, cards 12px · control height 44px
  */
 :root {
   --faya-teal: #0B4F4A;
+  --faya-teal-hover: #17655F;
+  --faya-teal-deep: #083B37;
   --faya-saffron: #F2AE1C;
+  --faya-saffron-hover: #E09C0B;
+  --faya-dawn: #FBE7B8;
   --faya-ink: #14232B;
-  --faya-mist: #EEF3F2;
   --faya-paper: #FFFFFF;
+  --faya-mist: #EEF3F2;
   --faya-danger: #A62B1F;
 
+  --font-display: Alexandria, "Segoe UI", Tahoma, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+
   --radius: 0.75rem;
-  --background: #FAF9F5;
+  --shadow-menu: 0 12px 32px rgba(8, 30, 28, 0.22);
+
+  --background: #EEF3F2;
   --foreground: #14232B;
   --card: #FFFFFF;
   --card-foreground: #14232B;
   --popover: #FFFFFF;
   --popover-foreground: #14232B;
   --primary: #0B4F4A;
+  --primary-hover: #17655F;
   --primary-foreground: #FFFFFF;
-  --secondary: #EEF3F2;
+  --secondary: #E0E9E7;
   --secondary-foreground: #0B4F4A;
-  --muted: #EEF3F2;
-  --muted-foreground: #5C6F6C;
-  --accent: #EEF3F2;
+  --muted: #E0E9E7;
+  --muted-foreground: #4E6268;
+  --accent: #E0E9E7;
   --accent-foreground: #0B4F4A;
   --destructive: #A62B1F;
   --destructive-foreground: #FFFFFF;
-  --border: #DFE7E5;
-  --input: #D6E0DE;
+  --destructive-text: #A62B1F;
+  --success-soft: #D9EEE9;
+  --success-text: #0B4F4A;
+  --warning-soft: #FBE7B8;
+  --warning-text: #5C3B00;
+  --danger-soft: #FBE4E0;
+  --danger-text: #8A2118;
+  --info-soft: #E1EDF7;
+  --info-text: #1F4E79;
+  --border: #CBD8D5;
+  --input: #6B8085;
   --ring: #0B4F4A;
   --chart-1: #0B4F4A;
-  --chart-2: #F2AE1C;
-  --chart-3: #2A9D8F;
+  --chart-2: #C07F00;
+  --chart-3: #2A8C80;
   --chart-4: #A62B1F;
   --chart-5: #5C6F6C;
   --sidebar: #0B4F4A;
   --sidebar-foreground: #D9E6E3;
   --sidebar-primary: #F2AE1C;
   --sidebar-primary-foreground: #14232B;
-  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent: #17655F;
   --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-active: #083B37;
   --sidebar-border: rgba(255, 255, 255, 0.14);
   --sidebar-ring: #F2AE1C;
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0C1517;
   --foreground: #E6EFEC;
   --card: #122224;
@@ -60,18 +82,28 @@
   --popover: #122224;
   --popover-foreground: #E6EFEC;
   --primary: #35B3A5;
+  --primary-hover: #5CC9BC;
   --primary-foreground: #04211F;
   --secondary: #1A2C2B;
   --secondary-foreground: #CFE0DC;
   --muted: #1A2C2B;
-  --muted-foreground: #93A9A5;
+  --muted-foreground: #A3B7B3;
   --accent: #1A2C2B;
   --accent-foreground: #CFE0DC;
   --destructive: #E2574A;
-  --destructive-foreground: #FFFFFF;
-  --border: #24403F;
-  --input: #2C4A49;
-  --ring: #35B3A5;
+  --destructive-foreground: #0C1517;
+  --destructive-text: #F0766A;
+  --success-soft: #17383A;
+  --success-text: #CFE0DC;
+  --warning-soft: #3D3010;
+  --warning-text: #FBE7B8;
+  --danger-soft: #3A1A17;
+  --danger-text: #FFC4BB;
+  --info-soft: #152B3D;
+  --info-text: #B9D9F5;
+  --border: #2C4A49;
+  --input: #6F8C88;
+  --ring: #F2AE1C;
   --chart-1: #35B3A5;
   --chart-2: #F2AE1C;
   --chart-3: #8AD5CB;
@@ -81,8 +113,9 @@
   --sidebar-foreground: #C3D6D2;
   --sidebar-primary: #F2AE1C;
   --sidebar-primary-foreground: #14232B;
-  --sidebar-accent: rgba(255, 255, 255, 0.07);
+  --sidebar-accent: #17383A;
   --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-active: #0B4F4A;
   --sidebar-border: rgba(255, 255, 255, 0.1);
   --sidebar-ring: #F2AE1C;
 }
@@ -104,6 +137,17 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  /* Red text needs a lighter red than red buttons do in dark mode. */
+  --text-color-destructive: var(--destructive-text);
+  --color-primary-hover: var(--primary-hover);
+  --color-success-soft: var(--success-soft);
+  --color-success-text: var(--success-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-text: var(--warning-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-text: var(--danger-text);
+  --color-info-soft: var(--info-soft);
+  --color-info-text: var(--info-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -118,30 +162,44 @@
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display), var(--font-body), sans-serif;
+  --radius-xl: var(--radius);
+  --shadow-menu: var(--shadow-menu);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-body);
   }
-  h1, h2, h3, .font-display {
-    font-family: var(--font-display), var(--font-body), sans-serif;
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  /* On teal the focus ring is saffron. */
+  .bg-sidebar {
+    --ring: var(--sidebar-ring);
   }
   /* Comfortable Arabic line height */
   [dir="rtl"] body {
     line-height: 1.8;
+  }
+  /* Arabic is never letter-spaced. */
+  [dir="rtl"] * {
+    letter-spacing: 0 !important;
   }
 }
 
@@ -167,5 +225,12 @@
     inset-inline-start: 0;
     top: 0;
     width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
