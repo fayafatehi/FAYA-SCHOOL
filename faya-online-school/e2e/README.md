@@ -17,10 +17,17 @@ installs just the chromium headless shell).
 ## Run
 
 ```bash
-npx playwright test          # whole suite
+npx playwright test          # whole suite (two projects: chromium desktop + mobile Pixel 7)
 npx playwright test e2e/auth.spec.ts   # one file
 npx playwright show-report   # (only if a report was produced)
 ```
+
+**When the dev server is already running, set `E2E_NO_WEBSERVER=1`** — this skips
+Playwright's own `webServer` block AND makes the login routes skip the 10/min
+rate limiter (the API-login specs — verify, invitations, report-card-lock —
+otherwise hit `429` after the first ten logins of a run). The flag must be set
+in the SERVER's environment, e.g.
+`DATABASE_URL=... E2E_NO_WEBSERVER=1 npm run dev`.
 
 Config (`playwright.config.ts`): one worker, `fullyParallel: false`,
 `retries: 1`, `timeout: 60_000`, `expect.timeout: 10_000`,
@@ -41,6 +48,10 @@ Config (`playwright.config.ts`): one worker, `fullyParallel: false`,
 | `setup.spec.ts` | review fix 1 | First-run setup. Skipped unless the server runs on a new empty database with `SETUP_KEY`, and `E2E_SETUP_KEY` holds the same value. |
 | `invitations.spec.ts` | review fix 7 | Staff invite a parent, who sees nothing until approved. |
 | `smoke.spec.ts`, `phase4.spec.ts`, `phase5.spec.ts` | earlier phases | Legacy suite (public site, admissions, check-in, timetable, portal role dashboards) — still part of the run. |
+| `promotion-manual-review.spec.ts` | task 11 / task 7 | The Manual review list in promotion, in English AND Arabic: a student with no attendance (own fixture class + student) appears under "Manual review" and nowhere else, staff promote them, the commit moves only that student (no other class carries a Promote badge before the commit), and the target-year enrollment is verified through the API. |
+| `enrol-guardian-choice.spec.ts` | task 11 / R1 + R8.6 | The enrolment box when a guardian with the same phone exists, in English AND Arabic: the application's parent name/phone/email are shown, the matching guardian ("Same person") lists relationship/children, choosing it says which application values are not saved, "New guardian" requires choosing the relationship (Enrol disabled until chosen), and nobody is linked automatically (exactly one guardian, relationship MOTHER, the application's email). |
+| `report-card-correction.spec.ts` | task 11 / R2 | A correction to a published report card, in English AND Arabic (own student + grade per run): publish records version 1 and locks, "New version" shows the old/new preview and requires a reason, the card then shows "Version 2" with its date, and the history keeps v1+v2. |
+| `parent-two-children.spec.ts` | task 11 / task 8 | A parent with two children (a second student is linked for the run), in English AND Arabic: on the all-children view, the permission dialog shows the card's child and the meeting dialog's child select is prefilled with the card's child, for both cards. |
 
 ## Artifacts
 

@@ -4,7 +4,7 @@ jest.mock("next/headers", () => headersMock)
 import { call } from "./helpers/school"
 import { db } from "@/lib/prisma"
 import { PATCH as payslipPATCH } from "@/app/api/v1/hr/payroll-runs/[id]/payslips/[payslipId]/route"
-import { PATCH as runPATCH } from "@/app/api/v1/hr/payroll-runs/[id]/route"
+import { DELETE as runDELETE, PATCH as runPATCH } from "@/app/api/v1/hr/payroll-runs/[id]/route"
 
 // Review finding R7: the payslip save checks the run's status and writes in
 // ONE step with the totals refresh, and the process action flips the status
@@ -18,6 +18,7 @@ const DAY = new Date("2026-12-01T00:00:00")
 
 let runId: string
 let payslipId: string
+let raceEmployeeId: string
 
 beforeAll(async () => {
   createTestDatabase()
@@ -33,6 +34,7 @@ beforeAll(async () => {
     data: { payrollRunId: run.id, employeeId: employee.id, basic: 1000, allowances: 100, deductions: 0, net: 1100 },
   })
   payslipId = payslip.id
+  raceEmployeeId = employee.id
   await signInAs("SCHOOL_ADMIN")
 })
 
@@ -91,4 +93,56 @@ it("two people changing one payslip at the same moment keep both changes", async
     expect([payslip.allowances, payslip.deductions, payslip.net]).toEqual([600, 50, 1550])
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: runId } })).totalNet).toBe(1550)
   }
+})
+
+// Task 12: deleting a run and processing it race on the run's row. The
+// delete now holds the row itself (conditional deleteMany where the status is
+// still DRAFT), so a run being processed can no longer be deleted.
+
+/** Recreate the run and its payslip (the delete cascades the payslip away). */
+async function resetRun(status: "DRAFT" | "PROCESSED") {
+  await db.payrollRun.upsert({
+    where: { id: runId },
+    create: { id: runId, schoolId: "school", month: "2026-12", status, totalGross: 1100, totalNet: 1100 },
+    update: { status, totalGross: 1100, totalNet: 1100 },
+  })
+  await db.payslip.upsert({
+    where: { id: payslipId },
+    create: { id: payslipId, payrollRunId: runId, employeeId: raceEmployeeId, basic: 1000, allowances: 100, deductions: 0, net: 1100 },
+    update: { allowances: 100, deductions: 0, net: 1100 },
+  })
+}
+
+it("a run being processed cannot be deleted at the same moment", async () => {
+  for (let round = 0; round < 10; round++) {
+    await resetRun("DRAFT")
+
+    const [deleted, processed] = await Promise.all([
+      call(runDELETE, "/x", { method: "DELETE", params: { id: runId } }),
+      processRun(),
+    ])
+
+    if (deleted.status === 200) {
+      // The delete won: the run (and its payslip) are gone, and there is
+      // nothing to process.
+      expect(await db.payrollRun.findUnique({ where: { id: runId } })).toBeNull()
+      // The process read the run before the delete (404) or its claim inside
+      // the transaction found no row (409) — never a successful process.
+      expect([404, 409]).toContain(processed.status)
+    } else {
+      // The process won: the run is processed and the delete answers 409.
+      expect(deleted.status).toBe(409)
+      expect(processed.status).toBe(200)
+      expect((await db.payrollRun.findUniqueOrThrow({ where: { id: runId } })).status).toBe("PROCESSED")
+    }
+  }
+})
+
+it("a processed run refuses deletion with 409, a draft run deletes fine", async () => {
+  await resetRun("DRAFT")
+  expect((await processRun()).status).toBe(200)
+  expect((await call(runDELETE, "/x", { method: "DELETE", params: { id: runId } })).status).toBe(409)
+  await db.payrollRun.update({ where: { id: runId }, data: { status: "DRAFT" } })
+  expect((await call(runDELETE, "/x", { method: "DELETE", params: { id: runId } })).status).toBe(200)
+  expect(await db.payrollRun.findUnique({ where: { id: runId } })).toBeNull()
 })

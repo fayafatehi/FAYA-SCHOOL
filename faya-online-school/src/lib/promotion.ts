@@ -42,6 +42,18 @@ export interface PromotionRuleOptions {
 
 export const DEFAULT_MIN_ATTENDANCE = 75
 
+/**
+ * The staff's attendance-threshold box. A filled box means itself — 0 means
+ * 0, not the default — and an empty box (or anything that is not a number in
+ * 0..100) means "use the default". Task 12: `Number(value) || undefined`
+ * treated 0 as empty.
+ */
+export function parseAttendanceThreshold(value: string | null | undefined): number | undefined {
+  if (!value || !value.trim()) return undefined
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : undefined
+}
+
 export function attendancePercentage(attended: number, totalRecords: number, excused = 0): number | null {
   const effective = totalRecords - excused
   if (effective <= 0) return null

@@ -1,0 +1,30 @@
+# Task 12 — keep secrets, data and build noise out of the image build context.
+# The .env EXAMPLE files stay (they are documentation, not secrets).
+
+# environment / secrets
+.env
+.env.*
+!.env.example
+
+# databases (SQLite dev databases and journals)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.data/*.db
+
+# uploads (runtime user files)
+.data/uploads/
+
+# dependencies and build output
+node_modules/
+.next/
+out/
+coverage/
+
+# git and test artifacts
+.git/
+test-results/
+playwright-report/
+e2e/artifacts/
+e2e/test-results/

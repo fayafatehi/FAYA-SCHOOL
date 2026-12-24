@@ -6,8 +6,12 @@ import { test, expect } from "@playwright/test"
 //
 // Selectors are taken from the real components:
 //  - src/app/login/page.tsx: <Label htmlFor="email"> / htmlFor="password"
-//    ("Email"/"Password"), submit button "Sign in", inline error div with
+//    ("Email"/"Password"), the password submit button (data-testid
+//    "password-login", accessible name "Sign in"), inline error div with
 //    t.auth.errInvalid ("Invalid email or password"), h1 = t.common.appName.
+//    The role locator for "Sign in" would also match "Sign in with passkey", so
+//    the established password-login testid is used (same pattern as the other
+//    specs since FUT-03).
 //  - src/app/admin/layout.tsx: desktop <aside> sidebar ("School Management"
 //    subtitle) with SidebarContent nav links.
 //  - src/components/app/user-menu.tsx: trigger button aria-label={displayName}
@@ -22,7 +26,7 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await page.goto("/login")
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Password").fill(password)
-  await page.getByRole("button", { name: "Sign in" }).click()
+  await page.getByTestId("password-login").click()
 }
 
 test("login page renders the app title and the sign-in form", async ({ page }) => {
@@ -30,7 +34,7 @@ test("login page renders the app title and the sign-in form", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1, name: "FAYA Online School" })).toBeVisible()
   await expect(page.getByLabel("Email")).toBeVisible()
   await expect(page.getByLabel("Password")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible()
+  await expect(page.getByTestId("password-login")).toBeVisible()
 })
 
 test("wrong password shows an inline error and stays on /login", async ({ page }) => {

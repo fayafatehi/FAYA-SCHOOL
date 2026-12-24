@@ -37,8 +37,10 @@ test("a valid receipt doc code shows the authentic verdict on the public page", 
   })
   expect(login.ok(), "API login as admin should succeed").toBeTruthy()
 
-  // 2. Find a seeded payment id via the finance invoices list.
-  const finance = await api.get("/api/v1/finance")
+  // 2. Find a seeded payment id via the finance invoices list. Page through
+  //    (wide pageSize): newer unpaid invoices from other runs can push the
+  //    seeded paid ones off the first page.
+  const finance = await api.get("/api/v1/finance?pageSize=100")
   expect(finance.ok(), "GET /api/v1/finance as admin should succeed").toBeTruthy()
   const financeBody = await finance.json()
   const invoices: Array<{ payments?: Array<{ id?: string }> }> = financeBody?.data?.items ?? []

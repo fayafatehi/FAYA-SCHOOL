@@ -1,10 +1,11 @@
 import { test, expect, type Page } from "@playwright/test"
 
-// Fix task 3 — the card option is hidden until a REAL gateway is connected
-// (HTTP provider + gateway URL + API key). The seed ships a MANUAL config
-// (bank details only), so the family pay dialog must not offer Card, and
-// the intents API must reject card intents with 422. With a gateway
-// configured, the option appears (config restored afterwards).
+// Review fix R7 — the card option is hidden until REAL gateway charge code
+// exists (CARD_GATEWAY_IMPLEMENTED in src/lib/finance-extras.ts). The seed
+// ships a MANUAL config (bank details only), so the family pay dialog must
+// not offer Card, and the intents API must reject card intents with 422.
+// Even a fully configured HTTP gateway (provider + URL + key) is not enough
+// any more: gateway settings alone never enable card payments.
 
 const DEMO_PASSWORD = "Faya@2026"
 const SEED_GATEWAY = {
@@ -61,11 +62,12 @@ test("card option hidden without a real gateway; API rejects card intents", asyn
   expect(manual.status).toBe(404)
 })
 
-test("card option appears once a real gateway is connected (config restored)", async ({ page, request }) => {
+test("a configured gateway still shows no card option (config restored)", async ({ page, request }) => {
   test.setTimeout(120_000)
   try {
-    // Admin enables a real gateway via the API — on the ISOLATED request
-    // fixture, so the page context stays logged out for the student sign-in.
+    // Admin configures a full HTTP gateway via the API — on the ISOLATED
+    // request fixture, so the page context stays logged out for the student
+    // sign-in. R7: settings alone must NOT enable card payments.
     const admin = await request.post("/api/v1/auth/login", {
       data: { email: "admin@faya.school", password: DEMO_PASSWORD },
     })
@@ -76,7 +78,23 @@ test("card option appears once a real gateway is connected (config restored)", a
     expect(put.ok()).toBeTruthy()
 
     await openMethodOptions(page)
-    await expect(page.getByRole("option", { name: /card \(gateway\)|بطاقة \(بوابة\)/i })).toBeVisible({ timeout: 15_000 })
+    // Bank transfer still offered; card stays hidden — the charge code switch
+    // is off, so gateway settings alone are not a connected gateway.
+    await expect(page.getByRole("option", { name: /bank transfer|تحويل بنكي/i })).toBeVisible()
+    await expect(page.getByRole("option", { name: /card \(gateway\)|بطاقة \(بوابة\)/i })).toHaveCount(0)
+    await page.keyboard.press("Escape")
+
+    // The intents API keeps rejecting card intents with the same message.
+    const card = await page.evaluate(async () => {
+      const r = await fetch("/api/v1/online-payments/intents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invoiceId: "bogus-id", amount: 1, method: "CARD" }),
+      })
+      return { status: r.status, body: await r.json() }
+    })
+    expect(card.status).toBe(422)
+    expect(card.body.error.message).toMatch(/gateway is connected/i)
   } finally {
     // Restore the seed's MANUAL config so other tests/runs see no gateway.
     const admin = await request.post("/api/v1/auth/login", {
