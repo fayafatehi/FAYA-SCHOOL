@@ -9,11 +9,12 @@ import { TeacherClasses } from "@/components/app/portal/teacher-classes"
 import { TeacherLessons } from "@/components/app/portal/teacher-lessons"
 import { TeacherGradebook } from "@/components/app/portal/teacher-gradebook"
 import { TeacherAssignments } from "@/components/app/portal/teacher-assignments"
+import { TeacherPractice } from "@/components/app/portal/teacher-practice"
 import { bi, type TeacherSummary } from "@/components/app/portal/teacher-shared"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { PortalError, PortalLoading, PortalTabs, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
 
-type TabId = "overview" | "classes" | "lessons" | "grades" | "assignments"
+type TabId = "overview" | "classes" | "lessons" | "grades" | "assignments" | "practice"
 
 /**
  * Teacher portal dashboard: overview, my classes (+ attendance), lesson
@@ -40,6 +41,7 @@ export function TeacherPortal() {
     { id: "lessons", label: tp.tabLessons },
     { id: "grades", label: tp.tabGrades },
     { id: "assignments", label: tp.tabAssignments },
+    { id: "practice", label: tp.tabPractice },
   ]
 
   const teacherName = summary.data ? bi(summary.data.teacher?.fullName, summary.data.teacher?.fullNameAr, locale) : ""
@@ -102,6 +104,7 @@ export function TeacherPortal() {
             />
           )}
           {tab === "assignments" && <TeacherAssignments onChanged={summary.refetch} />}
+          {tab === "practice" && <TeacherPractice />}
         </>
       ) : null}
     </div>

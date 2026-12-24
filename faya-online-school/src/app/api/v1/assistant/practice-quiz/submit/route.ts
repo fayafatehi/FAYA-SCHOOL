@@ -1,16 +1,18 @@
 // FUT-05 batch 1: practice quiz grading (server-side).
 //
 // POST /api/v1/assistant/practice-quiz/submit
-//   STUDENT only. Body: { answers: Record<questionId, optionIndex> }.
-//   Re-fetches the submitted questions from the question bank and grades with
-//   the pure gradePracticeAnswers(), returning per-question feedback with the
-//   correct answer revealed after submission.
+//   STUDENT only. Body: { quizToken, answers: Record<questionId, optionIndex> }.
+//   quizToken comes with the quiz and names its questions and its student.
+//   Answers to anything outside that quiz are refused. The rest is graded only
+//   while the question is still cleared for practice and used in no exam.
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { db } from "@/lib/prisma"
-import { gradePracticeAnswers } from "@/lib/practice-quiz"
+import { gradePracticeQuiz } from "@/lib/practice-quiz"
+import { verifyPracticeQuiz } from "@/lib/practice-quiz-token"
 import { z } from "zod"
 
 const submitSchema = z.object({
+  quizToken: z.string().min(1).max(8000),
   answers: z.record(z.string(), z.string().max(200)).refine((a) => Object.keys(a).length > 0 && Object.keys(a).length <= 50, {
     message: "answers must contain 1-50 questions",
   }),
@@ -32,15 +34,17 @@ export async function POST(req: Request) {
     }
     const body = parsed.data
 
-    const questionIds = Object.keys(body.answers)
-    const rows = await db.questionBank.findMany({
-      where: { id: { in: questionIds }, type: "MCQ", options: { not: null }, correctAnswer: { not: null } },
-      select: { id: true, correctAnswer: true, options: true, points: true },
-    })
-    const graded = gradePracticeAnswers(
-      rows.map((r) => ({ id: r.id, correctAnswer: r.correctAnswer as string, options: JSON.parse(r.options as string) as string[], points: r.points })),
-      body.answers
-    )
+    const self = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
+    if (!self) return fail("FORBIDDEN", "No student profile linked", 403)
+
+    const given = await verifyPracticeQuiz(body.quizToken, self.id)
+    if (!given) return fail("QUIZ_EXPIRED", "This quiz is no longer open. Start a new one.", 403)
+    const allowed = new Set(given)
+    if (Object.keys(body.answers).some((id) => !allowed.has(id))) {
+      return fail("FORBIDDEN", "Answers include a question that is not in this quiz", 403)
+    }
+
+    const graded = await gradePracticeQuiz(self.id, body.answers)
 
     return ok({ gradedAt: new Date().toISOString(), ...graded })
   })

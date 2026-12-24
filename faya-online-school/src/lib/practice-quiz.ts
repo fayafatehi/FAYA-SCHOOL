@@ -5,6 +5,12 @@
 // question bank, preferring the student's weakest subjects (same GradeRecord
 // rule as the study coach, avg % < 70), and grades submissions server-side so
 // correct answers never leave the API on the generate call.
+//
+// Practice reveals answers, so it only ever touches questions that a teacher
+// marked for practice and that no exam uses. practicePoolWhere() is that rule;
+// building and grading both go through it.
+import type { Prisma } from "@prisma/client"
+
 import { db } from "@/lib/prisma"
 import { parseOptions } from "@/lib/grading"
 
@@ -157,9 +163,65 @@ export async function getWeakSubjects(studentId: string): Promise<WeakSubject[]>
     .slice(0, 2)
 }
 
+export interface PracticeScope {
+  schoolId: string
+  subjectIds: string[]
+}
+
+/** The school and class subjects whose questions a student may practise. */
+export async function getPracticeScope(studentId: string): Promise<PracticeScope | null> {
+  const student = await db.student.findUnique({
+    where: { id: studentId },
+    select: { schoolId: true, currentClass: { select: { classSubjects: { select: { subjectId: true } } } } },
+  })
+  if (!student?.currentClass) return null
+  return {
+    schoolId: student.schoolId,
+    subjectIds: [...new Set(student.currentClass.classSubjects.map((cs) => cs.subjectId))],
+  }
+}
+
+/** Questions a student in this scope may be given, and may have graded. */
+export function practicePoolWhere(scope: PracticeScope): Prisma.QuestionBankWhereInput {
+  return {
+    schoolId: scope.schoolId,
+    subjectId: { in: scope.subjectIds },
+    type: "MCQ",
+    options: { not: null },
+    correctAnswer: { not: null },
+    practiceAllowed: true,
+    examQuestions: { none: {} },
+  }
+}
+
+/**
+ * Grade answers to questions this student was given. Questions that stopped
+ * being available since (used in an exam, practice turned off, class changed)
+ * are listed in `withdrawn`: no score, and no answer revealed.
+ */
+export async function gradePracticeQuiz(
+  studentId: string,
+  answers: Record<string, string>
+): Promise<PracticeGrade & { withdrawn: string[] }> {
+  const ids = Object.keys(answers)
+  const scope = await getPracticeScope(studentId)
+  const rows = scope
+    ? await db.questionBank.findMany({
+        where: { AND: [practicePoolWhere(scope), { id: { in: ids } }] },
+        select: { id: true, correctAnswer: true, options: true, points: true },
+      })
+    : []
+  const graded = gradePracticeAnswers(
+    rows.map((r) => ({ id: r.id, correctAnswer: r.correctAnswer as string, options: parseOptions(r.options), points: r.points })),
+    answers
+  )
+  const available = new Set(rows.map((r) => r.id))
+  return { ...graded, withdrawn: ids.filter((id) => !available.has(id)) }
+}
+
 /**
  * Build a practice quiz for one student: MCQs from the school's question bank
- * filtered to the student's class subjects, preferring weak subjects. Returns
+ * cleared for practice in the student's class subjects, preferring weak subjects. Returns
  * sanitized questions (no correctAnswer).
  */
 export async function buildPracticeQuiz(
@@ -167,19 +229,13 @@ export async function buildPracticeQuiz(
   count = 5,
   rng: () => number = Math.random
 ): Promise<PracticeQuiz> {
-  const student = await db.student.findUnique({
-    where: { id: studentId },
-    select: { schoolId: true, currentClass: { select: { id: true } } },
-  })
-  const classSubjectIds = student?.currentClass
-    ? (await db.classSubject.findMany({ where: { classRoomId: student.currentClass.id }, select: { subjectId: true } })).map((cs) => cs.subjectId)
-    : []
+  const scope = await getPracticeScope(studentId)
 
   const [weak, poolRows] = await Promise.all([
-    classSubjectIds.length ? getWeakSubjects(studentId) : Promise.resolve([]),
-    classSubjectIds.length
+    scope ? getWeakSubjects(studentId) : Promise.resolve([]),
+    scope
       ? db.questionBank.findMany({
-          where: { schoolId: student!.schoolId, subjectId: { in: classSubjectIds }, type: "MCQ", options: { not: null }, correctAnswer: { not: null } },
+          where: practicePoolWhere(scope),
           select: {
             id: true,
             subjectId: true,

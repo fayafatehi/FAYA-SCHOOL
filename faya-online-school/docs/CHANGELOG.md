@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] — Student exams, practice questions and notices
+
+- **Student exams:** opening an exam in the portal works again. `npm run lint`
+  works on Next.js 16 and checks hook order; so does a unit test.
+- **Practice questions:** practice quizzes use only questions that a teacher or
+  exam manager has turned on and that no exam uses. The switch is in the
+  teacher portal (Practice questions) and in the question bank. It starts off
+  for every existing question, so practice quizzes stay empty until some are
+  turned on. Checking answers now needs the `quizToken` returned with the quiz.
+- **Database:** one new column, `QuestionBank.practiceAllowed`. On an existing
+  database run `prisma/changes/2026-12-24-question-practice-allowed.sql` once
+  (the command is in the file); no data changes.
+
 ## [Delivered] — 0.17.0 (FUT-03 batch 2: real-ceremony e2e + admin access — FUT-03 complete)
 
 Delivered 2026-12-24.
