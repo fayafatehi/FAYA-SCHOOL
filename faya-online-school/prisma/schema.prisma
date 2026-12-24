@@ -70,6 +70,7 @@ permissionRequests PermissionRequest[]
   webhookSubscriptions   WebhookSubscription[]
   liveSessions     LiveSession[]
   paymentIntents   PaymentIntent[]
+  badgeDefinitions BadgeDefinition[]
 }
 
 model Branch {
@@ -149,6 +150,8 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   refundsRequested    Refund[]               @relation("RefundRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
   deliveries          NotificationDelivery[]
+  badgeAwards         StudentBadge[]         @relation("BadgeAwards")
+  portfolioItems      PortfolioItem[]        @relation("PortfolioItems")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
   passkeys            PasskeyCredential[]
@@ -448,6 +451,8 @@ permissionRequests   PermissionRequest[]
   documents            StudentDocument[]
   disciplineRecords    DisciplineRecord[]
   admissionApplication AdmissionApplication?
+  badges               StudentBadge[]
+  portfolioItems       PortfolioItem[]
 
   @@index([schoolId])
   @@index([status])
@@ -1598,4 +1603,77 @@ model Appointment {
   @@index([teacherId])
   @@index([parentId])
   @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// FUT-09 — gamification: achievement badges and digital student portfolios.
+// ---------------------------------------------------------------------------
+
+/// A badge a school defines once and awards to students. A badge with a
+/// `rule` is auto-awarded by the sync in src/lib/badges.ts when the student's
+/// numbers reach the `threshold`; a badge without a rule is awarded by hand.
+model BadgeDefinition {
+  id            String   @id @default(cuid())
+  schoolId      String
+  code          String // stable machine key, e.g. ATTENDANCE_STAR
+  name          String
+  nameAr        String
+  description   String?
+  descriptionAr String?
+  icon          String   @default("🏅") // a short emoji or glyph shown on the shelf
+  color         String   @default("#f59e0b")
+  /// ATTENDANCE_PCT | GRADE_AVG | HOMEWORK_ON_TIME | LIBRARY_LOANS; null = manual only
+  rule          String?
+  /// The number the rule must reach (inclusive), e.g. 95 for 95% attendance
+  threshold     Int?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  school        School         @relation(fields: [schoolId], references: [id])
+  studentBadges StudentBadge[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+}
+
+/// One earned badge. Unique per (student, badge), so the sync and a manual
+/// award can race without ever double-awarding.
+model StudentBadge {
+  id          String   @id @default(cuid())
+  studentId   String
+  badgeId     String
+  awardedAt   DateTime @default(now())
+  /// Null means the rules engine awarded it during a sync.
+  awardedById String?
+  note        String?
+
+  student   Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  badge     BadgeDefinition @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  awardedBy User?           @relation("BadgeAwards", fields: [awardedById], references: [id])
+
+  @@unique([studentId, badgeId])
+  @@index([badgeId])
+}
+
+/// One portfolio artifact: a project, artwork, competition result, certificate
+/// or anything else the school wants to keep in a student's digital portfolio.
+model PortfolioItem {
+  id            String   @id @default(cuid())
+  studentId     String
+  kind          String   @default("OTHER") // PROJECT | ARTWORK | COMPETITION | CERTIFICATE | READING | OTHER
+  title         String
+  titleAr       String?
+  description   String?
+  descriptionAr String?
+  /// External link or a protected /api/v1/files/... path
+  url           String?
+  date          DateTime
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy User    @relation("PortfolioItems", fields: [createdById], references: [id])
+
+  @@index([studentId])
 }
