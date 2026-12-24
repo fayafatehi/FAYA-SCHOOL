@@ -7,7 +7,7 @@
 //   while the question is still cleared for practice and used in no exam.
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { db } from "@/lib/prisma"
-import { gradePracticeQuiz } from "@/lib/practice-quiz"
+import { gradePracticeQuiz, recordPracticeAttempts } from "@/lib/practice-quiz"
 import { verifyPracticeQuiz } from "@/lib/practice-quiz-token"
 import { z } from "zod"
 
@@ -46,6 +46,13 @@ export async function POST(req: Request) {
 
     const graded = await gradePracticeQuiz(self.id, body.answers)
 
-    return ok({ gradedAt: new Date().toISOString(), ...graded })
+    // FUT-05 batch 2: remember the outcome per question so the next quiz can
+    // send the missed ones back to the front (spaced repetition).
+    const stored = await recordPracticeAttempts(
+      self.id,
+      graded.perQuestion.map((r) => ({ questionId: r.questionId, correct: r.correct }))
+    )
+
+    return ok({ gradedAt: new Date().toISOString(), ...graded, stored })
   })
 }

@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 
     const self = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
     if (!self) {
-      return ok({ generatedAt: new Date().toISOString(), quizToken: null, questions: [], weakSubjectNames: [], weakSubjectNamesAr: [], poolSize: 0 })
+      return ok({ generatedAt: new Date().toISOString(), quizToken: null, questions: [], weakSubjectNames: [], weakSubjectNamesAr: [], poolSize: 0, reviewCount: 0 })
     }
 
     const quiz = await buildPracticeQuiz(self.id)

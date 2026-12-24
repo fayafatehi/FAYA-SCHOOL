@@ -29,6 +29,9 @@ export interface PracticeQuiz {
   weakSubjectNames: string[]
   weakSubjectNamesAr: string[]
   poolSize: number
+  /// How many of the chosen questions are being re-asked because the student
+  /// got them wrong last time (spaced repetition at work).
+  reviewCount: number
 }
 
 export interface PracticeGrade {
@@ -58,24 +61,26 @@ export interface PoolQuestion {
   text: string
   textAr: string | null
   options: string[]
+  difficulty?: string | null
 }
 
 /**
- * Pure selection: balance across the weak subjects first (one question per
- * weak subject per round, shuffled each round), then fill from the rest of
- * the pool. Deterministic given an injected rng.
+ * FUT-05 batch 2 — the student's practice memory: what happened the last time
+ * this question was asked. null/absent = never attempted.
  */
-export function selectPracticeQuestions(
-  pool: PoolQuestion[],
-  weakSubjectIds: string[],
-  count: number,
-  rng: () => number = Math.random
-): PoolQuestion[] {
-  const weakSet = new Set(weakSubjectIds)
-  const weak = pool.filter((q) => q.subjectId !== null && weakSet.has(q.subjectId))
-  const others = pool.filter((q) => q.subjectId === null || !weakSet.has(q.subjectId))
+export interface QuestionHistory {
+  lastCorrect: boolean | null
+}
 
-  // Group weak questions by subject and interleave one per subject per round.
+export type QuestionHistoryMap = Map<string, QuestionHistory>
+
+/** Weak subjects first (one question per weak subject per round, shuffled),
+ * then the rest shuffled. Deterministic given an injected rng. */
+function interleaveBySubject(items: PoolQuestion[], weakSubjectIds: string[], rng: () => number): PoolQuestion[] {
+  const weakSet = new Set(weakSubjectIds)
+  const weak = items.filter((q) => q.subjectId !== null && weakSet.has(q.subjectId))
+  const others = items.filter((q) => q.subjectId === null || !weakSet.has(q.subjectId))
+
   const bySubject = new Map<string, PoolQuestion[]>()
   for (const q of shuffled(weak, rng)) {
     const key = q.subjectId as string
@@ -94,8 +99,78 @@ export function selectPracticeQuestions(
     if (!added) break
     round += 1
   }
+  return [...ordered, ...shuffled(others, rng)]
+}
 
-  return [...ordered.slice(0, count), ...shuffled(others, rng)].slice(0, Math.max(0, count))
+/**
+ * Pure selection. Without history this is exactly the batch-1 behaviour:
+ * balance across the weak subjects first, then fill from the rest of the
+ * pool. With a history map, questions the student got WRONG last time come
+ * first (review, interleaved by weak subject), then never-attempted ones,
+ * then the ones already answered right. Deterministic given an injected rng.
+ */
+export function selectPracticeQuestions(
+  pool: PoolQuestion[],
+  weakSubjectIds: string[],
+  count: number,
+  rng: () => number = Math.random,
+  history?: QuestionHistoryMap
+): PoolQuestion[] {
+  if (!history || history.size === 0) {
+    return interleaveBySubject(pool, weakSubjectIds, rng).slice(0, Math.max(0, count))
+  }
+  const review: PoolQuestion[] = []
+  const fresh: PoolQuestion[] = []
+  const known: PoolQuestion[] = []
+  for (const q of pool) {
+    const h = history.get(q.id)
+    if (!h || h.lastCorrect === null) fresh.push(q)
+    else if (h.lastCorrect) known.push(q)
+    else review.push(q)
+  }
+  const ordered = [
+    ...interleaveBySubject(review, weakSubjectIds, rng),
+    ...interleaveBySubject(fresh, weakSubjectIds, rng),
+    ...shuffled(known, rng),
+  ]
+  return ordered.slice(0, Math.max(0, count))
+}
+
+const DIFFICULTY_RANK: Record<string, number> = { EASY: 0, MEDIUM: 1, HARD: 2 }
+
+/**
+ * FUT-05 batch 2 — easy first: a stable sort of the chosen questions by
+ * difficulty (EASY → MEDIUM → HARD; anything unknown counts as MEDIUM), so a
+ * quiz ramps up instead of bouncing around. Ties keep the selection order.
+ */
+export function orderQuestionsByDifficulty<T extends { difficulty?: string | null }>(questions: T[]): T[] {
+  return questions
+    .map((q, i) => ({ q, i, rank: DIFFICULTY_RANK[(q.difficulty ?? "").toUpperCase()] ?? 1 }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.q)
+}
+
+/** The student's practice memory: the latest outcome per question. */
+export async function getQuestionHistory(studentId: string): Promise<QuestionHistoryMap> {
+  const rows = await db.practiceQuizAttempt.findMany({
+    where: { studentId },
+    orderBy: { submittedAt: "desc" },
+    select: { questionId: true, correct: true },
+  })
+  const map: QuestionHistoryMap = new Map()
+  for (const r of rows) {
+    if (!map.has(r.questionId)) map.set(r.questionId, { lastCorrect: r.correct })
+  }
+  return map
+}
+
+/** Store one attempt row per graded question (the spaced-repetition memory). */
+export async function recordPracticeAttempts(studentId: string, perQuestion: { questionId: string; correct: boolean }[]): Promise<number> {
+  if (perQuestion.length === 0) return 0
+  const res = await db.practiceQuizAttempt.createMany({
+    data: perQuestion.map((r) => ({ studentId, questionId: r.questionId, correct: r.correct })),
+  })
+  return res.count
 }
 
 /**
@@ -231,7 +306,7 @@ export async function buildPracticeQuiz(
 ): Promise<PracticeQuiz> {
   const scope = await getPracticeScope(studentId)
 
-  const [weak, poolRows] = await Promise.all([
+  const [weak, poolRows, history] = await Promise.all([
     scope ? getWeakSubjects(studentId) : Promise.resolve([]),
     scope
       ? db.questionBank.findMany({
@@ -244,10 +319,12 @@ export async function buildPracticeQuiz(
             textAr: true,
             options: true,
             correctAnswer: true,
+            difficulty: true,
             subject: { select: { name: true, nameAr: true } },
           },
         })
       : Promise.resolve([]),
+    getQuestionHistory(studentId),
   ])
 
   const pool = poolRows
@@ -262,11 +339,14 @@ export async function buildPracticeQuiz(
         Number(q.correctAnswer) < q.options.length
     )
 
-  const selected = selectPracticeQuestions(
-    pool.map((q) => ({ id: q.id, subjectId: q.subjectId, points: q.points, text: q.text, textAr: q.textAr, options: q.options })),
-    weak.map((w) => w.subjectId),
-    count,
-    rng
+  const selected = orderQuestionsByDifficulty(
+    selectPracticeQuestions(
+      pool.map((q) => ({ id: q.id, subjectId: q.subjectId, points: q.points, text: q.text, textAr: q.textAr, options: q.options, difficulty: q.difficulty })),
+      weak.map((w) => w.subjectId),
+      count,
+      rng,
+      history
+    )
   )
   const byId = new Map(pool.map((q) => [q.id, q]))
 
@@ -286,5 +366,6 @@ export async function buildPracticeQuiz(
     weakSubjectNames: weak.map((w) => w.name),
     weakSubjectNamesAr: weak.map((w) => w.nameAr),
     poolSize: pool.length,
+    reviewCount: selected.filter((q) => history.get(q.id)?.lastCorrect === false).length,
   }
 }
