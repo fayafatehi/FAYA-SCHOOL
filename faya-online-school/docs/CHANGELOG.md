@@ -2,6 +2,30 @@
 
 ## [Unreleased] — Fix list
 
+- **Timetable suggestions (FUT-08 part 1, task 13):** on the Timetable screen,
+  staff with timetable:manage pick one or more classes, the school days, the
+  daily lesson times and how many lessons a week each subject needs
+  (pre-filled from each subject's weekly hours), and the app suggests a
+  timetable by fixed rules: lessons spread over the week, few gaps for
+  teachers, and no class, teacher or room in two places at once — also
+  against the timetables of classes that were NOT chosen. The same input
+  always gives the same suggestion (no randomness; the work limit is a step
+  budget, not a clock), every lesson that could not be placed is listed with
+  its reason (more lessons than times in the week, no free time left, or the
+  search stopped early), and nothing is hidden. The suggestion shows beside
+  the present timetable and nothing is saved until staff confirm. Saving is
+  one transaction that re-checks every clash against the timetable as it is
+  at that moment and refuses with a clear message (409) when it changed in
+  the meantime — two saves at the same moment take turns. New APIs
+  `POST /api/v1/timetable/suggest` and `POST /api/v1/timetable/save-suggestion`
+  (timetable:manage), `src/lib/timetable-suggest.ts`, and a bilingual
+  suggestion panel on /admin/timetable. Tests: 12 engine tests (determinism,
+  unchosen-class clashes, off-grid slots, teacher in two classes, room
+  uniqueness, too few times, work limit, teacher-gap preference, a 30-class
+  school) and 4 save tests on a throwaway database (replace + untouched
+  others, clash with an unchosen class → 409 with the reason, stale signature
+  → 409, two saves at the same moment → one 200 one 409). No schema change,
+  no database command, no new package.
 - **Attendance limit of 0 works in promotion (task 12):** the dialog sent
   `Number(threshold) || undefined`, so a limit of 0 quietly meant the default
   75. A filled box now means itself — 0 promotes everyone with attendance —
