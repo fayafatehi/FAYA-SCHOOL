@@ -1,5 +1,35 @@
 # Changelog
 
+## [Delivered] — 0.15.0 (FUT-05 batch 1: adaptive practice quiz builder)
+
+Delivered 2026-12-24.
+
+- **Generate:** `GET /api/v1/assistant/practice-quiz` — STUDENT only (403 for
+  everyone else). Builds an MCQ set from the bilingual question bank filtered
+  to the student's class subjects, preferring their weakest graded subjects
+  (same avg < 70% rule as the study coach, balanced one question per weak
+  subject per round). The response never contains correct answers.
+- **Grade:** `POST /api/v1/assistant/practice-quiz/submit` — STUDENT only,
+  zod-validated `{ answers: Record<questionId, optionIndex> }` (1-50 items,
+  else 422). Server-side grading re-fetches the questions; feedback reveals
+  the correct option text only after submission. A corrupt stored answer
+  index (out of range) can never award a point — caught by a unit test.
+- **Engine:** `src/lib/practice-quiz.ts` — pure, deterministic
+  `selectPracticeQuestions()` (injected rng, weak-subject interleave) and
+  `gradePracticeAnswers()`; DB parts gather weak subjects + pool.
+- **Honest framing:** no LLM credentials/SDK in the app, so selection is a
+  documented deterministic algorithm — "adaptive", not generative.
+- **Surface:** `PracticeQuizCard` in the student portal overview — generate →
+  answer (radio options) → check answers → score + per-question
+  correct/incorrect styling + regenerate. Bilingual i18n `practiceQuiz`
+  section (en/ar).
+- **Tests:** `tests/practice-quiz.test.ts` (5 selection + 5 grading tests),
+  e2e `practice-quiz.spec.ts` (generate → answer → submit → score). Live
+  checks: generate leaks nothing; wrong submission → 0/6 with correct answers
+  revealed; right submission → 6/6; parent 403; empty answers 422. Gates:
+  tsc clean, jest 34/34 + 298/298, e2e 1/1, contract 57/57 with 0 deviations,
+  `faya-verify.sh --fast` VERIFY PASS.
+
 ## [Delivered] — 0.14.0 (FUT-04 batch 1: rule-based study coach)
 
 Delivered 2026-12-24.

@@ -1,0 +1,32 @@
+// FUT-05 batch 1: adaptive practice quiz generation.
+//
+// GET /api/v1/assistant/practice-quiz
+//   STUDENT only → a sanitized MCQ set from the question bank, preferring the
+//   student's weakest graded subjects. 403 for everyone else (practice is
+//   self-facing; parents get the study coach card instead).
+//
+// The response never contains correct answers — grading happens server-side
+// on POST /api/v1/assistant/practice-quiz/submit.
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { db } from "@/lib/prisma"
+import { buildPracticeQuiz } from "@/lib/practice-quiz"
+
+/** GET /api/v1/assistant/practice-quiz */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const g = await guard(req, "grades:read")
+    if (isGuardFailure(g)) return g.response
+
+    if (!g.session.roles.includes("STUDENT")) {
+      return fail("FORBIDDEN", "Practice quizzes are available to students", 403)
+    }
+
+    const self = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
+    if (!self) {
+      return ok({ generatedAt: new Date().toISOString(), questions: [], weakSubjectNames: [], weakSubjectNamesAr: [], poolSize: 0 })
+    }
+
+    const quiz = await buildPracticeQuiz(self.id)
+    return ok({ generatedAt: new Date().toISOString(), ...quiz })
+  })
+}

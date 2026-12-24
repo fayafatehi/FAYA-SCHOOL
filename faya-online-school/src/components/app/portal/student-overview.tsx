@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { StatCard } from "@/components/app/stat-card"
 import { PortalSection, PortalEmpty, PortalError, PortalLoading } from "@/components/app/portal/portal-shell"
 import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
+import { PracticeQuizCard } from "@/components/app/portal/practice-quiz-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import {
   DateText,
@@ -119,6 +120,9 @@ export function StudentOverview({
 
       {/* FUT-04: rule-based study coach built from FUT-06 signals + grades + homework */}
       <StudyCoachCard />
+
+      {/* FUT-05: adaptive practice quiz from the question bank (weak subjects first) */}
+      <PracticeQuizCard />
 
       {/* stat cards */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
