@@ -678,6 +678,14 @@ const en = {
       LOW_GRADES: "Overall average below 60 ({value})",
     },
   },
+  studyCoach: {
+    title: "Study coach",
+    empty: "Nothing to flag",
+    emptyHint: "Your personalized study plan will appear here.",
+    actions: "Suggested next steps",
+    weakSubjects: "Subjects to focus on",
+    nextDue: "Due soon",
+  },
   portal: {
     title: "My School",
     subtitle: "Your personal academic overview",

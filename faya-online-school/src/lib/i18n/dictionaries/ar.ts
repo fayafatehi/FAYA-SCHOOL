@@ -680,6 +680,14 @@ const ar: typeof en = {
       LOW_GRADES: "المعدل العام أقل من 60 ({value})",
     },
   },
+  studyCoach: {
+    title: "مرشد الدراسة",
+    empty: "لا توجد ملاحظات",
+    emptyHint: "ستظهر خطة دراستك الشخصية هنا.",
+    actions: "خطوات مقترحة",
+    weakSubjects: "مواد تحتاج تركيزًا",
+    nextDue: "مستحق قريبًا",
+  },
   portal: {
     title: "مدرستي",
     subtitle: "نظرة عامة على وضعك الأكاديمي",

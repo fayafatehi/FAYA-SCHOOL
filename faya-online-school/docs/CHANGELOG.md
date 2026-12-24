@@ -1,5 +1,33 @@
 # Changelog
 
+## [Delivered] — 0.14.0 (FUT-04 batch 1: rule-based study coach)
+
+Delivered 2026-12-24.
+
+- **Endpoint:** `GET /api/v1/assistant/study-coach` — STUDENT → their own
+  coach card; PARENT → one card per linked child; everyone else 403
+  (`grades:read` gate + role filter).
+- **Engine:** deterministic rule engine `src/lib/study-coach.ts` over the
+  student's real data — FUT-06 early-warning signals (level, score), weakest
+  graded subjects from GradeRecords (avg % < 70, top 2) and up to 3 published
+  upcoming assignments in the student's class. `buildCoachActions()` is pure
+  and unit-tested; same signal order as the early-warning panel.
+- **Honest framing:** the app has no LLM credentials or SDK configured, so
+  batch 1 is explicitly rule-based (no model call, no invented content); the
+  payload is designed to serve as prompt context for a future LLM adapter.
+- **Surfaces:** `StudyCoachCard` mounted in the student portal overview (under
+  the welcome block) and the parent portal overview (per child, next to the
+  early-warning card). Bilingual headline + actions + subject chips + due
+  dates; LOW students get encouragement instead of an empty state.
+- **i18n:** new `studyCoach` dictionary section (en/ar parity covered by the
+  existing i18n test).
+- **Tests:** `tests/study-coach.test.ts` (9 rule-engine tests), e2e
+  `study-coach.spec.ts` (student + parent cards; caught and fixed a wrong
+  assertion for LOW students), `scripts/faya-study-coach-live.mts` real-DB
+  check (41 cards, 3 MEDIUM with actions, weakest subjects, upcoming
+  homework). Gates: tsc clean, jest 33/33 + 288/288, e2e 6/6, contract 57/57
+  with 0 deviations, `faya-verify.sh --fast` VERIFY PASS.
+
 ## [Delivered] — 0.13.0 (FUT-06 batch 3: HIGH-risk notification hooks)
 
 Delivered 2026-12-24. **FUT-06 COMPLETE (3/3 batches).**

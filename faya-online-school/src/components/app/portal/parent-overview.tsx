@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { EarlyWarningCard } from "@/components/app/portal/early-warning-card"
+import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { formatDate } from "@/lib/utils"
 import {
@@ -180,6 +181,9 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
       </div>
 
       <EarlyWarningCard />
+
+      {/* FUT-04: rule-based study coach per child */}
+      <StudyCoachCard />
 
       <AppointmentRequestDialog
         open={appointmentFor !== null}

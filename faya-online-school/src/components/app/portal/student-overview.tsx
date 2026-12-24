@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { StatCard } from "@/components/app/stat-card"
 import { PortalSection, PortalEmpty, PortalError, PortalLoading } from "@/components/app/portal/portal-shell"
+import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import {
   DateText,
@@ -115,6 +116,9 @@ export function StudentOverview({
           </p>
         </CardContent>
       </Card>
+
+      {/* FUT-04: rule-based study coach built from FUT-06 signals + grades + homework */}
+      <StudyCoachCard />
 
       {/* stat cards */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
