@@ -49,7 +49,9 @@ async function signInTo(page: Page, email: string, nextPath: string) {
   await page.goto(`/login?next=${encodeURIComponent(nextPath)}`)
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Password").fill(DEMO_PASSWORD)
-  await page.getByRole("button", { name: "Sign in" }).click()
+  // The password submit's testid, not the "Sign in" role: the role locator
+  // also matches "Sign in with passkey" (strict-mode violation).
+  await page.getByTestId("password-login").click()
   await page.waitForURL((url) => url.pathname === nextPath)
   const fresh = (await page.context().cookies()).filter((c) => c.name === "faya_session")
   if (fresh.length > 0) sessionCookieCache.set(email, fresh)

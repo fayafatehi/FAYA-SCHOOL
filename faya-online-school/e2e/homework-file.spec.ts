@@ -1,15 +1,19 @@
-import { test, expect, type Page } from "@playwright/test"
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test"
 
 // Fix task 4 — teachers can open the files students upload with their
 // homework, through a protected download. Full loop: the student submits a
-// text file to the seed assignment taught by teacher@faya.school in the
-// student's class ("P9 Integration Assignment"), then the teacher opens the
-// grading dialog,
-// follows the "Open file" link and sees the student's text. Protection: the
-// same URL from a STUDENT session is rejected (403).
+// text file to the assignment taught by teacher@faya.school in the student's
+// class ("P9 Integration Assignment"), then the teacher opens the grading
+// dialog, follows the "Open file" link and sees the student's text.
+// Protection: the same URL from a STUDENT session is rejected (403).
+//
+// Fixture: the demo seed only creates "worksheet" assignments, so the spec
+// creates its own assignment through the API as the teacher (idempotent —
+// kept when a previous run already made it).
 
 const DEMO_PASSWORD = "Faya@2026"
 const FILE_TEXT = "My homework answer for the file download test."
+const ASSIGNMENT_TITLE = "P9 Integration Assignment"
 
 async function signIn(page: Page, email: string, next: string) {
   await page.goto(`/login?next=${next}`)
@@ -18,11 +22,67 @@ async function signIn(page: Page, email: string, next: string) {
   await page.getByTestId("password-login").click()
 }
 
-test("teacher opens a student's uploaded homework file; student is denied", async ({ page, browser }) => {
+/** Create the fixture assignment as teacher@faya.school (own class+subject). */
+async function ensureFixtureAssignment(page: Page, request: APIRequestContext) {
+  // 1. The student's own class, read with the student's page session. Wait
+  //    for the portal pathname (a URL regex would match ?next=/portal while
+  //    still on the login page).
+  await page.waitForURL((url) => url.pathname === "/portal", { timeout: 45_000 })
+  const summary = await page.evaluate(async () => {
+    const r = await fetch("/api/v1/portal/summary")
+    return r.json()
+  })
+  const classRoomId: string | undefined = summary?.data?.classRoom?.id
+  expect(classRoomId, "student has an active class").toBeTruthy()
+
+  // 2. Admin session (isolated request fixture): the teacher's employee id.
+  const adminLogin = await request.post("/api/v1/auth/login", {
+    data: { email: "admin@faya.school", password: DEMO_PASSWORD },
+  })
+  expect(adminLogin.ok()).toBeTruthy()
+  const staffBody = await request.get("/api/v1/staff?teachers=1").then((r) => r.json())
+  const staffItems = staffBody?.data?.items ?? []
+  const teacher = staffItems.find((e: { email: string | null }) => e.email === "teacher@faya.school")
+  expect(teacher, "seeded teacher employee profile").toBeTruthy()
+
+  // 3. The subject the teacher teaches in the student's class.
+  const classesBody = await request.get("/api/v1/classes").then((r) => r.json())
+  const classes = Array.isArray(classesBody?.data) ? classesBody.data : classesBody?.data?.items ?? []
+  const cls = classes.find((c: { id: string }) => c.id === classRoomId)
+  expect(cls, "student's class found in the classes list").toBeTruthy()
+  const cs = (cls.classSubjects ?? []).find((c: { teacher?: { id: string } }) => c.teacher?.id === teacher.id)
+  expect(cs, "teacher teaches a subject in the student's class").toBeTruthy()
+
+  // 4. Teacher session: create once, reuse on re-runs.
+  const teacherLogin = await request.post("/api/v1/auth/login", {
+    data: { email: "teacher@faya.school", password: DEMO_PASSWORD },
+  })
+  expect(teacherLogin.ok()).toBeTruthy()
+  const existing = await request.get(`/api/v1/assignments?classRoomId=${classRoomId}`).then((r) => r.json())
+  const items = existing?.data?.items ?? []
+  if (!items.some((a: { title: string }) => a.title === ASSIGNMENT_TITLE)) {
+    const due = new Date()
+    due.setDate(due.getDate() + 7)
+    const created = await request.post("/api/v1/assignments", {
+      data: {
+        classRoomId: classRoomId,
+        subjectId: cs.subjectId,
+        title: ASSIGNMENT_TITLE,
+        titleAr: "واجب تكامل FAYA",
+        description: "Upload a text file with your answers.",
+        dueDate: due.toISOString(),
+      },
+    })
+    expect(created.status(), "fixture assignment created").toBe(201)
+  }
+}
+
+test("teacher opens a student's uploaded homework file; student is denied", async ({ page, browser, request }) => {
   test.setTimeout(180_000)
 
   // 1. Student submits homework with a file attachment to the Arabic assignment.
   await signIn(page, "student@faya.school", "/portal")
+  await ensureFixtureAssignment(page, request)
   await page.getByRole("tab", { name: /^Homework$|الواجبات/ }).click()
   // Re-submitting a graded submission asks for confirmation — accept it.
   page.on("dialog", (d) => d.accept())
