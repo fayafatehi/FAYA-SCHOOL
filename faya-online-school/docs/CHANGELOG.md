@@ -2,6 +2,12 @@
 
 ## [Unreleased] — Fix list
 
+- **Teachers can open homework files (fix task 4):** student-uploaded
+  homework attachments are downloadable through a protected route
+  (`assignments/.../submissions/[studentId]/file`) with the same class-access
+  rules as grading, path-safety checks and audit logging; the teacher grading
+  dialog shows an "Open file" link. Tests: full-loop e2e (upload → open →
+  student denied).
 - **Card payments hidden without a real gateway (fix task 3):** the family
   pay dialog offers card only when the finance.gateway setting is a real HTTP
   gateway (URL + API key); the intents API rejects card intents with 422 as

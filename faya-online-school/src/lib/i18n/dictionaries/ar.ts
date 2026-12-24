@@ -945,6 +945,7 @@ const ar: typeof en = {
     mySubmission: "تسليمي",
     submissions: "التسليمات",
     gradeSubmission: "تصحيح التسليم",
+    openFile: "فتح الملف",
     saveGrade: "حفظ الدرجة",
     saveFeedback: "حفظ الملاحظات",
     noSubmissionsYet: "لا توجد تسليمات بعد",

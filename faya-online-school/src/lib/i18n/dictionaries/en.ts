@@ -943,6 +943,7 @@ const en = {
     mySubmission: "My submission",
     submissions: "Submissions",
     gradeSubmission: "Grade submission",
+    openFile: "Open file",
     saveGrade: "Save grade",
     saveFeedback: "Save feedback",
     noSubmissionsYet: "No submissions yet",

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ClipboardList, Plus } from "lucide-react"
+import { ClipboardList, Plus, FileText } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -408,6 +408,17 @@ export function TeacherAssignments({ onChanged }: { onChanged?: () => void }) {
                           <div className="text-muted-foreground mt-0.5 text-xs" dir="ltr">
                             {hw.submittedOn.replace("{date}", formatDateTime(s.submittedAt, locale))}
                           </div>
+                        ) : null}
+                        {grading && s.fileUrl ? (
+                          <a
+                            href={`/api/v1/assignments/${grading.id}/submissions/${s.studentId}/file`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline"
+                            data-testid="open-homework-file"
+                          >
+                            <FileText className="size-3.5" /> {hw.openFile}
+                          </a>
                         ) : null}
                       </TableCell>
                       <TableCell>
