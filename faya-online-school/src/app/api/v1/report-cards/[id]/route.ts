@@ -1,5 +1,7 @@
 // Single report card: teacher comment and publication control (P6-13/P6-15).
 // Publishing stamps publishedAt so students and parents can see the card.
+// R2: a published card serves its newest version — the snapshot families
+// first saw (v1) or the latest correction — never live grades.
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
@@ -7,7 +9,8 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { ownStudentIds } from "@/lib/student-access"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
-import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
+import { letterFromPct, gpaFromPct } from "@/lib/grading"
+import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersionLines } from "@/lib/report-cards"
 
 const patchSchema = z.object({
   comment: z.string().trim().max(1000).nullable().optional(),
@@ -46,30 +49,37 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       return fail("VALIDATION_ERROR", "Published report cards are locked — issue a new version with a reason", 409)
     }
 
-    const updated = await db.reportCard.update({
-      where: { id },
-      data: {
-        comment: body.comment !== undefined ? body.comment || null : undefined,
-        publishedAt: body.publish === undefined ? undefined : body.publish ? (card.publishedAt ?? new Date()) : null,
-      },
-    })
-
-    // First publication is recorded as version 1 of the card's history.
-    if (body.publish === true && !card.publishedAt) {
-      await db.reportCardVersion.create({
+    // R2: publishing records version 1 (the full card state) in the SAME
+    // transaction as the card update — a card is never published without its
+    // snapshot.
+    const updated = await db.$transaction(async (tx) => {
+      const row = await tx.reportCard.update({
+        where: { id },
         data: {
-          cardId: id,
-          version: 1,
-          reason: "First publication",
-          totalScore: updated.totalScore,
-          average: updated.average,
-          rank: updated.rank,
-          comment: updated.comment,
-          publishedAt: updated.publishedAt,
-          createdById: g.session.sub,
+          comment: body.comment !== undefined ? body.comment || null : undefined,
+          publishedAt: body.publish === undefined ? undefined : body.publish ? (card.publishedAt ?? new Date()) : null,
         },
       })
-    }
+
+      if (body.publish === true && !card.publishedAt) {
+        const lines = await buildSubjectLines(tx, card.studentId, card.termId)
+        await tx.reportCardVersion.create({
+          data: {
+            cardId: id,
+            version: 1,
+            reason: "First publication",
+            lines: JSON.stringify(lines),
+            totalScore: row.totalScore,
+            average: row.average,
+            rank: row.rank,
+            comment: row.comment,
+            publishedAt: row.publishedAt,
+            createdById: g.session.sub,
+          },
+        })
+      }
+      return row
+    })
 
     await logAudit({
       userId: g.session.sub,
@@ -123,55 +133,32 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       return fail("FORBIDDEN", "Report card is not published yet", 403)
     }
 
-    const records = await db.gradeRecord.findMany({
-      where: { studentId: card.studentId, termId: card.termId },
-      include: { classSubject: { select: { id: true, weights: true, subject: { select: { name: true, nameAr: true } } } } },
-    })
+    // R2: a published card never follows live grades. Cards published before
+    // versioning get their version 1 snapshot on this first read.
+    await ensurePublishedSnapshot(card)
 
-    const bySubject = new Map<
-      string,
-      {
-        name: string
-        nameAr: string | null
-        weights: Record<string, number> | null
-        records: { type: string; score: number; maxScore: number }[]
-      }
-    >()
-    for (const r of records) {
-      const agg = bySubject.get(r.classSubjectId) ?? {
-        name: r.classSubject.subject.name,
-        nameAr: r.classSubject.subject.nameAr,
-        weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
-        records: [],
-      }
-      agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-      bySubject.set(r.classSubjectId, agg)
-    }
+    const latest = card.publishedAt ? await newestVersion(db, card.id) : null
+    const linesFromVersion = latest ? parseVersionLines(latest.lines) : null
 
-    const lines = [...bySubject.entries()].map(([classSubjectId, agg]) => {
-      const average = Math.round(weightedAverage(agg.records, agg.weights) * 10) / 10
-      return {
-        classSubjectId,
-        subject: { name: agg.name, nameAr: agg.nameAr },
-        recordCount: agg.records.length,
-        weighted: !!agg.weights,
-        average,
-        letter: letterFromPct(average),
-      }
-    })
+    // Unpublished cards (staff preview) and legacy version rows without
+    // stored lines still show the gradebook's subject lines.
+    const lines = linesFromVersion ?? (await buildSubjectLines(db, card.studentId, card.termId))
 
     return ok({
       id: card.id,
       term: card.term,
       student: card.student,
-      totalScore: card.totalScore,
-      average: card.average,
-      rank: card.rank,
-      gpa: gpaFromPct(card.average),
-      letter: letterFromPct(card.average),
-      comment: card.comment,
+      // The displayed values come from the newest version when one exists.
+      totalScore: latest?.totalScore ?? card.totalScore,
+      average: latest?.average ?? card.average,
+      rank: latest?.rank ?? card.rank,
+      gpa: gpaFromPct(latest?.average ?? card.average),
+      letter: letterFromPct(latest?.average ?? card.average),
+      comment: latest?.comment ?? card.comment,
       publishedAt: card.publishedAt,
       lines,
+      // R2: which snapshot a published card is showing, with its date.
+      version: latest ? { number: latest.version, reason: latest.reason, date: latest.createdAt } : null,
       // Version history is staff-only (fix task 5).
       versions:
         isTeacher || isAdmin

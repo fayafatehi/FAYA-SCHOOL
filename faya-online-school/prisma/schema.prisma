@@ -988,11 +988,14 @@ model ReportCard {
 
 // Fix task 5: a published card is locked; corrections are issued as a new
 // version with a reason. Each row snapshots the card state of that revision.
+// R2: `lines` holds the full subject lines (average + letter per subject) as
+// JSON, so a published card never changes when grades change later.
 model ReportCardVersion {
   id          String    @id @default(cuid())
   cardId      String
   version     Int
   reason      String
+  lines       String?
   totalScore  Float?
   average     Float?
   rank        Int?

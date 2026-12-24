@@ -788,10 +788,27 @@ export function ReportCardsTab({
   const [cards, setCards] = useState<CardData[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [commentDraft, setCommentDraft] = useState<string | null>(null)
-  // Fix task 5: new-version dialog state (published cards are locked).
+  // Fix task 5 + R2: new-version dialog state (published cards are locked).
+  // The dialog shows staff the values now on the card beside the recalculated
+  // ones before they confirm, and opens with the current comment filled in.
   const [versionOpen, setVersionOpen] = useState(false)
   const [versionReason, setVersionReason] = useState("")
   const [versionComment, setVersionComment] = useState("")
+  const [versionPreview, setVersionPreview] = useState<VersionPreview | null>(null)
+  const [versionPreviewLoading, setVersionPreviewLoading] = useState(false)
+
+  interface VersionLine {
+    classSubjectId: string
+    subject: { name: string; nameAr: string | null }
+    average: number
+    letter: string
+    weighted: boolean
+  }
+
+  interface VersionPreview {
+    old: { version: number | null; lines: VersionLine[] | null; totalScore: number | null; average: number | null; rank: number | null; comment: string | null }
+    new: { version: number; lines: VersionLine[]; totalScore: number; average: number; rank: number | null; comment: string | null }
+  }
 
   interface CardData {
     id: string
@@ -802,6 +819,7 @@ export function ReportCardsTab({
     letter: string
     comment: string | null
     publishedAt: string | null
+    version?: { number: number; reason: string; date: string } | null
     lines: { classSubjectId: string; subject: { name: string; nameAr: string | null }; average: number; letter: string; weighted: boolean }[]
     versions?: { version: number; reason: string; comment: string | null; average: number | null; publishedAt: string | null; createdAt: string }[]
   }
@@ -905,10 +923,29 @@ export function ReportCardsTab({
       setVersionOpen(false)
       setVersionReason("")
       setVersionComment("")
+      setVersionPreview(null)
       await loadCards()
     } catch (e) {
       toast.error((e as Error).message)
     }
+  }
+
+  // R2: open the box with the current comment filled in and the old/new
+  // comparison loaded from the preview endpoint.
+  const openVersionDialog = () => {
+    if (!card) return
+    setVersionReason("")
+    setVersionComment(card.comment ?? "")
+    setVersionPreview(null)
+    setVersionOpen(true)
+    setVersionPreviewLoading(true)
+    apiRequest<VersionPreview>(`/api/v1/report-cards/${card.id}/versions/preview`)
+      .then(setVersionPreview)
+      .catch((e) => {
+        toast.error((e as Error).message)
+        setVersionOpen(false)
+      })
+      .finally(() => setVersionPreviewLoading(false))
   }
 
   return (
@@ -967,6 +1004,11 @@ export function ReportCardsTab({
                 <Badge variant={card.publishedAt ? "success" : "warning"}>
                   {card.publishedAt ? a.rcPublished : a.rcUnpublished}
                 </Badge>
+                {card.version && (
+                  <Badge variant="outline" data-testid="card-version">
+                    {a.rcVersionLabel} {card.version.number}
+                  </Badge>
+                )}
               </div>
               <div className="flex gap-1.5">
                 <Button size="sm" variant="outline" asChild>
@@ -978,7 +1020,7 @@ export function ReportCardsTab({
                   (card.publishedAt ? (
                     // Fix task 5: published cards are locked — a correction
                     // is issued as a new version with a reason.
-                    <Button size="sm" variant="outline" data-testid="new-version" onClick={() => setVersionOpen(true)}>
+                    <Button size="sm" variant="outline" data-testid="new-version" onClick={openVersionDialog}>
                       <Lock className="size-3.5" /> {a.rcNewVersion}
                     </Button>
                   ) : (
@@ -1050,13 +1092,63 @@ export function ReportCardsTab({
               </div>
             )}
 
-            {/* Fix task 5: new-version dialog with a required reason. */}
+            {/* Fix task 5 + R2: new-version dialog — required reason, old vs
+                new values side by side, current comment prefilled. */}
             <Dialog open={versionOpen} onOpenChange={setVersionOpen}>
-              <DialogContent className="max-w-md">
+              <DialogContent className="max-w-lg">
                 <DialogHeader>
                   <DialogTitle>{a.rcNewVersion}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-3">
+                  {versionPreviewLoading && <p className="text-muted-foreground text-sm">{a.rcVersionLoading}</p>}
+                  {versionPreview && (
+                    <div className="overflow-x-auto rounded-lg border" data-testid="version-preview">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-muted-foreground border-b text-xs">
+                            <th className="p-2 text-start font-medium">{t.grades.selectSubject}</th>
+                            <th className="p-2 text-end font-medium">{a.rcVersionOld}</th>
+                            <th className="p-2 text-end font-medium">{a.rcVersionNew}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {versionPreview.new.lines.map((l) => {
+                            const oldLine = versionPreview.old.lines?.find((o) => o.classSubjectId === l.classSubjectId)
+                            const changed = !oldLine || oldLine.average !== l.average
+                            return (
+                              <tr key={l.classSubjectId} className="border-t">
+                                <td className="p-2">{refName(locale, l.subject)}</td>
+                                <td className="p-2 text-end" dir="ltr">{oldLine ? oldLine.average.toFixed(1) : "—"}</td>
+                                <td className="p-2 text-end" dir="ltr">
+                                  <span className={changed ? "font-semibold" : "text-muted-foreground"}>{l.average.toFixed(1)}</span>
+                                  <span className="text-muted-foreground ms-1">({l.letter})</span>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                          <tr className="border-t bg-muted/30">
+                            <td className="p-2 font-medium">{a.rcAverage}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.average !== null ? versionPreview.old.average.toFixed(1) : "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">
+                              <span className={versionPreview.old.average !== versionPreview.new.average ? "font-semibold" : ""}>
+                                {versionPreview.new.average.toFixed(1)}
+                              </span>
+                            </td>
+                          </tr>
+                          <tr className="border-t">
+                            <td className="p-2">{a.rcRank}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.rank ?? "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.new.rank ?? "—"}</td>
+                          </tr>
+                          <tr className="border-t">
+                            <td className="p-2">{a.rcVersionTotal}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.old.totalScore ?? "—"}</td>
+                            <td className="p-2 text-end" dir="ltr">{versionPreview.new.totalScore}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <Label htmlFor="rc-version-reason">{a.rcVersionReason}</Label>
                     <Textarea
@@ -1073,12 +1165,14 @@ export function ReportCardsTab({
                       rows={3}
                       value={versionComment}
                       onChange={(e) => setVersionComment(e.target.value)}
+                      data-testid="version-comment"
                     />
+                    <p className="text-muted-foreground text-xs">{a.rcVersionCommentKept}</p>
                   </div>
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setVersionOpen(false)}>{t.common.cancel}</Button>
-                  <Button onClick={issueVersion} disabled={versionReason.trim().length < 3} data-testid="issue-version">{a.rcNewVersion}</Button>
+                  <Button onClick={issueVersion} disabled={versionReason.trim().length < 3 || versionPreviewLoading} data-testid="issue-version">{a.rcNewVersion}</Button>
                 </DialogFooter>
               </DialogContent>
             </Dialog>

@@ -2,6 +2,27 @@
 
 ## [Unreleased] — Fix list
 
+- **Published report cards are frozen snapshots, corrections are versions
+  (review finding R2):** publishing a card now saves the FULL card as version
+  1 — subject lines with averages and letters, total, average, rank and
+  comment — in the same transaction as the publish. Families, the portal, the
+  print page and the public document check always see the newest version;
+  later grade changes never alter a published card. The version number and
+  its date are shown on the card and on the printed copy. A correction (New
+  version) recalculates lines, total, average and rank from the current
+  gradebook, requires a reason, keeps the old comment unless staff change it,
+  and the dialog shows old and new values side by side before staff confirm
+  (the box opens with the current comment filled in). A published card with
+  no version yet (older data) is snapshotted as version 1 on first read or
+  first correction, then the correction lands as version 2. The card and its
+  version are always written in one transaction: two corrections at once give
+  two versions in a row or one clear 409 — never a changed card without a
+  version. Only the corrected student's card is touched.
+- **Existing databases:** add the version-lines column once
+  (`ReportCardVersion.lines`, keeps all data):
+  `npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma`
+  (use the `.postgresql.sql` file on PostgreSQL), then `npx prisma generate`.
+  Legacy version rows start with empty lines and are refilled on first read.
 - **Enrolment asks staff who the guardian is (review finding R1):** enrolling
   an approved application no longer hands the child to the first guardian with
   the same phone number. Staff see every guardian with that phone (name,

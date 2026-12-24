@@ -1,8 +1,9 @@
 // Report cards for a student (published-only for students & parents) with
-// per-subject aggregation lines built from the term's GradeRecords.
+// per-subject lines. R2: a published card serves its newest version — the
+// snapshot families first saw or the latest correction — never live grades.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { letterFromPct, gpaFromPct, weightedAverage } from "@/lib/grading"
+import { letterFromPct, gpaFromPct } from "@/lib/grading"
 import {
   hasPortalAdminRole,
   getTeacherEmployee,
@@ -11,6 +12,7 @@ import {
   getParentChildren,
   isChildOfParent,
 } from "@/lib/portal"
+import { buildSubjectLines, ensurePublishedSnapshot, parseVersionLines } from "@/lib/report-cards"
 
 /** GET /api/v1/report-cards?studentId=&termId= */
 export async function GET(req: Request) {
@@ -58,7 +60,7 @@ export async function GET(req: Request) {
 
     if (!studentId) return fail("VALIDATION_ERROR", "studentId is required", 422)
 
-    const cards = await db.reportCard.findMany({
+    let cards = await db.reportCard.findMany({
       where: {
         studentId,
         ...(termId ? { termId } : {}),
@@ -70,28 +72,30 @@ export async function GET(req: Request) {
       include: { term: { select: { id: true, name: true } } },
     })
 
-    // Subject-level aggregation of the student's GradeRecords per term.
-    const termIds = [...new Set(cards.map((c) => c.termId))]
-    const records = termIds.length
-      ? await db.gradeRecord.findMany({
-          where: { studentId, termId: { in: termIds } },
-          include: {
-            classSubject: {
-              select: { id: true, weights: true, subject: { select: { name: true, nameAr: true } } },
-            },
-          },
+    // R2: cards published before versioning get their version 1 snapshot on
+    // this first read, so they stop following live grades too.
+    for (const card of cards) {
+      if (card.publishedAt) {
+        await ensurePublishedSnapshot(card)
+      }
+    }
+    if (cards.some((c) => c.publishedAt)) {
+      cards = await db.reportCard.findMany({
+        where: { id: { in: cards.map((c) => c.id) } },
+        orderBy: { term: { startDate: "desc" } },
+        include: { term: { select: { id: true, name: true } } },
+      })
+    }
+
+    // One version query serves both the displayed snapshot and the staff
+    // history.
+    const cardIds = cards.map((c) => c.id)
+    const allVersions = cardIds.length
+      ? await db.reportCardVersion.findMany({
+          where: { cardId: { in: cardIds } },
+          orderBy: { version: "desc" },
         })
       : []
-
-    // Version history is staff-only (fix task 5): one query for all cards.
-    const cardIds = cards.map((c) => c.id)
-    const allVersions =
-      isTeacher || isAdmin
-        ? await db.reportCardVersion.findMany({
-            where: { cardId: { in: cardIds } },
-            orderBy: { version: "desc" },
-          })
-        : []
     const versionsByCard = new Map<string, typeof allVersions>()
     for (const v of allVersions) {
       const list = versionsByCard.get(v.cardId) ?? []
@@ -99,61 +103,48 @@ export async function GET(req: Request) {
       versionsByCard.set(v.cardId, list)
     }
 
+    // Live gradebook lines are still used for staff previews of unpublished
+    // cards and for legacy version rows stored without lines.
+    const termIds = [...new Set(cards.map((c) => c.termId))]
+    const liveLinesByTerm = new Map<string, Awaited<ReturnType<typeof buildSubjectLines>>>()
+    for (const t of termIds) {
+      liveLinesByTerm.set(t, await buildSubjectLines(db, studentId, t))
+    }
+
     return ok({
       items: cards.map((card) => {
-        const bySubject = new Map<
-          string,
-          {
-            name: string
-            nameAr: string | null
-            weights: Record<string, number> | null
-            records: { type: string; score: number; maxScore: number }[]
-          }
-        >()
-        for (const r of records) {
-          if (r.termId !== card.termId) continue
-          const agg = bySubject.get(r.classSubjectId) ?? {
-            name: r.classSubject.subject.name,
-            nameAr: r.classSubject.subject.nameAr,
-            weights: r.classSubject.weights ? (JSON.parse(r.classSubject.weights) as Record<string, number>) : null,
-            records: [],
-          }
-          agg.records.push({ type: r.type, score: r.score, maxScore: r.maxScore })
-          bySubject.set(r.classSubjectId, agg)
-        }
-        const lines = [...bySubject.entries()].map(([classSubjectId, agg]) => {
-          const average = Math.round(weightedAverage(agg.records, agg.weights) * 10) / 10
-          return {
-            classSubjectId,
-            subject: { name: agg.name, nameAr: agg.nameAr },
-            recordCount: agg.records.length,
-            weighted: !!agg.weights,
-            average,
-            letter: letterFromPct(average),
-          }
-        })
+        const latest = card.publishedAt ? (versionsByCard.get(card.id) ?? [])[0] ?? null : null
+        const linesFromVersion = latest ? parseVersionLines(latest.lines) : null
+        const lines = linesFromVersion ?? (liveLinesByTerm.get(card.termId) ?? [])
+        const average = latest?.average ?? card.average
         return {
           id: card.id,
           term: { id: card.term.id, name: card.term.name },
-          totalScore: card.totalScore,
-          average: card.average,
-          rank: card.rank,
-          gpa: gpaFromPct(card.average),
-          letter: letterFromPct(card.average),
-          comment: card.comment,
+          totalScore: latest?.totalScore ?? card.totalScore,
+          average,
+          rank: latest?.rank ?? card.rank,
+          gpa: gpaFromPct(average),
+          letter: letterFromPct(average),
+          comment: latest?.comment ?? card.comment,
           publishedAt: card.publishedAt,
           lines,
+          // R2: which snapshot this card is showing, with its date.
+          version: latest ? { number: latest.version, reason: latest.reason, date: latest.createdAt } : null,
           // Version history is staff-only (fix task 5).
-          versions: (versionsByCard.get(card.id) ?? []).slice(0, 20).map((v) => ({
-            version: v.version,
-            reason: v.reason,
-            comment: v.comment,
-            average: v.average,
-            publishedAt: v.publishedAt,
-            createdAt: v.createdAt,
-          })),
+          versions:
+            isTeacher || isAdmin
+              ? (versionsByCard.get(card.id) ?? []).slice(0, 20).map((v) => ({
+                  version: v.version,
+                  reason: v.reason,
+                  comment: v.comment,
+                  average: v.average,
+                  publishedAt: v.publishedAt,
+                  createdAt: v.createdAt,
+                }))
+              : [],
         }
       }),
     })
   })
 }
+
