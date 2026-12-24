@@ -1,8 +1,9 @@
 "use client"
 
 import { Suspense, useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { School, ShieldCheck, KeyRound, Fingerprint } from "lucide-react"
+import { ShieldCheck, KeyRound, Fingerprint } from "lucide-react"
 import { toast } from "sonner"
 import { startAuthentication } from "@simplewebauthn/browser"
 
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { useT } from "@/components/app/locale-provider"
@@ -146,9 +148,9 @@ function LoginInner() {
       <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="w-full max-w-sm">
           <div className="mb-8 text-center">
-            <div className="bg-primary mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl shadow-md">
-              <School className="size-7 text-white" />
-            </div>
+            <Link href="/" className="mb-6 inline-flex">
+              <BrandLogo variant="bilingual" className="h-12" />
+            </Link>
             <h1 className="font-display text-2xl font-bold tracking-tight">{t.common.appName}</h1>
             <p className="text-muted-foreground mt-1 text-sm">{t.auth.signInSub}</p>
           </div>

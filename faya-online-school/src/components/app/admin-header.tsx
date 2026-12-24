@@ -2,10 +2,11 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Menu, School, Fingerprint } from "lucide-react"
+import { Menu, Fingerprint } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { BrandMark } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { UserMenu, type SessionUser } from "@/components/app/user-menu"
@@ -38,7 +39,7 @@ export function AdminHeader({ user, perms, schoolName, schoolNameAr, notificatio
         <SheetContent side={locale === "ar" ? "right" : "left"} className="bg-sidebar p-0 w-72">
           <SheetHeader className="border-sidebar-border border-b pb-4">
             <SheetTitle className="flex items-center gap-2 text-white">
-              <School className="text-sidebar-primary size-5" />
+              <BrandMark className="size-7" />
               {locale === "ar" ? schoolNameAr : schoolName}
             </SheetTitle>
           </SheetHeader>
