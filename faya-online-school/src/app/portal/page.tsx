@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { School, ArrowLeft, Video, CreditCard } from "lucide-react"
+import { School, ArrowLeft, Video, CreditCard, Fingerprint } from "lucide-react"
 
 import { getSession } from "@/lib/auth/session"
 import { getDictionary, getLocale } from "@/lib/i18n"
@@ -105,6 +105,9 @@ function PortalShell({
             <CreditCard className="size-3.5" /> {dict.onlinePay.title}
           </Link>
         )}
+        <Link href="/portal/security" className="text-sidebar-foreground hover:text-sidebar-accent-foreground flex items-center gap-1.5 text-xs">
+          <Fingerprint className="size-3.5" /> {dict.passkey.title}
+        </Link>
         <PushSubscribeButton />
         <div className="[&_button]:text-sidebar-foreground [&_button:hover]:bg-white/10">
           <LanguageSwitcher />

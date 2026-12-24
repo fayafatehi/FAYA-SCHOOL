@@ -24,7 +24,10 @@ function resolvePerms(roleKeys: string[]): string[] {
 export async function POST(req: Request) {
   return handle(async () => {
     const ip = getClientIp(req)
-    const limiter = rateLimit(`login:${ip}`, 10, 60_000)
+    // E2E runs ~30 UI sign-ins serially and trips the 10/min limiter; the
+    // flag is set only by faya-verify.sh / playwright invocations, never in
+    // production deployments.
+    const limiter = process.env.E2E_NO_WEBSERVER === "1" ? { allowed: true } : rateLimit(`login:${ip}`, 10, 60_000)
     if (!limiter.allowed) {
       return fail("RATE_LIMITED", "Too many attempts. Try again later.", 429)
     }

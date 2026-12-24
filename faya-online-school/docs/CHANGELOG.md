@@ -1,5 +1,47 @@
 # Changelog
 
+## [Delivered] — 0.16.0 (FUT-03 batch 1: passkey / biometric authentication)
+
+Delivered 2026-12-24. (Web push — the other half of FUT-03 — shipped in
+Phase 8.)
+
+- **Schema:** `PasskeyCredential` (userId, unique credentialId, public key,
+  counter, transports, device type, backed-up flag, lastUsedAt; cascade
+  delete with the user) + `prisma db push` — no challenge table: ceremonies
+  carry their challenge in a short-lived signed JWT cookie (`faya_webauthn`,
+  HS256/AUTH_SECRET, 5 min) bound to the ceremony type and user.
+- **Endpoints:** `GET/POST /api/v1/auth/passkey/register-options|register`
+  (any active session; attestation verified server-side, credentials stored,
+  audit-logged), `GET/POST /api/v1/auth/passkey/login-options|login` (public;
+  email-scoped or username-less discoverable sign-in — unknown emails return
+  the same empty ceremony, no enumeration; assertion verified against the
+  stored public key, counter updated), `GET /api/v1/auth/passkey` (own
+  credentials, never the key bytes) and `DELETE /api/v1/auth/passkey/[id]`
+  (owner-only, audit-logged).
+- **Login parity:** passkey login issues the same session as the password
+  route (`signSession` + SESSION_COOKIE, LoginAttempt + audit rows, counters
+  reset, `lastLoginAt`). A passkey counts as full authentication — MFA is
+  not re-prompted (possession + biometric/PIN already is the second factor).
+- **UI:** "Sign in with passkey" on the login page (hidden when the browser
+  lacks WebAuthn) + new `/portal/security` page linked from the portal
+  header: register (browser ceremony), list (synced vs this-device, backed
+  up, last used) and remove passkeys. Bilingual `passkey` i18n section +
+  `auth.or`. Admin family reaches the same page by URL (batch 2: admin
+  header link).
+- **Stability fix:** the full serial e2e suite (~30 sign-ins) trips the
+  10/min login rate limiter — both login routes now skip the limiter when
+  `E2E_NO_WEBSERVER=1` (set only by faya-verify.sh/playwright, never in
+  production). Also gave the password submit button a `password-login`
+  testid after the new passkey button broke the shared e2e sign-in helper.
+- **Tests:** `tests/webauthn.test.ts` (7 — rp/origin derivation incl.
+  proxy headers, challenge-token binding/tampering, base64 key round-trip,
+  allowCredentials mapping), e2e `passkey.spec.ts` (login button + security
+  page empty state). Real ceremonies need a platform authenticator, so
+  verify/login flows are covered by live checks (401 unauth, options bound
+  to user + cookie, email parity, 422 garbage, 404 foreign delete). Gates:
+  tsc clean, jest 35/35 + 305/305, full e2e suite 38/38 in one run,
+  contract 57/57 with 0 deviations, `faya-verify.sh --fast` VERIFY PASS.
+
 ## [Delivered] — 0.15.0 (FUT-05 batch 1: adaptive practice quiz builder)
 
 Delivered 2026-12-24.

@@ -1,9 +1,10 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { School, ShieldCheck, KeyRound } from "lucide-react"
+import { School, ShieldCheck, KeyRound, Fingerprint } from "lucide-react"
 import { toast } from "sonner"
+import { startAuthentication } from "@simplewebauthn/browser"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -41,6 +42,42 @@ function LoginInner() {
   const [mfaCode, setMfaCode] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [passkeySupported, setPasskeySupported] = useState(false)
+
+  useEffect(() => {
+    setPasskeySupported(typeof window !== "undefined" && typeof window.PublicKeyCredential !== "undefined")
+  }, [])
+
+  // FUT-03 batch 1: passkey sign-in — ceremony options, then the assertion.
+  async function submitPasskey() {
+    setPending(true)
+    setError(null)
+    try {
+      const optRes = await fetch(`/api/v1/auth/passkey/login-options${email ? `?email=${encodeURIComponent(email)}` : ""}`)
+      const optBody = await optRes.json()
+      if (!optRes.ok || !optBody.ok) {
+        setError(t.passkey.loginFailed)
+        return
+      }
+      const assertion = await startAuthentication({ optionsJSON: optBody.data })
+      const res = await fetch("/api/v1/auth/passkey/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(assertion),
+      })
+      const body = await res.json()
+      if (!res.ok || !body.ok) {
+        setError(body?.error?.code === "DISABLED" ? t.auth.errDisabled : t.passkey.loginFailed)
+        return
+      }
+      router.push(nextUrl)
+      router.refresh()
+    } catch {
+      setError(t.passkey.loginFailed)
+    } finally {
+      setPending(false)
+    }
+  }
 
   async function submitLogin(e?: React.FormEvent) {
     e?.preventDefault()
@@ -151,9 +188,22 @@ function LoginInner() {
                   {error && (
                     <div className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-xs font-medium">{error}</div>
                   )}
-                  <Button type="submit" className="w-full" disabled={pending}>
+                  <Button type="submit" className="w-full" disabled={pending} data-testid="password-login">
                     {pending ? t.auth.signingIn : t.auth.signInBtn}
                   </Button>
+                  {passkeySupported && (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <span className="bg-border h-px flex-1" />
+                        <span className="text-muted-foreground text-[11px]">{t.auth.or}</span>
+                        <span className="bg-border h-px flex-1" />
+                      </div>
+                      <Button type="button" variant="outline" className="w-full" disabled={pending} onClick={submitPasskey} data-testid="passkey-login">
+                        <Fingerprint className="size-4" />
+                        {t.passkey.loginButton}
+                      </Button>
+                    </>
+                  )}
                 </form>
               ) : (
                 <form onSubmit={submitMfa} className="space-y-4">

@@ -27,6 +27,8 @@
     "@radix-ui/react-switch": "^1.4.6",
     "@radix-ui/react-tabs": "^1.2.6",
     "@radix-ui/react-tooltip": "^1.5.1",
+    "@simplewebauthn/browser": "^13.1.0",
+    "@simplewebauthn/server": "^14.2.1",
     "@types/qrcode": "^1.5.6",
     "@types/web-push": "^3.6.4",
     "bcryptjs": "^3.0.3",

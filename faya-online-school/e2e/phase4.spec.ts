@@ -27,7 +27,7 @@ async function signIn(page: Page, email: string) {
   await page.goto("/login")
   await page.getByLabel(/email/i).fill(email)
   await page.getByLabel(/password/i).fill(DEMO_PASSWORD)
-  await page.getByRole("button", { name: /sign in/i }).click()
+  await page.getByTestId("password-login").click()
   await page.waitForURL(/\/admin/)
 }
 

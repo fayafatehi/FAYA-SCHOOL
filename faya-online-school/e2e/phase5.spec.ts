@@ -80,7 +80,7 @@ async function signIn(page: Page, email: string, nextPath: string) {
   await page.goto(`/login?next=${encodeURIComponent(nextPath)}`)
   await page.getByLabel(/email/i).fill(email)
   await page.getByLabel(/password/i).fill(DEMO_PASSWORD)
-  await page.getByRole("button", { name: /sign in/i }).click()
+  await page.getByTestId("password-login").click()
   await page.waitForURL((url) => url.pathname === nextPath)
 }
 

@@ -151,6 +151,25 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   deliveries          NotificationDelivery[]
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
+  passkeys            PasskeyCredential[]
+}
+
+// FUT-03 batch 1: WebAuthn passkey credentials for biometric authentication.
+model PasskeyCredential {
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique
+  publicKey    String
+  counter      Int       @default(0)
+  transports   String?
+  deviceType   String    @default("singleDevice")
+  backedUp     Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Role {
