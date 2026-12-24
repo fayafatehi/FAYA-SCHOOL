@@ -12,6 +12,10 @@
 - **Notices:** the home page shows only notices for everyone that are already
   published. Signed-in people see notices for everyone and for their own group;
   teachers also see staff notices. Whoever manages announcements sees them all.
+- **Calendar events:** the home page, dashboard, calendar, calendar feed and event
+  reminders to parents follow the same audience rule. Whoever manages the
+  calendar sees every event. An event with no audience is for everyone.
+- **Install:** plain `npm ci` works again.
 - **Database:** one new column, `QuestionBank.practiceAllowed`. On an existing
   database run `prisma/changes/2026-12-24-question-practice-allowed.sql` once
   (the command is in the file); no data changes.

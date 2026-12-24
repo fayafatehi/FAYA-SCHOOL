@@ -22,11 +22,11 @@ const ROLE_AUDIENCES: Record<string, AnnouncementAudience[]> = {
 
 /**
  * Audiences this viewer may read. A visitor (null) reads ALL only. Whoever
- * manages announcements reads every audience.
+ * manages the list (managePerm) reads every audience.
  */
-export function audiencesFor(viewer: AnnouncementViewer | null): AnnouncementAudience[] {
+export function audiencesFor(viewer: AnnouncementViewer | null, managePerm = "announcements:manage"): AnnouncementAudience[] {
   if (!viewer) return ["ALL"]
-  if (hasPermission(viewer.perms, "announcements:manage")) return [...ANNOUNCEMENT_AUDIENCES]
+  if (hasPermission(viewer.perms, managePerm)) return [...ANNOUNCEMENT_AUDIENCES]
   const own = viewer.roles.flatMap((role) => ROLE_AUDIENCES[role] ?? ["STAFF" as const])
   return [...new Set<AnnouncementAudience>(["ALL", ...own])]
 }

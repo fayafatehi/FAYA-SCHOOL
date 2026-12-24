@@ -3,6 +3,7 @@ import Link from "next/link"
 import { School, Users, GraduationCap, Building2, Megaphone, CalendarDays, Phone, Mail, MapPin, Globe } from "lucide-react"
 
 import { listVisibleAnnouncements } from "@/lib/announcements"
+import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -36,7 +37,7 @@ async function getCopyrightYear(): Promise<number> {
 
 async function getUpcomingEvents() {
   const events = await db.event.findMany({
-    where: { startAt: { gte: new Date() } },
+    where: { startAt: { gte: new Date() }, ...eventAudienceWhere(null) },
     orderBy: { startAt: "asc" },
     take: 4,
   })
