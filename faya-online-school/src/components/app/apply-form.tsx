@@ -243,7 +243,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
         </CardContent>
       </Card>
 
-      <Card className="h-fit">
+      <Card id="status" className="h-fit scroll-mt-6">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <SearchCheck className="text-primary size-4" /> {a.track}

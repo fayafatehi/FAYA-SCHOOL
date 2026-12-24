@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased] — FAYA brand and public website
+
+- **Brand:** lit window logo in every header, on the sign-in page, and as the
+  favicon and app icons. The Arabic school name is written فايا everywhere.
+- **Design system:** FAYA colours, fonts and icons merged into `globals.css` and
+  the shared components, light and dark. Fonts are served by the app. Rules and
+  file map: `docs/DESIGN_SYSTEM.md`.
+- **Public website:** eight pages without a sign-in (`/`, `/about`, `/learning`,
+  `/classes`, `/safety`, `/admissions`, `/questions`, `/contact`) in English and
+  Arabic. Still a draft: dashed labels, draft notice and `noindex` stay until
+  the school supplies the missing details. The home page still shows the live
+  counts, notices and events.
+- **Existing databases** keep the school name saved in them; change it once in
+  Settings.
+
 ## [Delivered] — 0.17.0 (FUT-03 batch 2: real-ceremony e2e + admin access — FUT-03 complete)
 
 Delivered 2026-12-24.
