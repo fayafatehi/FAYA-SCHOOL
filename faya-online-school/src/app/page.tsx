@@ -2,6 +2,8 @@ import { Suspense } from "react"
 import Image from "next/image"
 import Link from "next/link"
 
+import { listVisibleAnnouncements } from "@/lib/announcements"
+import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { formatDate } from "@/lib/utils"
@@ -38,7 +40,7 @@ function PublicSiteSkeleton() {
 
 async function getUpcomingEvents() {
   const events = await db.event.findMany({
-    where: { startAt: { gte: new Date() } },
+    where: { startAt: { gte: new Date() }, ...eventAudienceWhere(null) },
     orderBy: { startAt: "asc" },
     take: 4,
   })
@@ -55,7 +57,7 @@ async function PublicHomeContent() {
     db.student.count({ where: { status: "ACTIVE" } }),
     db.employee.count({ where: { isTeacher: true, status: "ACTIVE" } }),
     db.classRoom.count({ where: { isActive: true } }),
-    db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishAt: "desc" }], take: 3 }),
+    listVisibleAnnouncements(null, 3),
     getUpcomingEvents(),
   ])
 

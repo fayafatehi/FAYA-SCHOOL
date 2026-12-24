@@ -14,12 +14,35 @@ async function signIn(page: import("@playwright/test").Page, email: string, next
   await page.waitForURL(new RegExp(next.replace("/", "\\/")))
 }
 
+// Practice uses only questions a teacher has turned on and no exam uses. The
+// demo data has some; an older database may not, so make sure there is one.
+test.beforeAll(async ({ playwright, baseURL }) => {
+  const admin = await playwright.request.newContext({ baseURL })
+  const login = await admin.post("/api/v1/auth/login", { data: { email: "superadmin@faya.school", password: DEMO_PASSWORD } })
+  expect(login.ok()).toBe(true)
+  type Row = { id: string; practiceAllowed: boolean; usedInExam: boolean; subject: { id: string } | null }
+  const rows: Row[] = (await (await admin.get("/api/v1/question-bank/practice")).json()).data.items
+  if (!rows.some((r) => r.practiceAllowed && !r.usedInExam)) {
+    const created = await admin.post("/api/v1/question-bank", {
+      data: { type: "MCQ", text: "What is 6 + 7?", textAr: "ما ناتج 6 + 7؟", options: ["12", "13"], correctAnswer: "1", subjectId: rows.find((r) => r.subject)?.subject?.id },
+    })
+    const questionId = (await created.json()).data.id
+    expect((await admin.patch("/api/v1/question-bank/practice", { data: { questionId, practiceAllowed: true } })).ok()).toBe(true)
+  }
+  await admin.dispose()
+})
+
+test("a teacher sees which questions students may practise", async ({ page }) => {
+  await signIn(page, "teacher@faya.school", "/portal")
+  await page.getByRole("tab", { name: "Practice questions" }).click()
+  await expect(page.getByTestId("teacher-practice").or(page.getByText("No multiple-choice questions yet"))).toBeVisible()
+})
+
 test("student can generate and check a practice quiz", async ({ page }) => {
   await signIn(page, "student@faya.school", "/portal")
   const card = page.getByTestId("practice-quiz-card")
   await card.getByTestId("practice-quiz-generate").click()
 
-  // The seeded bank has usable MCQs, so at least one question renders.
   const radios = card.locator('input[type="radio"]')
   await expect(radios.first()).toBeVisible()
 

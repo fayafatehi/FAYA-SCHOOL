@@ -10,6 +10,7 @@ import type { PracticeQuestion, PracticeGrade } from "@/lib/practice-quiz"
 
 interface QuizPayload {
   generatedAt: string
+  quizToken: string | null
   questions: PracticeQuestion[]
   weakSubjectNames: string[]
   weakSubjectNamesAr: string[]
@@ -31,17 +32,19 @@ export function PracticeQuizCard() {
   const { locale } = useLocale()
 
   const [quiz, setQuiz] = useState<QuizPayload | null>(null)
-  const [grade, setGrade] = useState<PracticeGrade | null>(null)
+  const [grade, setGrade] = useState<(PracticeGrade & { withdrawn: string[] }) | null>(null)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [generated, setGenerated] = useState(false)
+  const [expired, setExpired] = useState(false)
 
   async function generate() {
     setBusy(true)
     setError(null)
     setGrade(null)
     setAnswers({})
+    setExpired(false)
     try {
       const res = await fetch("/api/v1/assistant/practice-quiz")
       const json = await res.json()
@@ -63,11 +66,15 @@ export function PracticeQuizCard() {
       const res = await fetch("/api/v1/assistant/practice-quiz/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ quizToken: quiz.quizToken, answers }),
       })
       const json = await res.json()
+      if (json?.error?.code === "QUIZ_EXPIRED") {
+        setExpired(true)
+        return
+      }
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? "submit failed")
-      setGrade(json.data as PracticeGrade)
+      setGrade(json.data)
     } catch {
       setError(pq.error)
     } finally {
@@ -153,6 +160,7 @@ export function PracticeQuizCard() {
                         : pq.incorrect.replace("{answer}", g.correctText !== null ? g.correctText : `#${g.correctIndex ?? "?"}`)}
                     </p>
                   )}
+                  {grade?.withdrawn.includes(q.id) && <p className="text-muted-foreground mt-1 text-xs">{pq.withdrawn}</p>}
                 </div>
               )
             })}
@@ -162,6 +170,13 @@ export function PracticeQuizCard() {
                 <p className="text-sm font-semibold" data-testid="practice-quiz-result">
                   {pq.score.replace("{earned}", String(grade.earned)).replace("{total}", String(grade.total))}
                 </p>
+                <Button size="sm" variant="outline" onClick={generate} disabled={busy}>
+                  {pq.regenerate}
+                </Button>
+              </div>
+            ) : expired ? (
+              <div className="space-y-2">
+                <p className="text-destructive text-sm">{pq.expired}</p>
                 <Button size="sm" variant="outline" onClick={generate} disabled={busy}>
                   {pq.regenerate}
                 </Button>

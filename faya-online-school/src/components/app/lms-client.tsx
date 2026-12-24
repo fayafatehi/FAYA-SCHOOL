@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm } from "@/components/app/confirm"
+import { PracticeSwitch } from "@/components/app/practice-switch"
 import { apiRequest } from "@/components/app/api-client"
 import { ExamsManager, ReportCardsTab, AnalyticsTab } from "@/components/app/lms-exams-client"
 
@@ -57,6 +58,8 @@ interface QuestionItem {
   correctAnswer: string | null
   points: number
   difficulty: string | null
+  practiceAllowed: boolean
+  usedInExam: boolean
   subject: { id: string; name: string; nameAr: string | null } | null
 }
 
@@ -694,7 +697,8 @@ function QuestionBankTab({ subjects, locale, confirm }: { subjects: RefOption[];
                     {q.subject ? <span>{refName(locale, q.subject)}</span> : null}
                   </p>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  {q.type === "MCQ" && <PracticeSwitch question={q} onChanged={() => void load()} />}
                   <Button size="sm" variant="outline" onClick={() => openEdit(q)}>{t.common.edit}</Button>
                   <Button size="sm" variant="destructive" onClick={() => remove(q)}>{t.common.delete}</Button>
                 </div>

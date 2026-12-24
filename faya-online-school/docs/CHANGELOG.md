@@ -15,6 +15,26 @@
 - **Existing databases** keep the school name saved in them; change it once in
   Settings.
 
+## [Unreleased] — Student exams, practice questions and notices
+
+- **Student exams:** opening an exam in the portal works again. `npm run lint`
+  works on Next.js 16 and checks hook order; so does a unit test.
+- **Practice questions:** practice quizzes use only questions that a teacher or
+  exam manager has turned on and that no exam uses. The switch is in the
+  teacher portal (Practice questions) and in the question bank. It starts off
+  for every existing question, so practice quizzes stay empty until some are
+  turned on. Checking answers now needs the `quizToken` returned with the quiz.
+- **Notices:** the home page shows only notices for everyone that are already
+  published. Signed-in people see notices for everyone and for their own group;
+  teachers also see staff notices. Whoever manages announcements sees them all.
+- **Calendar events:** the home page, dashboard, calendar, calendar feed and event
+  reminders to parents follow the same audience rule. Whoever manages the
+  calendar sees every event. An event with no audience is for everyone.
+- **Install:** plain `npm ci` works again.
+- **Database:** one new column, `QuestionBank.practiceAllowed`. On an existing
+  database run `prisma/changes/2026-12-24-question-practice-allowed.sql` once
+  (the command is in the file); no data changes.
+
 ## [Delivered] — 0.17.0 (FUT-03 batch 2: real-ceremony e2e + admin access — FUT-03 complete)
 
 Delivered 2026-12-24.

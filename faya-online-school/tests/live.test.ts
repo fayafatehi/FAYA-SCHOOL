@@ -83,7 +83,9 @@ describe("buildIcsFeed", () => {
   it("uses deterministic UIDs built from index and start", () => {
     expect(ics).toContain("UID:faya-0-2026-03-08T09:30:00.000Z@faya.school")
     expect(ics).toContain("UID:faya-1-2026-03-08T09:30:00.000Z@faya.school")
-    expect(buildIcsFeed(items, "FAYA; School Calendar")).toBe(ics)
+    // DTSTAMP is the time of the export, so leave it out of the comparison.
+    const withoutStamp = (feed: string) => feed.replace(/DTSTAMP:\d+T\d+Z/g, "DTSTAMP")
+    expect(withoutStamp(buildIcsFeed(items, "FAYA; School Calendar"))).toBe(withoutStamp(ics))
   })
 
   it("joins lines with CRLF and ends with a trailing CRLF", () => {

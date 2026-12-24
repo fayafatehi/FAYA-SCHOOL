@@ -30,10 +30,6 @@ export function StudentExams() {
   const items = exams.data ?? EMPTY
   const [activeExam, setActiveExam] = useState<ExamItem | null>(null)
 
-  if (activeExam) {
-    return <ExamRunner exam={activeExam} onBack={() => setActiveExam(null)} />
-  }
-
   const groups = useMemo(() => {
     const map = new Map<string, ExamItem[]>()
     for (const ex of items) {
@@ -44,6 +40,11 @@ export function StudentExams() {
     }
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b))
   }, [items])
+
+  // Keep this below every hook: opening an exam must not change how many run.
+  if (activeExam) {
+    return <ExamRunner exam={activeExam} onBack={() => setActiveExam(null)} />
+  }
 
   if (exams.loading) return <PortalLoading rows={4} />
   if (exams.error) return <PortalError message={exams.error} onRetry={exams.refetch} />
