@@ -2,6 +2,16 @@
 
 ## [Unreleased] — Fix list
 
+- **Report cards: published cards locked, new version with a reason, and a
+  gradebook feed (fix task 5):** a published card can no longer be edited or
+  unpublished — corrections are issued as a new version with a required
+  reason (full version history kept per card, first publication recorded as
+  v1); regeneration no longer overwrites published cards; a new feed route
+  turns PUBLISHED exam results and GRADED homework into gradebook records
+  (idempotent, manual grades untouched). Known issue: the report cards
+  management screen is currently unreachable for every role (lms:read gate
+  vs the staff-only admin layout) — awaiting a decision before touching
+  role permissions.
 - **Teachers can open homework files (fix task 4):** student-uploaded
   homework attachments are downloadable through a protected route
   (`assignments/.../submissions/[studentId]/file`) with the same class-access

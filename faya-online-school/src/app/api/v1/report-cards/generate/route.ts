@@ -96,8 +96,17 @@ export async function POST(req: Request) {
       select: { id: true },
     })
 
+    // Fix task 5: published cards are locked — regeneration must not
+    // overwrite them; they are skipped and reported.
+    const published = await db.reportCard.findMany({
+      where: { termId: body.termId, studentId: { in: studentIds }, publishedAt: { not: null } },
+      select: { studentId: true },
+    })
+    const publishedIds = new Set(published.map((p) => p.studentId))
+
     // Ties share the rank of the first student with the same average.
     let generated = 0
+    let skippedPublished = 0
     let lastAverage: number | null = null
     let lastRank = 0
     for (let i = 0; i < ranked.length; i++) {
@@ -105,6 +114,11 @@ export async function POST(req: Request) {
       const rank = lastAverage !== null && row.averagePct === lastAverage ? lastRank : i + 1
       lastAverage = row.averagePct
       lastRank = rank
+
+      if (publishedIds.has(row.studentId)) {
+        skippedPublished++
+        continue
+      }
 
       await db.reportCard.upsert({
         where: { termId_studentId: { termId: body.termId, studentId: row.studentId } },
@@ -132,10 +146,10 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "ReportCard",
       entityId: body.classRoomId,
-      meta: { generated, termId: body.termId, classRoomId: body.classRoomId },
+      meta: { generated, skippedPublished, termId: body.termId, classRoomId: body.classRoomId },
       ip: getClientIp(req),
     })
 
-    return ok({ generated })
+    return ok({ generated, skippedPublished })
   })
 }

@@ -83,6 +83,22 @@ export async function GET(req: Request) {
         })
       : []
 
+    // Version history is staff-only (fix task 5): one query for all cards.
+    const cardIds = cards.map((c) => c.id)
+    const allVersions =
+      isTeacher || isAdmin
+        ? await db.reportCardVersion.findMany({
+            where: { cardId: { in: cardIds } },
+            orderBy: { version: "desc" },
+          })
+        : []
+    const versionsByCard = new Map<string, typeof allVersions>()
+    for (const v of allVersions) {
+      const list = versionsByCard.get(v.cardId) ?? []
+      list.push(v)
+      versionsByCard.set(v.cardId, list)
+    }
+
     return ok({
       items: cards.map((card) => {
         const bySubject = new Map<
@@ -127,6 +143,15 @@ export async function GET(req: Request) {
           comment: card.comment,
           publishedAt: card.publishedAt,
           lines,
+          // Version history is staff-only (fix task 5).
+          versions: (versionsByCard.get(card.id) ?? []).slice(0, 20).map((v) => ({
+            version: v.version,
+            reason: v.reason,
+            comment: v.comment,
+            average: v.average,
+            publishedAt: v.publishedAt,
+            createdAt: v.createdAt,
+          })),
         }
       }),
     })

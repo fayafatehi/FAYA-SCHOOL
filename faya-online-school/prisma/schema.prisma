@@ -978,11 +978,33 @@ model ReportCard {
   publishedAt   DateTime?
   generatedById String?
 
-  term    Term    @relation(fields: [termId], references: [id])
-  student Student @relation(fields: [studentId], references: [id])
+  term     Term    @relation(fields: [termId], references: [id])
+  student  Student @relation(fields: [studentId], references: [id])
+  versions ReportCardVersion[]
 
   @@unique([termId, studentId])
   @@index([studentId])
+}
+
+// Fix task 5: a published card is locked; corrections are issued as a new
+// version with a reason. Each row snapshots the card state of that revision.
+model ReportCardVersion {
+  id          String    @id @default(cuid())
+  cardId      String
+  version     Int
+  reason      String
+  totalScore  Float?
+  average     Float?
+  rank        Int?
+  comment     String?
+  publishedAt DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  card ReportCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, version])
+  @@index([cardId])
 }
 
 // -----------------------------------------------------------------------------

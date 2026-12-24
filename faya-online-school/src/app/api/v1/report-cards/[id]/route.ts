@@ -39,6 +39,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     }
 
     const body = patchSchema.parse(await req.json())
+
+    // Fix task 5: a published card is locked — no comment edits, no
+    // unpublish. Corrections go through POST /versions with a reason.
+    if (card.publishedAt && (body.comment !== undefined || body.publish === false)) {
+      return fail("VALIDATION_ERROR", "Published report cards are locked — issue a new version with a reason", 409)
+    }
+
     const updated = await db.reportCard.update({
       where: { id },
       data: {
@@ -46,6 +53,23 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         publishedAt: body.publish === undefined ? undefined : body.publish ? (card.publishedAt ?? new Date()) : null,
       },
     })
+
+    // First publication is recorded as version 1 of the card's history.
+    if (body.publish === true && !card.publishedAt) {
+      await db.reportCardVersion.create({
+        data: {
+          cardId: id,
+          version: 1,
+          reason: "First publication",
+          totalScore: updated.totalScore,
+          average: updated.average,
+          rank: updated.rank,
+          comment: updated.comment,
+          publishedAt: updated.publishedAt,
+          createdById: g.session.sub,
+        },
+      })
+    }
 
     await logAudit({
       userId: g.session.sub,
@@ -148,6 +172,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       comment: card.comment,
       publishedAt: card.publishedAt,
       lines,
+      // Version history is staff-only (fix task 5).
+      versions:
+        isTeacher || isAdmin
+          ? await db.reportCardVersion.findMany({
+              where: { cardId: card.id },
+              orderBy: { version: "desc" },
+              take: 20,
+              select: { version: true, reason: true, comment: true, average: true, publishedAt: true, createdAt: true },
+            })
+          : [],
     })
   })
 }
