@@ -2,6 +2,11 @@
 
 ## [Unreleased] — Fix list
 
+- **Promotion asks staff about students without attendance (task 7):** a
+  student with no attendance to judge by is no longer promoted by itself. They
+  are listed under Manual review, staff promote or hold back each one, and
+  anyone left undecided stays in the old class and is listed again next time.
+  The choices are in the audit log. No database command.
 - **Corrections after the review of R1 to R7 (R8):**
   - **Report cards:** a correction ranks the student with the same function as
     Generate, so rank and average stay the same when no grade changed. Other

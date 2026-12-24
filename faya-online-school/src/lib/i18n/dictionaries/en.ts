@@ -407,6 +407,10 @@ const en = {
     rAttendance: "Attendance below threshold",
     rStatus: "Not an active student",
     needTargetYear: "Create classes for the target academic year first",
+    reviewTitle: "Manual review",
+    reviewHint: "These students have no attendance to judge by. Decide for each one. Anyone you leave stays where they are.",
+    reviewLater: "Decide later",
+    reviewLeft: "Still waiting for your decision: {count}",
     summary: "Promoted / held back / skipped",
   },
   checkin: {
