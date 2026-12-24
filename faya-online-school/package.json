@@ -49,7 +49,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/plugin-transform-modules-commonjs": "^8.1.5",
+    "@babel/plugin-transform-modules-commonjs": "^7.29.17",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/jest": "^30.0.0",
