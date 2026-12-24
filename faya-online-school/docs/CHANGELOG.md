@@ -1,5 +1,27 @@
 # Changelog
 
+## [Delivered] — 0.12.0 (FUT-06 batch 2: early-warning surfaces)
+
+Delivered 2026-12-24.
+
+- **Admin dashboard panel** (`EarlyWarningPanel`, server-rendered): shows the
+  strongest signals for the whole school to users holding `grades:read`, with
+  high/medium/low summary badges, top 5 students (name, class, translated
+  signal chips, risk score, level badge). Hidden entirely when nobody is at
+  non-LOW risk so a healthy school keeps a clean dashboard.
+- **Portal cards** (`EarlyWarningCard`, shared client component): teacher
+  overview and parent overview each show the role-scoped early-warning card
+  with an "all clear" empty state when everyone in scope is LOW.
+- **Refactor:** metric gathering + scoring moved to
+  `src/lib/early-warning-server.ts` (`computeEarlyWarningRows`); the API route
+  and the admin panel share one code path. Route response unchanged.
+- **Bilingual:** new `earlyWarning` dictionary section (en + ar, parity
+  enforced by the i18n test); signal explanations carry their observed value
+  (percent, count or points).
+- **e2e:** new `e2e/early-warning.spec.ts` (3 tests: admin panel, parent card,
+  teacher card). Gates: tsc clean, jest 31/31 suites + 273/273 tests, contract
+  57/57 with 0 deviations, `faya-verify.sh --fast` VERIFY PASS.
+
 ## [Delivered] — 0.11.0 (Release 2 batch 1: FUT-06 early-warning engine)
 
 Delivered 2026-12-23. FUT-06 scheduled by owner instruction after RC1 completion

@@ -653,6 +653,28 @@ const ar: typeof en = {
     filterEntity: "جميع الكيانات",
     noEntries: "لا توجد سجلات",
   },
+  earlyWarning: {
+    title: "إنذار مبكر للصعوبات",
+    subtitle: "إشارات فورية من الحضور والواجبات والدرجات",
+    empty: "لا توجد إشارات",
+    emptyHint: "لا توجد إشارات صعوبات لطلابك حاليًا.",
+    score: "درجة الخطر",
+    summaryHigh: "خطر مرتفع",
+    summaryMedium: "خطر متوسط",
+    summaryLow: "خطر منخفض",
+    level: {
+      HIGH: "مرتفع",
+      MEDIUM: "متوسط",
+      LOW: "منخفض",
+    },
+    signals: {
+      ATTENDANCE_LOW: "حضور منخفض ({value} خلال آخر 30 يومًا)",
+      OVERDUE_ASSIGNMENTS: "{value} واجب متأخر بدون تسليم",
+      MISSING_SUBMISSIONS: "عدم تسليم {value} من الواجبات المتأخرة",
+      GRADE_DECLINE: "انخفاض الدرجات الأخيرة بمقدار {value} نقطة",
+      LOW_GRADES: "المعدل العام أقل من 60 ({value})",
+    },
+  },
   portal: {
     title: "مدرستي",
     subtitle: "نظرة عامة على وضعك الأكاديمي",

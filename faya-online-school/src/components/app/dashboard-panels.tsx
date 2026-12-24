@@ -7,10 +7,12 @@ import { AttendanceTrendChart, StudentsByGradeChart, FinanceDonutChart } from "@
 import { Users, BriefcaseBusiness, School as SchoolIcon, CalendarCheck, Wallet, AlertCircle } from "lucide-react"
 import { formatDateTime, formatMoney } from "@/lib/utils"
 import type { Dictionary } from "@/components/app/locale-provider"
+import type { EarlyWarningRow, EarlyWarningSummary } from "@/lib/early-warning-server"
 
 interface Dict {
   dashboard: Dictionary["dashboard"]
   announcements: Dictionary["announcements"]
+  earlyWarning: Dictionary["earlyWarning"]
 }
 
 export function StatCards({
@@ -212,6 +214,94 @@ export function AnnouncementsPanel({
             </div>
           ))
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Level → badge variant for the early-warning panel. */
+const EW_LEVEL_VARIANT = {
+  HIGH: "destructive",
+  MEDIUM: "warning",
+  LOW: "secondary",
+} as const
+
+function ewSignalText(code: string, value: number, signals: Dictionary["earlyWarning"]["signals"]): string {
+  const template = signals[code as keyof typeof signals]
+  if (!template) return code
+  const formatted =
+    code === "ATTENDANCE_LOW"
+      ? `${value}%`
+      : code === "MISSING_SUBMISSIONS"
+        ? `${Math.round(value * 100)}%`
+        : String(value)
+  return template.replace("{value}", formatted)
+}
+
+/**
+ * FUT-06 batch 2: early difficulty warning on the admin dashboard.
+ * Server-rendered from computeEarlyWarningRows(); shows only when at least
+ * one student has non-LOW risk so a healthy school keeps a clean dashboard.
+ */
+export function EarlyWarningPanel({
+  dict,
+  locale,
+  data,
+}: {
+  dict: Dict
+  locale: string
+  data: { rows: EarlyWarningRow[]; summary: EarlyWarningSummary }
+}) {
+  const ew = dict.earlyWarning
+  const top = data.rows.filter((r) => r.level !== "LOW").slice(0, 5)
+  if (top.length === 0) return null
+
+  return (
+    <Card data-testid="early-warning-panel">
+      <CardHeader>
+        <CardTitle className="text-base">{ew.title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="destructive">
+            {data.summary.high} {ew.summaryHigh}
+          </Badge>
+          <Badge variant="warning">
+            {data.summary.medium} {ew.summaryMedium}
+          </Badge>
+          <Badge variant="secondary">
+            {data.summary.low} {ew.summaryLow}
+          </Badge>
+        </div>
+        {top.map((row) => {
+          const name = locale === "ar" && row.fullNameAr ? row.fullNameAr : row.fullName
+          const className = row.classRoom ? (locale === "ar" && row.classRoom.nameAr ? row.classRoom.nameAr : row.classRoom.name) : null
+          return (
+            <div key={row.studentId} className="border-b pb-3 last:border-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">
+                    {name}
+                    {className && <span className="text-muted-foreground font-normal"> · {className}</span>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {row.signals.map((s) => (
+                      <Badge key={s.code} variant="outline" className="text-[11px] font-normal">
+                        {ewSignalText(s.code, s.value, ew.signals)}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="text-muted-foreground text-[11px]">
+                    {ew.score}: <span dir="ltr">{row.score}</span>
+                  </span>
+                  <Badge variant={EW_LEVEL_VARIANT[row.level]}>{ew.level[row.level]}</Badge>
+                </div>
+              </div>
+            </div>
+          )
+        })}
       </CardContent>
     </Card>
   )

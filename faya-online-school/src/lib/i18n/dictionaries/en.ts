@@ -651,6 +651,28 @@ const en = {
     filterEntity: "All entities",
     noEntries: "No audit entries",
   },
+  earlyWarning: {
+    title: "Early difficulty warning",
+    subtitle: "Live difficulty signals from attendance, homework and grades",
+    empty: "All clear",
+    emptyHint: "No difficulty signals for your students right now.",
+    score: "Risk score",
+    summaryHigh: "high risk",
+    summaryMedium: "medium risk",
+    summaryLow: "low risk",
+    level: {
+      HIGH: "High",
+      MEDIUM: "Medium",
+      LOW: "Low",
+    },
+    signals: {
+      ATTENDANCE_LOW: "Low attendance ({value} in the last 30 days)",
+      OVERDUE_ASSIGNMENTS: "{value} past-due assignment(s) without submission",
+      MISSING_SUBMISSIONS: "Missing {value} of past-due homework",
+      GRADE_DECLINE: "Recent grades dropped {value} points",
+      LOW_GRADES: "Overall average below 60 ({value})",
+    },
+  },
   portal: {
     title: "My School",
     subtitle: "Your personal academic overview",

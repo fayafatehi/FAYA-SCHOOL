@@ -6,6 +6,7 @@ import { CalendarPlus, ShieldQuestion } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { EarlyWarningCard } from "@/components/app/portal/early-warning-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { formatDate } from "@/lib/utils"
 import {
@@ -177,6 +178,8 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
           )
         })}
       </div>
+
+      <EarlyWarningCard />
 
       <AppointmentRequestDialog
         open={appointmentFor !== null}
