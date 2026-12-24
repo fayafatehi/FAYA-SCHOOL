@@ -1,10 +1,22 @@
-import { isRealGatewayConnected } from "@/lib/finance-extras"
+import { CARD_GATEWAY_IMPLEMENTED, isRealGatewayConnected } from "@/lib/finance-extras"
 
-// Fix task 3: the card option exists only with a REAL gateway connected —
-// HTTP provider plus gateway URL plus API key. Bank details alone (MANUAL,
-// the seed default) never enable card payments.
+// Fix task 3 + review finding R7: the card option exists only when REAL
+// gateway code exists. Until then the one switch (CARD_GATEWAY_IMPLEMENTED)
+// is off and every configuration — even a full HTTP gateway address and key
+// — stays disabled. Bank details alone (MANUAL, the seed default) never
+// enable card payments either.
 
 describe("isRealGatewayConnected", () => {
+  it("the card gateway switch is off — no real gateway code exists yet", () => {
+    expect(CARD_GATEWAY_IMPLEMENTED).toBe(false)
+  })
+
+  it("stays off even with a full HTTP gateway configured in the settings", () => {
+    expect(
+      isRealGatewayConnected({ provider: "HTTP", gatewayUrl: "https://pay.example.com/v1", apiKey: "k-123" })
+    ).toBe(false)
+  })
+
   it("is false for the seed's MANUAL bank-details config", () => {
     expect(isRealGatewayConnected({ provider: "MANUAL" })).toBe(false)
   })
@@ -15,12 +27,6 @@ describe("isRealGatewayConnected", () => {
 
   it("is false when the HTTP provider misses the gateway URL", () => {
     expect(isRealGatewayConnected({ provider: "HTTP", apiKey: "k-123" })).toBe(false)
-  })
-
-  it("is true only for a full HTTP gateway", () => {
-    expect(
-      isRealGatewayConnected({ provider: "HTTP", gatewayUrl: "https://pay.example.com/v1", apiKey: "k-123" })
-    ).toBe(true)
   })
 
   it("tolerates missing or malformed configs", () => {

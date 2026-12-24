@@ -71,6 +71,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (assignment.status === "CLOSED") {
       return fail("VALIDATION_ERROR", "Assignment is closed", 422)
     }
+    // R7: a draft assignment is not open to anyone yet.
+    if (assignment.status === "DRAFT") {
+      return fail("VALIDATION_ERROR", "This assignment is not published yet", 422)
+    }
 
     const scope = await getStudentScope(g.session.sub)
     if (!scope) return fail("FORBIDDEN", "No student profile linked", 403)

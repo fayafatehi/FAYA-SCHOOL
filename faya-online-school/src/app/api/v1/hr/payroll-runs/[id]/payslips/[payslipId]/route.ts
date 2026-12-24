@@ -14,6 +14,12 @@ const patchSchema = z.object({
  * PATCH /api/v1/hr/payroll-runs/[id]/payslips/[payslipId] — adjust one payslip's
  * allowances / deductions (hr:manage). Recomputes the net, then refreshes the
  * parent run's totals.
+ *
+ * R7: the run's status is re-checked and the payslip saved in ONE transaction
+ * (with the run totals refreshed inside it) — a payslip can no longer be
+ * saved while the run is being processed on another request: whichever
+ * transaction runs first wins cleanly, and a save that would land on a
+ * PROCESSED run is refused.
  */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; payslipId: string }> }) {
   return handle(async () => {
@@ -27,33 +33,42 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; p
       return fail("NOT_FOUND", "Payslip not found", 404)
     }
 
-    // Fix task 2: a processed run's payslips are locked.
-    const run = await db.payrollRun.findUnique({ where: { id }, select: { status: true } })
-    if (!run) return fail("NOT_FOUND", "Payroll run not found", 404)
-    if (isPayrollRunLocked(run.status)) {
-      return fail("VALIDATION_ERROR", "Processed payroll runs are locked — payslips cannot be adjusted", 422)
-    }
-
     const allowances = body.allowances ?? payslip.allowances
     const deductions = body.deductions ?? payslip.deductions
     const net = computeNet(payslip.basic, allowances, deductions)
 
-    await db.payslip.update({
-      where: { id: payslipId },
-      data: { allowances, deductions, net },
-    })
+    // One transaction: status re-check → payslip save → totals refresh.
+    const outcome = await db.$transaction(
+      async (tx) => {
+        const run = await tx.payrollRun.findUnique({ where: { id }, select: { status: true } })
+        if (!run) return { code: "NOT_FOUND" as const }
+        if (isPayrollRunLocked(run.status)) return { code: "LOCKED" as const }
 
-    const payslips = await db.payslip.findMany({
-      where: { payrollRunId: id },
-      select: { basic: true, allowances: true, net: true },
-    })
-    await db.payrollRun.update({
-      where: { id },
-      data: {
-        totalGross: round2(payslips.reduce((sum, p) => sum + p.basic + p.allowances, 0)),
-        totalNet: round2(payslips.reduce((sum, p) => sum + p.net, 0)),
+        await tx.payslip.update({
+          where: { id: payslipId },
+          data: { allowances, deductions, net },
+        })
+
+        const rows = await tx.payslip.findMany({
+          where: { payrollRunId: id },
+          select: { basic: true, allowances: true, net: true },
+        })
+        await tx.payrollRun.update({
+          where: { id },
+          data: {
+            totalGross: round2(rows.reduce((sum, p) => sum + p.basic + p.allowances, 0)),
+            totalNet: round2(rows.reduce((sum, p) => sum + p.net, 0)),
+          },
+        })
+        return { code: "OK" as const }
       },
-    })
+      { maxWait: 10_000, timeout: 30_000 }
+    )
+
+    if (outcome.code === "NOT_FOUND") return fail("NOT_FOUND", "Payroll run not found", 404)
+    if (outcome.code === "LOCKED") {
+      return fail("VALIDATION_ERROR", "Processed payroll runs are locked — payslips cannot be adjusted", 422)
+    }
 
     await logAudit({
       userId: g.session.sub,

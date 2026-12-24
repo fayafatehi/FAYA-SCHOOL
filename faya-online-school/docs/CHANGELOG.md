@@ -2,6 +2,28 @@
 
 ## [Unreleased] — Fix list
 
+- **Small fixes (review finding R7):**
+  - **Card payments stay off until gateway code really exists:** one switch
+    (`CARD_GATEWAY_IMPLEMENTED` in `src/lib/finance-extras.ts`) is off, so the
+    Card option is hidden and card intents are refused (422) even when a
+    gateway address and API key are saved in the settings — only real charge
+    code may enable them. The settings screen keeps working.
+  - **Payslips save in one step:** the payslip adjustment re-checks the run's
+    status and saves inside one transaction (totals refreshed inside it), and
+    processing a run flips the status and computes its totals in one
+    transaction — a payslip saved while the run is being processed is either
+    fully included or refused, never half-applied.
+  - **Draft homework is invisible to families:** students and parents no
+    longer see DRAFT assignments in the assignments list, the portal summary
+    or the study coach, and a submission to a draft is refused (422). Staff
+    still see and finish their drafts. Tested as a student and as a parent.
+  - **Task 4 has real database tests:** the protected homework-file download
+    (teacher opens the student's file, student and strangers refused, missing
+    file 404, tampered path 403) runs with `npm test` on a throwaway database
+    (tests/homework-file.test.ts).
+  - **Existing databases:** the commands for the report-card-versions table
+    (fix task 5) are listed with the other migration commands in the
+    "Access, exams and first setup" section below.
 - **First setup survives a slow database link (review finding R6):** the
   first-setup routine no longer issues about 260 queries in one transaction.
   Missing permissions, roles, role permissions and grade levels are written
@@ -106,16 +128,17 @@
   rules as grading, path-safety checks and audit logging; the teacher grading
   dialog shows an "Open file" link. Tests: full-loop e2e (upload → open →
   student denied).
-- **Card payments hidden without a real gateway (fix task 3):** the family
-  pay dialog offers card only when the finance.gateway setting is a real HTTP
-  gateway (URL + API key); the intents API rejects card intents with 422 as
-  well. With a gateway configured the option appears; the seed's bank-details
-  config keeps card hidden. Tests: 5 unit tests + e2e (config flip and
-  restore verified).
-- **Payslips lock when the payroll run is processed (fix task 2):** adjusting
-  a payslip on a PROCESSED run is rejected by the API (422) and the HR UI
-  renders those payslips read-only with a bilingual lock notice. Tests:
-  3 unit tests + a real-DB e2e.
+- **Card payments hidden without a real gateway (fix task 3; R7 tightens
+  it):** the family pay dialog offers card only when the finance.gateway
+  setting is a real HTTP gateway (URL + API key); the intents API rejects
+  card intents with 422 as well. R7: even a full HTTP configuration stays
+  hidden until real gateway code exists (see R7 above). The seed's
+  bank-details config keeps card hidden. Tests: unit tests + e2e.
+- **Payslips lock when the payroll run is processed (fix task 2; R7 makes
+  the save atomic):** adjusting a payslip on a PROCESSED run is rejected by
+  the API (422) and the HR UI renders those payslips read-only with a
+  bilingual lock notice. R7: the status check and the save now share one
+  transaction (see above).
 - **Fee generation bills only the missing fees (fix task 1):** a student whose
   invoices already cover part of a grade's fee structures is billed for the
   remaining fees only — previously the generator skipped them wholesale on any
@@ -179,9 +202,24 @@
   npx prisma db execute --file prisma/changes/2026-12-24-school-arabic-name.sql --schema prisma/schema.prisma
   npx prisma db execute --file prisma/changes/2026-12-24-exam-limits.sqlite.sql --schema prisma/schema.prisma
   npx prisma db execute --file prisma/changes/2026-12-24-invitations.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-versions.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-grade-source-key.sqlite.sql --schema prisma/schema.prisma
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma
   npx prisma generate
   npx tsx prisma/changes/2026-12-24-live-class-rooms.ts
   ```
+
+  On PostgreSQL use the `.postgresql.sql` file of the same name for each
+  step, for example the report-card-versions table (fix task 5):
+
+  ```bash
+  npx prisma db execute --file prisma/changes/2026-12-24-report-card-versions.postgresql.sql --schema prisma/schema.prisma
+  ```
+
+  The report-card-versions step creates the `ReportCardVersion` table (a
+  published card is locked; corrections are new versions). Existing data is
+  kept; published cards that predate the table are snapshotted on first read
+  (R2).
 
 ## [Unreleased] — Student exams, practice questions and notices
 
