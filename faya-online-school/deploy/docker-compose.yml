@@ -5,8 +5,15 @@
 # Usage:
 #   cp .env.production.example .env   # fill real values, never commit .env
 #   docker compose -f deploy/docker-compose.yml up -d
-#   docker compose -f deploy/docker-compose.yml exec web npx prisma db push
 #
+# Database schema (DEPLOYMENT.md §7 step 5): the web image holds only the
+# built app, not the Prisma CLI. From a checkout of the same release, with
+# its packages installed and DATABASE_URL pointed at the new database:
+#   node scripts/faya-switch-provider.js postgres
+#   npx prisma db push
+# When upgrading an existing database, run the newer files in prisma/changes/
+# oldest first, before starting the new version.
+
 name: faya-school
 
 services:
