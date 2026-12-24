@@ -291,6 +291,7 @@ function LoansTab({ canManage }: { canManage: boolean }) {
   const { locale } = useLocale()
   const confirm = useConfirm()
   const [items, setItems] = useState<LoanItem[]>([])
+  const [now] = useState(() => Date.now())
   const [statusFilter, setStatusFilter] = useState("all")
   const [loading, setLoading] = useState(true)
   const [borrowOpen, setBorrowOpen] = useState(false)
@@ -455,7 +456,7 @@ function LoansTab({ canManage }: { canManage: boolean }) {
                   </p>
                   {loan.status === "OVERDUE" && (
                     <p className="mt-1 text-destructive text-xs" dir="ltr">
-                      {l.overdueDays.replace("{days}", String(Math.max(0, Math.floor((Date.now() - new Date(loan.dueAt).getTime()) / MS_PER_DAY))))}
+                      {l.overdueDays.replace("{days}", String(Math.max(0, Math.floor((now - new Date(loan.dueAt).getTime()) / MS_PER_DAY))))}
                     </p>
                   )}
                 </div>
