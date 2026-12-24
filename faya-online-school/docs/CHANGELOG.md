@@ -2,6 +2,30 @@
 
 ## [Unreleased] — Fix list
 
+- **Corrections after the review of R1 to R7 (R8):**
+  - **Report cards:** a correction ranks the student with the same function as
+    Generate, so rank and average stay the same when no grade changed. Other
+    students' cards are still not touched, so two published cards can show the
+    same rank after a correction. The New version box also lists a subject that
+    would disappear, and refuses to save when someone else corrected the card
+    in the meantime. The version and its date show on the card for families and
+    staff. The reason stays with staff.
+  - **Gradebook feed:** the fed grades of every subject the caller may feed are
+    replaced, so the last score of a subject goes away with its exam. Homework
+    that moved to another term moves along, and homework set back to draft is
+    not fed.
+  - **Payroll:** saving a payslip and processing the run take turns on
+    PostgreSQL too, so the totals always match the payslips.
+  - **Draft homework** no longer counts as missing homework.
+  - **Enrolment:** staff see the parent from the application, choose the
+    relationship (nobody is saved as Father by default), see what "same person"
+    leaves out, and can't enroll while the matching guardians are not loaded.
+  - **Exams tab:** school admins and academic managers no longer get
+    "Insufficient permissions" when they open an exam.
+  - **Busy database:** when too many requests meet, the answer is 503 "The
+    system is busy" and not "Unexpected server error".
+  - **PostgreSQL:** the grade-source-key file is corrected. It could not run
+    before.
 - **Small fixes (review finding R7):**
   - **Card payments stay off until gateway code really exists:** one switch
     (`CARD_GATEWAY_IMPLEMENTED` in `src/lib/finance-extras.ts`) is off, so the
@@ -89,7 +113,8 @@
   (`ReportCardVersion.lines`, keeps all data):
   `npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma`
   (use the `.postgresql.sql` file on PostgreSQL), then `npx prisma generate`.
-  Legacy version rows start with empty lines and are refilled on first read.
+  Then run the freeze script from the list of commands below, which fills in
+  the newest version of cards that were published before.
 - **Enrolment asks staff who the guardian is (review finding R1):** enrolling
   an approved application no longer hands the child to the first guardian with
   the same phone number. Staff see every guardian with that phone (name,
@@ -206,6 +231,7 @@
   npx prisma db execute --file prisma/changes/2026-12-24-grade-source-key.sqlite.sql --schema prisma/schema.prisma
   npx prisma db execute --file prisma/changes/2026-12-24-report-card-version-lines.sqlite.sql --schema prisma/schema.prisma
   npx prisma generate
+  npx tsx prisma/changes/2026-12-24-freeze-published-cards.ts
   npx tsx prisma/changes/2026-12-24-live-class-rooms.ts
   ```
 
@@ -218,8 +244,8 @@
 
   The report-card-versions step creates the `ReportCardVersion` table (a
   published card is locked; corrections are new versions). Existing data is
-  kept; published cards that predate the table are snapshotted on first read
-  (R2).
+  kept. The freeze script saves a copy of every card that is already published,
+  so run it before anyone enters more grades. It is safe to run twice.
 
 ## [Unreleased] — Student exams, practice questions and notices
 
