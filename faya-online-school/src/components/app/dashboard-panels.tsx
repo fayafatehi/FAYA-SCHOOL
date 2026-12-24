@@ -1,7 +1,10 @@
 "use client"
 
+import { useState } from "react"
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { StatCard } from "@/components/app/stat-card"
 import { AttendanceTrendChart, StudentsByGradeChart, FinanceDonutChart } from "@/components/charts/dashboard-charts"
 import { Users, BriefcaseBusiness, School as SchoolIcon, CalendarCheck, Wallet, AlertCircle } from "lucide-react"
@@ -253,13 +256,43 @@ export function EarlyWarningPanel({
   data: { rows: EarlyWarningRow[]; summary: EarlyWarningSummary }
 }) {
   const ew = dict.earlyWarning
+  // FUT-06 batch 3: one-click alert to the admin family + homeroom teachers.
+  const [notifyMsg, setNotifyMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null)
+  const [sending, setSending] = useState(false)
+
+  async function sendAlerts() {
+    setSending(true)
+    setNotifyMsg(null)
+    try {
+      const res = await fetch("/api/v1/analytics/early-warning/notify", { method: "POST" })
+      const json = await res.json()
+      if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? "notify failed")
+      const d = json.data as { notificationsCreated: number; recipients: number; notifiedStudentNos: string[] }
+      if (d.notificationsCreated === 0) {
+        setNotifyMsg({ kind: "ok", text: ew.notifyNothing })
+      } else {
+        setNotifyMsg({
+          kind: "ok",
+          text: ew.notifySuccess.replace("{recipients}", String(d.recipients)).replace("{count}", String(d.notifiedStudentNos.length)),
+        })
+      }
+    } catch {
+      setNotifyMsg({ kind: "error", text: ew.notifyError })
+    } finally {
+      setSending(false)
+    }
+  }
+
   const top = data.rows.filter((r) => r.level !== "LOW").slice(0, 5)
   if (top.length === 0) return null
 
   return (
     <Card data-testid="early-warning-panel">
-      <CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <CardTitle className="text-base">{ew.title}</CardTitle>
+        <Button size="sm" variant="outline" onClick={sendAlerts} disabled={sending} data-testid="early-warning-notify">
+          {sending ? ew.notifySending : ew.notifyButton}
+        </Button>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2">
@@ -273,6 +306,14 @@ export function EarlyWarningPanel({
             {data.summary.low} {ew.summaryLow}
           </Badge>
         </div>
+        {notifyMsg && (
+          <p
+            className={notifyMsg.kind === "error" ? "text-destructive text-xs" : "text-xs text-emerald-700 dark:text-emerald-400"}
+            data-testid="early-warning-notify-result"
+          >
+            {notifyMsg.text}
+          </p>
+        )}
         {top.map((row) => {
           const name = locale === "ar" && row.fullNameAr ? row.fullNameAr : row.fullName
           const className = row.classRoom ? (locale === "ar" && row.classRoom.nameAr ? row.classRoom.nameAr : row.classRoom.name) : null

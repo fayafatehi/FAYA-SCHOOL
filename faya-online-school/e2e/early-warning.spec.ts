@@ -41,3 +41,15 @@ test("teacher portal overview shows the early warning card", async ({ page }) =>
   const card = page.getByTestId("early-warning-card")
   await expect(card.or(page.getByText("All clear"))).toBeVisible()
 })
+
+test("admin can trigger the HIGH-risk alert fan-out from the panel", async ({ page }) => {
+  await signIn(page, "admin@faya.school", "/admin")
+  const panel = page.getByTestId("early-warning-panel")
+  await expect(panel).toBeVisible()
+  await panel.getByTestId("early-warning-notify").click()
+  // Seeded school has no HIGH students, so the idempotent endpoint answers
+  // "no new alerts"; either way the outcome message must appear.
+  const result = panel.getByTestId("early-warning-notify-result")
+  await expect(result).toBeVisible()
+  await expect(result).toHaveText(/No new alerts|Alerts sent to/)
+})

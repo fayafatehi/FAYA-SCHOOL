@@ -41,6 +41,19 @@ export interface EarlyWarningSummary {
 /** Past-due assignment window: ignore anything older than 90 days. */
 export const OVERDUE_WINDOW_DAYS = 90
 
+/** Admin-family scope cap: dashboards show the strongest signals first. */
+export const ADMIN_LIMIT = 200
+
+/** The admin-dashboard scope: all ACTIVE students, capped, stable order. */
+export async function loadAdminScopeStudents(): Promise<EarlyWarningStudentRef[]> {
+  return db.student.findMany({
+    where: { status: "ACTIVE" },
+    select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
+    orderBy: { studentNo: "asc" },
+    take: ADMIN_LIMIT,
+  })
+}
+
 function percent(score: number, maxScore: number): number | null {
   if (maxScore <= 0) return null
   return Math.round((score / maxScore) * 1000) / 10

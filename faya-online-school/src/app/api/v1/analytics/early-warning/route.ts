@@ -12,11 +12,12 @@
 // scoring itself is the pure, unit-tested assessStudent().
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, handle } from "@/lib/api"
-import { computeEarlyWarningRows, type EarlyWarningStudentRef } from "@/lib/early-warning-server"
+import {
+  computeEarlyWarningRows,
+  loadAdminScopeStudents,
+  type EarlyWarningStudentRef,
+} from "@/lib/early-warning-server"
 import { getTeacherEmployee, getTeacherClassRoomIds, getParentChildren } from "@/lib/portal"
-
-/** Admin-family scope cap: dashboards show the strongest signals first. */
-const ADMIN_LIMIT = 200
 
 type StudentRow = EarlyWarningStudentRef
 
@@ -59,12 +60,7 @@ export async function GET(req: Request) {
       })
       students = self ? [self] : []
     } else {
-      students = await db.student.findMany({
-        where: { status: "ACTIVE" },
-        select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-        orderBy: { studentNo: "asc" },
-        take: ADMIN_LIMIT,
-      })
+      students = await loadAdminScopeStudents()
     }
 
     if (students.length === 0) {

@@ -1,5 +1,30 @@
 # Changelog
 
+## [Delivered] — 0.13.0 (FUT-06 batch 3: HIGH-risk notification hooks)
+
+Delivered 2026-12-24. **FUT-06 COMPLETE (3/3 batches).**
+
+- **Trigger endpoint:** `POST /api/v1/analytics/early-warning/notify` — admin
+  family only (`grades:read` + SUPER_ADMIN / SCHOOL_ADMIN / PRINCIPAL /
+  ACADEMIC_MANAGER, 403 otherwise). Computes the admin-scope rows and fans out
+  alerts for HIGH-risk students.
+- **Fan-out:** in-app notifications (the bell feed, via the same `sendInApp`
+  the admin notify module uses) to the admin family plus the homeroom teachers
+  of the affected classes. Bilingual title/body with translated signal
+  summaries (e.g. "Grade 1 - A · low attendance 58.3% · grade decline 14.5").
+- **Dedupe:** one alert per student per 7-day window, tracked on the
+  Notification rows themselves (`type=EARLY_WARNING_HIGH` + student link) — no
+  schema change. Repeat calls inside the window are idempotent (0 created,
+  skipped students listed in the response).
+- **Admin panel:** "Notify admin team" button on the early-warning panel with
+  inline bilingual outcome (sent / nothing new / error).
+- **Tests:** `tests/early-warning-notify.test.ts` (6 dedupe-rule tests),
+  `scripts/faya-ew-notify-live.mts` live check (real-DB fan-out 4 recipients →
+  dedupe 0 → cleanup restores state), e2e 4th test (panel button → outcome
+  message). Gates: tsc clean, jest 32/32 + 279/279, e2e 4/4, contract 57/57
+  with 0 deviations, perm matrix ALL INVARIANTS PASS, `faya-verify.sh --fast`
+  VERIFY PASS.
+
 ## [Delivered] — 0.12.0 (FUT-06 batch 2: early-warning surfaces)
 
 Delivered 2026-12-24.

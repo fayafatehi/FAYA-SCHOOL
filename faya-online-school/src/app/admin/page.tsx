@@ -5,7 +5,7 @@ import { hasPermission } from "@/lib/rbac"
 import { toDateString } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel, EarlyWarningPanel } from "@/components/app/dashboard-panels"
-import { computeEarlyWarningRows } from "@/lib/early-warning-server"
+import { computeEarlyWarningRows, loadAdminScopeStudents } from "@/lib/early-warning-server"
 
 
 export default async function AdminDashboardPage() {
@@ -99,14 +99,7 @@ export default async function AdminDashboardPage() {
   // FUT-06: early difficulty warning for users holding grades:read. Rendered
   // only when someone is actually at non-LOW risk.
   const earlyWarning = hasPermission(session.perms, "grades:read")
-    ? await computeEarlyWarningRows(
-        await db.student.findMany({
-          where: { status: "ACTIVE" },
-          select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-          orderBy: { studentNo: "asc" },
-          take: 200,
-        })
-      )
+    ? await computeEarlyWarningRows(await loadAdminScopeStudents())
     : null
 
   return (
