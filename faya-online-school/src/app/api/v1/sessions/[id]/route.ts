@@ -3,7 +3,8 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { SESSION_PROVIDERS, SESSION_STATUSES, jitsiRoomUrl } from "@/lib/live"
+import { SESSION_PROVIDERS, SESSION_STATUSES, safeJoinUrl } from "@/lib/live"
+import { canManageLiveClass } from "@/lib/live-access"
 
 const patchSchema = z.object({
   title: z.string().trim().min(2).max(120).optional(),
@@ -23,20 +24,23 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
-    const session = await db.liveSession.findUnique({ where: { id } })
+    const session = await db.liveSession.findUnique({ where: { id }, include: { course: { select: { teacherId: true } } } })
     if (!session) return fail("NOT_FOUND", "Session not found", 404)
+    if (!(await canManageLiveClass(g.session, session.course))) {
+      return fail("FORBIDDEN", "Only the course's teacher or an administrator can do this", 403)
+    }
 
     const body = patchSchema.parse(await req.json())
 
     // Validate the effective (post-update) provider/joinUrl pair: non-Jitsi
-    // providers must always carry an explicit URL; empty Jitsi links are
-    // regenerated from the title.
+    // providers must always carry an explicit URL; an empty or guessable
+    // Jitsi link gets a new random room.
     const provider = body.provider ?? session.provider
     const joinUrl = body.joinUrl !== undefined ? body.joinUrl || null : session.joinUrl
-    if (provider !== "JITSI" && !joinUrl) {
+    const effectiveJoinUrl = safeJoinUrl(provider, joinUrl)
+    if (!effectiveJoinUrl) {
       return fail("VALIDATION_ERROR", "joinUrl is required for this provider", 422)
     }
-    const effectiveJoinUrl = joinUrl || jitsiRoomUrl(body.title ?? session.title)
 
     const updated = await db.liveSession.update({
       where: { id },
@@ -72,8 +76,11 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
-    const session = await db.liveSession.findUnique({ where: { id } })
+    const session = await db.liveSession.findUnique({ where: { id }, include: { course: { select: { teacherId: true } } } })
     if (!session) return fail("NOT_FOUND", "Session not found", 404)
+    if (!(await canManageLiveClass(g.session, session.course))) {
+      return fail("FORBIDDEN", "Only the course's teacher or an administrator can do this", 403)
+    }
 
     await db.liveSession.delete({ where: { id } })
 

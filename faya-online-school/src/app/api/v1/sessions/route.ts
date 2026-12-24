@@ -4,7 +4,8 @@ import { Prisma } from "@prisma/client"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { SESSION_PROVIDERS, jitsiRoomUrl } from "@/lib/live"
+import { SESSION_PROVIDERS, safeJoinUrl } from "@/lib/live"
+import { canManageLiveClass } from "@/lib/live-access"
 import {
   PORTAL_ADMIN_ROLES,
   getTeacherEmployee,
@@ -146,8 +147,12 @@ export async function POST(req: Request) {
     const course = await db.course.findUnique({ where: { id: body.courseId } })
     if (!course) return fail("NOT_FOUND", "Course not found", 404)
 
-    // Jitsi rooms can be generated from the title; other providers need a URL.
-    const joinUrl = body.provider === "JITSI" ? body.joinUrl ?? jitsiRoomUrl(body.title) : body.joinUrl
+    if (!(await canManageLiveClass(g.session, course))) {
+      return fail("FORBIDDEN", "Only the course's teacher or an administrator can do this", 403)
+    }
+
+    // Jitsi classes get a random room; other providers need a URL.
+    const joinUrl = safeJoinUrl(body.provider, body.joinUrl)
     if (!joinUrl) return fail("VALIDATION_ERROR", "joinUrl is required for this provider", 422)
 
     const school = await db.school.findFirst()

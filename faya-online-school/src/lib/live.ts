@@ -7,15 +7,39 @@ export type SessionProvider = (typeof SESSION_PROVIDERS)[number]
 export const SESSION_STATUSES = ["SCHEDULED", "LIVE", "ENDED", "CANCELLED"] as const
 export type SessionStatus = (typeof SESSION_STATUSES)[number]
 
-/** Public Jitsi room URL derived from a seed (e.g. the session title). */
-export function jitsiRoomUrl(seed: string): string {
-  const slug = seed
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 30)
-    .replace(/-+$/g, "")
-  return `https://meet.jit.si/faya-${slug}`
+const PUBLIC_JITSI = "https://meet.jit.si/"
+const ROOM_LETTERS = "abcdefghijklmnopqrstuvwxyz234567"
+const ROOM_LENGTH = 32
+
+/**
+ * A new room on the public Jitsi service. Anyone who knows a room's name can
+ * enter it, so the name is random and says nothing about the class. Safe to
+ * use in the browser too.
+ */
+export function newJitsiRoomUrl(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(ROOM_LENGTH))
+  return `${PUBLIC_JITSI}faya-${Array.from(bytes, (b) => ROOM_LETTERS[b % 32]).join("")}`
+}
+
+/** A public Jitsi room whose name was typed or made from a title. */
+export function isGuessableRoom(joinUrl: string): boolean {
+  let url: URL
+  try {
+    url = new URL(joinUrl)
+  } catch {
+    return false
+  }
+  return url.hostname.toLowerCase() === "meet.jit.si" && !new RegExp(`^/faya-[a-z2-7]{${ROOM_LENGTH}}$`).test(url.pathname)
+}
+
+/**
+ * The link to save for a class: the given one, unless it is a guessable public
+ * room or a Jitsi class has none, which get a new random room. Null when
+ * another provider has no link.
+ */
+export function safeJoinUrl(provider: string, given: string | null | undefined): string | null {
+  if (given && !isGuessableRoom(given)) return given
+  return provider === "JITSI" || given ? newJitsiRoomUrl() : null
 }
 
 /** RFC 5545 TEXT escaping: backslash, semicolon, comma, newline. */

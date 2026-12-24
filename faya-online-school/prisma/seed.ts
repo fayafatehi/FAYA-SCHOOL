@@ -8,6 +8,7 @@
  */
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { newJitsiRoomUrl } from "../src/lib/live"
 
 const db = new PrismaClient()
 
@@ -1702,7 +1703,7 @@ async function main() {
         title: `Live lesson ${i + 1} — ${c.title}`,
         titleAr: `حصة مباشرة ${i + 1} — ${c.titleAr ?? c.title}`,
         provider: "JITSI",
-        joinUrl: `https://meet.jit.si/faya-${(c.id ?? "x").slice(-8)}-${i + 1}`,
+        joinUrl: newJitsiRoomUrl(),
         scheduledAt: daysAhead(3 + i * 2, 10),
         durationMin: 45,
         status: "SCHEDULED",
@@ -1716,7 +1717,7 @@ async function main() {
         title: "Completed live lesson — " + courses[0].title,
         titleAr: "حصة مباشرة منتهية — " + (courses[0].titleAr ?? courses[0].title),
         provider: "JITSI",
-        joinUrl: "https://meet.jit.si/faya-past-1",
+        joinUrl: newJitsiRoomUrl(),
         scheduledAt: daysAgo(4),
         durationMin: 45,
         status: "ENDED",

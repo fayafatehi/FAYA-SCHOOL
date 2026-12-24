@@ -16,6 +16,7 @@ import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDateTime } from "@/lib/utils"
+import { newJitsiRoomUrl } from "@/lib/live"
 
 export interface CourseOption {
   id: string
@@ -38,17 +39,6 @@ interface SessionItem {
 }
 
 const PROVIDERS = ["ZOOM", "TEAMS", "MEET", "JITSI", "OTHER"] as const
-
-/** Client-side twin of jitsiRoomUrl (src/lib/live.ts stays server-only). */
-function generateJitsiUrl(seed: string): string {
-  const slug = seed
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 30)
-    .replace(/-+$/g, "")
-  return `https://meet.jit.si/faya-${slug}`
-}
 
 /** ISO string → datetime-local input value (YYYY-MM-DDTHHMM, local time). */
 function toLocalInput(iso: string): string {
@@ -336,7 +326,7 @@ export function SessionsClient({ canManage, courses }: { canManage: boolean; cou
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setForm({ ...form, joinUrl: generateJitsiUrl(form.title || "room") })}
+                    onClick={() => setForm({ ...form, joinUrl: newJitsiRoomUrl() })}
                   >
                     {ls.generateJitsi}
                   </Button>
