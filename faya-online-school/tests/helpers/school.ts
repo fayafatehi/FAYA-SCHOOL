@@ -75,7 +75,7 @@ export async function createSchool() {
 
 export type TestSchool = Awaited<ReturnType<typeof createSchool>>
 
-type Handler = (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
+type Handler = (req: Request, ctx: { params: Promise<never> }) => Promise<Response>
 
 const API = path.resolve(__dirname, "../../src/app/api/v1")
 
@@ -96,7 +96,7 @@ export function getRoutes(): { route: string; GET: Handler }[] {
 
 /** Calls a handler the way Next.js does and returns the status and raw text. */
 export async function call(handler: Handler, url: string, opts: { method?: string; body?: unknown; params?: Record<string, string> } = {}) {
-  const res = await handler(jsonRequest(url, opts.method, opts.body), { params: Promise.resolve(opts.params ?? {}) })
+  const res = await handler(jsonRequest(url, opts.method, opts.body), { params: Promise.resolve(opts.params ?? {}) as Promise<never> })
   const text = await res.text()
   return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : undefined, error: text.startsWith("{") ? JSON.parse(text).error : undefined }
 }
