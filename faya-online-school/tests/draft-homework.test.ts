@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma"
 import { GET as assignmentsGET } from "@/app/api/v1/assignments/route"
 import { POST as submissionPOST } from "@/app/api/v1/assignments/[id]/submissions/route"
 import { GET as summaryGET } from "@/app/api/v1/portal/summary/route"
+import { GET as earlyWarningGET } from "@/app/api/v1/analytics/early-warning/route"
 import { GET as coachGET } from "@/app/api/v1/assistant/study-coach/route"
 
 // Review finding R7: DRAFT homework is invisible to families. Students and
@@ -16,7 +17,8 @@ import { GET as coachGET } from "@/app/api/v1/assistant/study-coach/route"
 jest.setTimeout(120_000)
 
 const DAY = new Date("2026-12-01T00:00:00")
-const FUTURE = new Date("2026-12-31T23:59:59")
+// Relative, so the test still works next year: the pages show homework due from now on.
+const FUTURE = new Date(Date.now() + 30 * 86_400_000)
 
 let draftId: string
 let publishedId: string
@@ -144,4 +146,18 @@ it("classRoomId remains a straight filter for staff drafts", async () => {
   const res = await call(assignmentsGET, `/x?classRoomId=${classRoomId}`)
   const titles = (res.data.items as { title: string }[]).map((i) => i.title)
   expect(titles).toContain("ZZDRAFT Homework")
+})
+
+it("a draft whose due date has passed never counts as missing homework", async () => {
+  await db.assignment.update({ where: { id: draftId }, data: { dueDate: new Date(Date.now() - 5 * 86_400_000) } })
+  const missing = /OVERDUE_ASSIGNMENTS|MISSING_SUBMISSIONS/
+  await signInAs("PARENT", parentUserId)
+  expect((await call(earlyWarningGET, "/x")).text).not.toMatch(missing)
+  await signInAs("STUDENT", studentUserId)
+  expect((await call(coachGET, "/x")).text).not.toMatch(missing)
+
+  // The same homework, once published, does count.
+  await db.assignment.update({ where: { id: draftId }, data: { status: "PUBLISHED" } })
+  expect((await call(coachGET, "/x")).text).toMatch(missing)
+  await db.assignment.update({ where: { id: draftId }, data: { status: "DRAFT", dueDate: FUTURE } })
 })

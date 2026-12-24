@@ -92,7 +92,8 @@ export async function computeEarlyWarningRows(
     }),
     classIds.length
       ? db.assignment.findMany({
-          where: { classRoomId: { in: classIds }, dueDate: { lt: now, gte: since90 } },
+          // Nobody can hand in a draft, so it never counts as missing.
+          where: { classRoomId: { in: classIds }, status: { not: "DRAFT" }, dueDate: { lt: now, gte: since90 } },
           select: { id: true, classRoomId: true, submissions: { select: { studentId: true } } },
         })
       : Promise.resolve([]),

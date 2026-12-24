@@ -30,6 +30,9 @@ export async function apiRequest<T = unknown>(url: string, init?: RequestInit): 
       const next = encodeURIComponent(window.location.pathname + window.location.search)
       window.location.assign(`/login?next=${next}`)
     }
+    if (body?.error?.code === "BUSY" && document.documentElement.lang === "ar") {
+      throw new ApiError("BUSY", "النظام مشغول الآن. تأكد هل حُفظ التغيير، ثم حاول مرة أخرى.")
+    }
     throw new ApiError(body?.error?.code ?? "ERROR", body?.error?.message ?? "Request failed")
   }
   return body.data as T
