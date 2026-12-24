@@ -1,8 +1,8 @@
 // Result publication controls + re-examination (Phase 6):
 //  - publish/unpublish grades to students & parents;
-//  - reopen an exam for a retake: results are unpublished and students can
-//    start a fresh attempt (attemptNo + 1); final scores keep every attempt
-//    and the best attempt is what portals display.
+//  - reopen an exam for a retake: results are unpublished and the exam allows
+//    one more attempt; final scores keep every attempt and the best attempt is
+//    what portals display. A closing time that has passed must be moved first.
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
@@ -12,6 +12,7 @@ import { assertExamManage } from "@/lib/exams"
 
 const actionSchema = z.object({
   action: z.enum(["publish", "unpublish", "reopen"]),
+  closesAt: z.coerce.date().optional(),
 })
 
 /** POST /api/v1/exams/[id]/publish — publication and re-exam control. */
@@ -44,9 +45,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return ok({ action: "unpublish", unpublished: res.count })
     }
 
-    // reopen: hide results and allow a fresh attempt per student.
-    await db.examResult.updateMany({ where: { examId: id }, data: { published: false } })
-    await db.exam.update({ where: { id }, data: { status: "PUBLISHED" } })
+    // reopen: hide results and allow one more attempt per student.
+    const closesAt = body.closesAt ?? exam.closesAt
+    if (closesAt && closesAt <= new Date()) {
+      return fail("CLOSING_TIME_PASSED", "The closing time has passed. Set a new one first.", 422)
+    }
+    const most = await db.examResult.aggregate({ where: { examId: id }, _max: { attemptNo: true } })
+    await db.$transaction([
+      db.examResult.updateMany({ where: { examId: id }, data: { published: false } }),
+      db.exam.update({
+        where: { id },
+        data: { status: "PUBLISHED", closesAt, maxAttempts: Math.max(exam.maxAttempts, most._max.attemptNo ?? 0) + 1 },
+      }),
+    ])
     await logAudit({ userId: g.session.sub, action: "UPDATE", entity: "Exam", entityId: id, meta: { action: "reopen" }, ip: getClientIp(req) })
     return ok({ action: "reopen", reopened: true })
   })

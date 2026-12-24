@@ -105,7 +105,10 @@ export interface ExamItem {
   titleAr?: string | null
   type: string
   examDate: string
+  closesAt?: string | null
   durationMin: number
+  maxAttempts: number
+  attemptsUsed?: number
   totalScore: number
   subject: Ref
   classRoom?: Ref | null

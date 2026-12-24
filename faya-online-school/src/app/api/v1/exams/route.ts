@@ -11,6 +11,7 @@ import {
   getParentChildren,
   isChildOfParent,
 } from "@/lib/portal"
+import { DEFAULT_OPEN_MS } from "@/lib/exam-attempt"
 import type { SessionPayload } from "@/lib/auth/session"
 
 const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
@@ -62,6 +63,7 @@ export async function GET(req: Request) {
       statusIn?: { in: string[] }
     } = {}
     const scoped = where as Record<string, unknown>
+    let ownStudentId: string | null = null
 
     if (termId) scoped.termId = termId
     if (classRoomId) scoped.classRoomId = classRoomId
@@ -77,6 +79,7 @@ export async function GET(req: Request) {
     } else if (viewer === "STUDENT") {
       const scope = await getStudentScope(session.sub)
       if (!scope || !scope.classRoomId) return ok({ items: [] })
+      ownStudentId = scope.studentId
       scoped.classRoomId = scope.classRoomId
       // CLOSED exams stay listed so published results remain visible.
       scoped.status = { in: ["SCHEDULED", "PUBLISHED", "CLOSED"] }
@@ -107,6 +110,13 @@ export async function GET(req: Request) {
       take: 100,
     })
 
+    // A student's list also says how many attempts are used.
+    const used = new Map<string, number>()
+    if (ownStudentId) {
+      const rows = await db.examResult.groupBy({ by: ["examId"], where: { studentId: ownStudentId }, _count: { _all: true } })
+      for (const r of rows) used.set(r.examId, r._count._all)
+    }
+
     return ok({
       items: exams.map((e) => ({
         id: e.id,
@@ -114,7 +124,10 @@ export async function GET(req: Request) {
         titleAr: e.titleAr,
         type: e.type,
         examDate: e.examDate,
+        closesAt: e.closesAt,
         durationMin: e.durationMin,
+        maxAttempts: e.maxAttempts,
+        ...(ownStudentId ? { attemptsUsed: used.get(e.id) ?? 0 } : {}),
         totalScore: e.totalScore,
         status: e.status,
         classRoom: { id: e.classRoom.id, name: e.classRoom.name, nameAr: e.classRoom.nameAr },
@@ -132,6 +145,9 @@ const createSchema = z.object({
   titleAr: z.string().trim().max(150).optional(),
   type: z.enum(["QUIZ", "MIDTERM", "FINAL", "PRACTICE"]).default("QUIZ"),
   examDate: z.coerce.date(),
+  /** Left out, the exam closes 24 hours after its start. */
+  closesAt: z.coerce.date().optional(),
+  maxAttempts: z.number().int().min(1).max(50).default(1),
   durationMin: z.number().int().min(5).max(300).default(60),
   totalScore: z.number().int().min(1).max(1000).default(100),
   shuffleQuestions: z.boolean().default(false),
@@ -149,6 +165,8 @@ export async function POST(req: Request) {
     const kind = viewerKind(session.roles)
 
     const body = createSchema.parse(await req.json())
+    const closesAt = body.closesAt ?? new Date(body.examDate.getTime() + DEFAULT_OPEN_MS)
+    if (closesAt <= body.examDate) return fail("VALIDATION_ERROR", "The closing time must be after the start", 422)
 
     const [term, classRoom, subject] = await Promise.all([
       db.term.findUnique({ where: { id: body.termId }, select: { id: true } }),
@@ -196,6 +214,8 @@ export async function POST(req: Request) {
         titleAr: body.titleAr || null,
         type: body.type,
         examDate: body.examDate,
+        closesAt,
+        maxAttempts: body.maxAttempts,
         durationMin: body.durationMin,
         totalScore: body.totalScore,
         status: body.status,

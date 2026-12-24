@@ -814,7 +814,12 @@ model Exam {
   titleAr     String?
   type        String   @default("QUIZ")
   examDate    DateTime
+  /// Nobody can start or save after this moment. Null (exams made before this
+  /// column existed) means it stays open until staff close it.
+  closesAt    DateTime?
   durationMin Int      @default(60)
+  /// How many times one student may take this exam.
+  maxAttempts Int      @default(1)
   totalScore  Int      @default(100)
   status      String   @default("SCHEDULED")
   shuffleQuestions Boolean @default(false)

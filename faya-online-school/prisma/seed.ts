@@ -1276,6 +1276,8 @@ async function main() {
           titleAr: `اختبار ${cs.subject.nameAr} الإلكتروني`,
           type: "QUIZ",
           examDate: daysAgo(2),
+          closesAt: daysAhead(30),
+          maxAttempts: 5,
           durationMin: 30,
           totalScore: qbRows.reduce((sum, q) => sum + q.points, 0),
           status: "PUBLISHED",

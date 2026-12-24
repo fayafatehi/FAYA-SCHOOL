@@ -4,6 +4,8 @@
 //
 // Security controls:
 //  - questions/answers never include correctAnswer during delivery;
+//  - only students of the exam's class can start it, before it closes and
+//    while they have attempts left;
 //  - one active attempt per student (resume instead of restart);
 //  - option order is per-attempt (answers stored as option values, so
 //    re-shuffling between saves cannot corrupt grading);
@@ -16,34 +18,11 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentIdForSession } from "@/lib/exams"
+import { GRACE_MS, answersSchema, attemptDeadline, loadMeta, mergeAnswers, startProblem } from "@/lib/exam-attempt"
+import { activeClassForStudent } from "@/lib/portal"
 import { parseOptions, shuffleWithSeed } from "@/lib/grading"
 
-/** Attempt metadata stored alongside answers in ExamResult.answers JSON. */
-type AttemptMeta = {
-  answers: Record<string, string>
-  order?: string[]
-  optionOrder?: Record<string, string[]>
-}
-
-const GRACE_MS = 30_000
-
-function loadMeta(raw: string | null): AttemptMeta {
-  if (!raw) return { answers: {} }
-  try {
-    const parsed = JSON.parse(raw) as AttemptMeta
-    if (parsed && typeof parsed === "object" && parsed.answers && typeof parsed.answers === "object") {
-      return { answers: parsed.answers, order: parsed.order, optionOrder: parsed.optionOrder }
-    }
-    // Legacy shape: plain answer map.
-    return { answers: parsed as unknown as Record<string, string> }
-  } catch {
-    return { answers: {} }
-  }
-}
-
-const saveSchema = z.object({
-  answers: z.record(z.string(), z.string().max(5000)),
-})
+const saveSchema = z.object({ answers: answersSchema })
 
 type AttemptContext =
   | { ok: false; response: NextResponse }
@@ -97,7 +76,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!active) return ok({ active: false })
 
     const meta = loadMeta(active.answers)
-    const deadline = new Date((active.startedAt?.getTime() ?? Date.now()) + exam.durationMin * 60_000)
+    const deadline = attemptDeadline(active.startedAt, exam)
     const remainingSeconds = Math.max(0, Math.floor((deadline.getTime() - Date.now()) / 1000))
 
     const orderedIds = meta.order ?? exam.questions.map((q) => q.id)
@@ -122,6 +101,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
     return ok({
       active: true,
+      attemptId: active.id,
       attemptNo: active.attemptNo,
       startedAt: active.startedAt,
       remainingSeconds,
@@ -147,18 +127,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!ctxData.ok) return ctxData.response
     const { exam, active } = ctxData
 
-    if (exam.status !== "PUBLISHED") return fail("EXAM_NOT_OPEN", "Exam is not open for delivery", 409)
-    const openFrom = new Date(exam.examDate.getTime() - 15 * 60_000)
-    if (Date.now() < openFrom.getTime()) {
-      return fail("EXAM_NOT_OPEN", "Exam is not open yet", 409, { opensAt: exam.examDate })
-    }
     if (active) return fail("ATTEMPT_ACTIVE", "An attempt is already in progress", 409)
 
-    const last = await db.examResult.findFirst({
-      where: { examId: id, studentId },
-      orderBy: { attemptNo: "desc" },
-      select: { attemptNo: true },
-    })
+    const [classRoom, attemptsUsed, last] = await Promise.all([
+      activeClassForStudent(studentId),
+      db.examResult.count({ where: { examId: id, studentId } }),
+      db.examResult.findFirst({ where: { examId: id, studentId }, orderBy: { attemptNo: "desc" }, select: { attemptNo: true } }),
+    ])
+    const problem = startProblem(exam, { classRoomId: classRoom?.id ?? null, attemptsUsed })
+    if (problem) return fail(problem.code, problem.message, problem.status, problem.details)
+    // Two tabs starting at once get the same number, and the database keeps one.
     const attemptNo = (last?.attemptNo ?? 0) + 1
 
     // Per-attempt question/option order (stored so GET can rebuild the view).
@@ -216,22 +194,20 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const { exam, active } = ctxData
     if (!active) return fail("NOT_FOUND", "No active attempt", 404)
 
-    const deadline = new Date((active.startedAt?.getTime() ?? Date.now()) + exam.durationMin * 60_000)
+    const deadline = attemptDeadline(active.startedAt, exam)
     if (Date.now() > deadline.getTime() + GRACE_MS) {
       return fail("EXAM_TIME_EXPIRED", "Exam time is over — submit your attempt", 409)
     }
 
     const body = saveSchema.parse(await req.json())
     const meta = loadMeta(active.answers)
-    // Ignore ids that are not part of this exam.
-    const validIds = new Set(exam.questions.map((q) => q.id))
-    for (const [k, v] of Object.entries(body.answers)) {
-      if (validIds.has(k)) meta.answers[k] = v
-    }
-    await db.examResult.update({
-      where: { id: active.id },
+    mergeAnswers(meta, body.answers, exam.questions.map((q) => q.id))
+    // A save that arrives after the submission must not change it.
+    const saved = await db.examResult.updateMany({
+      where: { id: active.id, status: "IN_PROGRESS" },
       data: { answers: JSON.stringify(meta) },
     })
+    if (saved.count === 0) return fail("NOT_FOUND", "No active attempt", 404)
 
     return ok({ saved: true, savedCount: Object.keys(meta.answers).length })
   })
