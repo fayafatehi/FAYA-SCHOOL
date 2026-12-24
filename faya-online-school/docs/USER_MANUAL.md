@@ -76,7 +76,8 @@ Sessions last 8 hours. After that, the system asks you to sign in again.
 ### 2.5 Demo Accounts (Preview Environment)
 
 The preview environment is seeded with one demonstration account for each role. All demo
-accounts use the password **Faya@2026**.
+accounts use the password **Faya@2026**. The sign-in page lists them only when the server has
+`FAYA_DEMO_LOGINS=1`.
 
 | Email | Role | Typical use in the preview |
 |---|---|---|

@@ -44,7 +44,7 @@ async function main() {
   const text = await import("node:fs").then((fs) => fs.readFileSync(file, "utf8"))
   const rows = parseCsv(text)
   const school = await prisma.school.findFirst()
-  if (!school) throw new Error("School not configured — run the seed first")
+  if (!school) throw new Error("School not configured. Open /setup first")
   const classRooms = await prisma.classRoom.findMany({ include: { gradeLevel: true } })
   const byName = new Map(classRooms.map((c) => [c.name, c]))
 

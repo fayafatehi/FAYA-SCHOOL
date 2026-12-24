@@ -9,13 +9,17 @@ Bilingual (Arabic RTL / English LTR) School Management System + Learning Managem
 ```bash
 npm install
 npx prisma db push        # create/update the database
-npm run seed              # bilingual demo data (npx tsx prisma/seed.ts)
+npm run seed              # bilingual demo data, new empty database only
 npm run dev               # http://localhost:3000
 ```
 
 Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRET` (a private random value of 32 characters or more; the server will not start with the sample value, and `.env.example` shows the command that makes one). The sandbox preview provides a SQLite `DATABASE_URL` automatically; production uses PostgreSQL (see [docs/DATABASE_SCHEMA.md §7](docs/DATABASE_SCHEMA.md)).
 
+For a real school, skip the seed: put a private `SETUP_KEY` in `.env`, start the app and open `/setup` to create the school and its first administrator. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 ### Demo accounts (password for all: `Faya@2026`)
+
+The seed makes these. The sign-in page lists them only with `FAYA_DEMO_LOGINS=1` in `.env`.
 
 | Role | Email |
 |---|---|
@@ -74,7 +78,7 @@ Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRE
 npm run dev        # development server (port 3000)
 npm run build      # production build
 npm run test       # Jest unit tests
-npm run seed       # reset + reseed demo data
+npm run seed       # demo data for a new empty database; never deletes anything
 npm run db:push    # sync Prisma schema
 npx playwright test   # e2e (first run: npx playwright install chromium)
 ```

@@ -15,7 +15,7 @@ Related documents: `SECURITY.md`, `ARCHITECTURE.md` (preview-to-production swap 
 
 | Environment | Purpose | Data | Database | API | Rate limiting | Access |
 |---|---|---|---|---|---|---|
-| Development (dev) | Local engineering; automated tests | Seeded demo data (reset freely) | SQLite via Prisma (same schema) | Next.js route handlers (preview adaptation) | In-memory, 10/min on auth endpoints | Developers only |
+| Development (dev) | Local engineering; automated tests | Seeded demo data (new database file to start over) | SQLite via Prisma (same schema) | Next.js route handlers (preview adaptation) | In-memory, 10/min on auth endpoints | Developers only |
 | Staging | Pre-release verification, UAT rehearsal, restore drills | Anonymized copy or fresh seed | PostgreSQL 16 | NestJS REST API | Redis-backed | School staff testers, VPN-protected |
 | Production | Live operation for schools | Real personal and financial data | PostgreSQL 16 (encrypted volume) | NestJS REST API | Redis-backed | Public website open; app authenticated |
 
@@ -193,6 +193,8 @@ store), and production secrets are never reused in staging or development.
 | NODE_ENV | production | `development` / `staging` / `production` |
 | DATABASE_URL | postgresql://faya:CHANGE_ME@db:5432/faya_school | Prisma connection string; SQLite file URL in preview |
 | AUTH_SECRET | openssl rand -base64 48 output | JWT HS256 signing key; 48+ bytes; rotate on schedule (invalidates all sessions) |
+| SETUP_KEY | a private value of 16+ characters | Needed once, to open `/setup` on a new empty database; remove it afterwards |
+| FAYA_DEMO_LOGINS | (empty) | `1` shows the demo logins on the sign-in page; leave empty for a real school |
 | AUTH_SESSION_HOURS | 8 | Session lifetime |
 | AUTH_LOCKOUT_ATTEMPTS / AUTH_LOCKOUT_MINUTES | 5 / 15 | Failed attempts before lockout / lockout window |
 | RATE_LIMIT_AUTH_PER_MIN | 10 | Auth endpoints, per IP |
@@ -229,8 +231,10 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
 3. **Build images.** `docker compose build` (or `docker compose pull` for registry images).
 4. **Start stateful services first.** `docker compose up -d db redis minio` and wait for all
    healthchecks to pass (`docker compose ps`).
-5. **Create the database schema.** `docker compose exec web npx prisma db push` —
-   the repository ships no migration history; `db push` (schema sync) is the
+5. **Create the database schema.** From a checkout of the same release, with its packages
+   installed and `DATABASE_URL` set to the new database, run
+   `node scripts/faya-switch-provider.js postgres`, then `npx prisma db push`. (The web image
+   holds only the built app, not the Prisma command.) The repository ships no migration history; `db push` (schema sync) is the
    bootstrap path and was verified against PostgreSQL 17 (P9-12 gate: 53/53
    integration + 57/57 contract checks). Schema changes stay forward-only and
    backward-compatible (expand-contract, Section 6); the NestJS swap target
@@ -238,19 +242,23 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    When upgrading an existing database, run the files in `prisma/changes/` that are newer
    than your last release, oldest first, before starting the new version. Each file holds
    its own command and keeps existing data.
-6. **Seed on first install only.** `docker compose exec web npm run db:seed` — once, on a
-   fresh database only; it creates the school, 12 roles, permissions, and bilingual demo
-   data, and refuses to run when users already exist.
-7. **Start application services and reload Nginx.** `docker compose up -d web api worker`,
+6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
+   a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then
    `docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload`.
+7. **Set up the school, on first install only.** Open `/setup`, enter the `SETUP_KEY`, the
+   school's names, its grades and the first administrator with a password of their choice.
+   This creates one school, the 12 roles with their permissions, the grade levels and that
+   one super administrator, and it works once. Afterwards remove `SETUP_KEY` from `.env` and
+   restart the web service. Never run `npm run seed` here: it is demo data with a public
+   password, and it stops when `NODE_ENV` is `production` or when a user or school exists.
 8. **Smoke tests.** Sign in as a non-privileged test account, create a test record, verify
    the audit log entry, verify CSV export, and verify both languages and RTL rendering.
 9. **Observe.** Check Grafana dashboards and error rates for 30 minutes before announcing
    the release.
 
-Upgrades repeat steps 2–9 with the new tag; first-install steps (4–6) are skipped except
-migrations.
+Upgrades repeat steps 2–9 with the new tag; first-install steps (4, 5 and 7) are
+skipped, except the `prisma/changes/` files in step 5.
 
 ---
 
@@ -362,12 +370,12 @@ retention; logs must never contain secrets or personal data fields (enforced by 
 - [ ] All Phase 1–3 modules verified in staging, including Arabic RTL and English rendering
 - [ ] `SECURITY.md` checklist reviewed; items marked "Planned" accepted explicitly or closed
 - [ ] Antivirus upload scanning enabled (required before student/staff file uploads open)
-- [ ] Demo accounts removed or passwords changed from `Faya@2026`; MFA enabled for all
+- [ ] No demo data and `FAYA_DEMO_LOGINS` empty; `SETUP_KEY` removed; MFA enabled for all
       administrator accounts
 - [ ] `AUTH_SECRET`, database, S3, and SMTP credentials generated fresh for production
 - [ ] TLS certificates installed; external TLS check passed; HSTS active
 - [ ] DNS TTL lowered and records verified for web, api, and public site
-- [ ] `prisma db push` clean against the fresh PostgreSQL database (schema verified on PG 17 — P9-12); seed executed once on the fresh database only
+- [ ] `prisma db push` clean against the fresh PostgreSQL database (schema verified on PG 17 — P9-12); school created through `/setup`, demo seed never run
 - [ ] First nightly backup produced and a restore drill completed successfully
 - [ ] Prometheus/Grafana online; every alert in Section 10 tested once deliberately
 - [ ] Log aggregation shipping; log content review passed (no secrets, no personal data)

@@ -2,13 +2,19 @@
  * FAYA-Online-School seed script.
  * Creates the multi-school structure, RBAC catalog, demo users for every role,
  * academic structure, people, attendance history, grades, finance and
- * communication data. Deterministic (seeded RNG) so re-runs are comparable.
+ * communication data. Deterministic (seeded RNG) so runs are comparable.
+ *
+ * Demo data only, for a new empty database: it stops when NODE_ENV is
+ * production or when a user or a school exists, and it never deletes anything.
+ * A real school starts at /setup instead (docs/DEPLOYMENT.md).
  *
  * Run: npx tsx prisma/seed.ts
  */
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { DEMO_PASSWORD } from "../src/lib/demo"
 import { newJitsiRoomUrl } from "../src/lib/live"
+import { createGradeLevels, createRoles, seedProblem } from "../src/lib/setup"
 
 const db = new PrismaClient()
 
@@ -42,193 +48,6 @@ const daysAhead = (n: number, h = 9) => {
   d.setHours(h, 0, 0, 0)
   return d
 }
-
-const DEMO_PASSWORD = "Faya@2026"
-
-// ---------------------------------------------------------------- wipe (FK order)
-async function wipe() {
-  const tables = [
-    "paymentIntent", "liveSession", "pushSubscription",
-    "webhookDelivery", "webhookSubscription",
-    "notificationDelivery", "messageTemplate",
-    "payslip", "payrollRun", "leaveRequest", "employeeAttendance",
-    "bookLoan", "book", "studentTransport", "transportRoute", "vehicle",
-    "examResult", "examQuestion", "exam", "questionBank",
-    "reportCard", "gradeRecord",
-    "submission", "assignment", "lesson", "course",
-    "attendanceRecord", "attendanceSession",
-    "studentDocument", "disciplineRecord",
-    "permissionRequest", "appointment", // phase 5: portal requests (before student/employee/user wipe for FK order)
-    "refund", "feeStructure", // phase 7 extras (before payment / grade levels for FK order)
-    "payment", "invoiceItem", "invoice", "expense", "scholarship", "feeType",
-    "message", "notification", "announcement", "event",
-    "timetableSlot", "classSubject",
-    "admissionApplication",
-    "enrollment", "studentGuardian", "student",
-    "employee", "guardian",
-    "classRoom", "subject", "gradeLevel", "term", "academicYear",
-    "loginAttempt", "auditLog",
-    "userRole", "rolePermission", "user", "role", "permission",
-    "setting", "department", "branch", "school",
-  ] as const
-  for (const t of tables) {
-    // @ts-expect-error dynamic model delegate access
-    await db[t].deleteMany()
-  }
-}
-
-// ---------------------------------------------------------------- catalog data
-const PERMISSIONS = [
-  ["dashboard:read", "View dashboard", "عرض لوحة التحكم", "dashboard"],
-  ["students:read", "View students", "عرض الطلاب", "students"],
-  ["students:create", "Create students", "إضافة طلاب", "students"],
-  ["students:update", "Edit students", "تعديل الطلاب", "students"],
-  ["students:delete", "Delete students", "حذف الطلاب", "students"],
-  ["students:export", "Export students", "تصدير الطلاب", "students"],
-  ["guardians:read", "View guardians", "عرض أولياء الأمور", "students"],
-  ["guardians:manage", "Manage guardians", "إدارة أولياء الأمور", "students"],
-  ["admissions:read", "View admissions", "عرض الطلبات التسجيل", "students"],
-  ["admissions:manage", "Manage admissions", "إدارة الطلبات التسجيل", "students"],
-  ["documents:manage", "Manage student documents", "إدارة مستندات الطلاب", "students"],
-  ["discipline:read", "View discipline records", "عرض السجلات السلوكية", "students"],
-  ["discipline:manage", "Manage discipline records", "إدارة السجلات السلوكية", "students"],
-  ["staff:read", "View staff", "عرض الموظفين", "staff"],
-  ["staff:create", "Create staff", "إضافة موظفين", "staff"],
-  ["staff:update", "Edit staff", "تعديل الموظفين", "staff"],
-  ["staff:delete", "Delete staff", "حذف الموظفين", "staff"],
-  ["hr:read", "View HR", "عرض الموارد البشرية", "staff"],
-  ["hr:manage", "Manage HR", "إدارة الموارد البشرية", "staff"],
-  ["academic:read", "View academic setup", "عرض الإعداد الأكاديمي", "academics"],
-  ["live:read", "View live sessions", "عرض الحصص المباشرة", "academics"],
-  ["live:manage", "Manage live sessions", "إدارة الحصص المباشرة", "academics"],
-  ["academic:manage", "Manage academic setup", "إدارة الإعداد الأكاديمي", "academics"],
-  ["classes:read", "View classes", "عرض الصفوف", "academics"],
-  ["classes:manage", "Manage classes", "إدارة الصفوف", "academics"],
-  ["subjects:read", "View subjects", "عرض المواد", "academics"],
-  ["subjects:manage", "Manage subjects", "إدارة المواد", "academics"],
-  ["timetable:read", "View timetable", "عرض الجدول", "academics"],
-  ["timetable:manage", "Manage timetable", "إدارة الجدول", "academics"],
-  ["exams:read", "View exams", "عرض الاختبارات", "academics"],
-  ["exams:manage", "Manage exams", "إدارة الاختبارات", "academics"],
-  ["exams:grade", "Grade exams", "رصد درجات الاختبارات", "academics"],
-  ["grades:read", "View grades", "عرض الدرجات", "academics"],
-  ["grades:manage", "Manage grades", "إدارة الدرجات", "academics"],
-  ["attendance:read", "View attendance", "عرض الحضور", "attendance"],
-  ["attendance:mark", "Mark attendance", "رصد الحضور", "attendance"],
-  ["attendance:approve", "Approve absences", "اعتماد الإذن بالغياب", "attendance"],
-  ["attendance:export", "Export attendance", "تصدير الحضور", "attendance"],
-  ["assignments:read", "View assignments", "عرض الواجبات", "learning"],
-  ["assignments:manage", "Manage assignments", "إدارة الواجبات", "learning"],
-  ["assignments:grade", "Grade assignments", "تصحيح الواجبات", "learning"],
-  ["lms:read", "View courses", "عرض المقررات", "learning"],
-  ["lms:manage", "Manage courses", "إدارة المقررات", "learning"],
-  ["finance:read", "View finance", "عرض المالية", "finance"],
-  ["finance:manage", "Manage finance", "إدارة المالية", "finance"],
-  ["finance:export", "Export finance", "تصدير المالية", "finance"],
-  ["library:read", "View library", "عرض المكتبة", "operations"],
-  ["library:manage", "Manage library", "إدارة المكتبة", "operations"],
-  ["transport:read", "View transportation", "عرض النقل المدرسي", "operations"],
-  ["transport:manage", "Manage transportation", "إدارة النقل المدرسي", "operations"],
-  ["notify:read", "View notification center", "عرض مركز الإشعارات", "integrations"],
-  ["notify:send", "Send notifications", "إرسال الإشعارات", "integrations"],
-  ["integrations:manage", "Manage integrations", "إدارة التكاملات", "integrations"],
-  ["webhooks:read", "View webhooks", "عرض خطافات الويب", "integrations"],
-  ["webhooks:manage", "Manage webhooks", "إدارة خطافات الويب", "integrations"],
-  ["announcements:read", "View announcements", "عرض الإعلانات", "communication"],
-  ["announcements:manage", "Manage announcements", "إدارة الإعلانات", "communication"],
-  ["calendar:read", "View calendar", "عرض التقويم", "communication"],
-  ["calendar:manage", "Manage calendar", "إدارة التقويم", "communication"],
-  ["reports:read", "View reports", "عرض التقارير", "administration"],
-  ["users:read", "View users", "عرض المستخدمين", "administration"],
-  ["users:create", "Create users", "إضافة مستخدمين", "administration"],
-  ["users:update", "Edit users", "تعديل المستخدمين", "administration"],
-  ["users:delete", "Delete users", "حذف المستخدمين", "administration"],
-  ["roles:read", "View roles", "عرض الأدوار", "administration"],
-  ["roles:manage", "Manage roles", "إدارة الأدوار", "administration"],
-  ["settings:read", "View settings", "عرض الإعدادات", "administration"],
-  ["settings:manage", "Manage settings", "إدارة الإعدادات", "administration"],
-  ["audit:read", "View audit log", "عرض سجل التدقيق", "administration"],
-] as const
-
-const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
-  SUPER_ADMIN: "*",
-  SCHOOL_ADMIN: [
-    "dashboard:read",
-    "students:read", "students:create", "students:update", "students:delete", "students:export",
-    "guardians:read", "guardians:manage",
-    "admissions:read", "admissions:manage", "documents:manage",
-    "discipline:read", "discipline:manage",
-    "staff:read", "staff:create", "staff:update", "staff:delete",
-    "academic:read", "academic:manage",
-    "live:read", "live:manage", "classes:read", "classes:manage",
-    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
-    "exams:read", "grades:read", "grades:manage",
-    "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
-    "finance:read", "finance:manage", "finance:export",
-    "library:read", "library:manage", "transport:read", "transport:manage",
-    "hr:read", "hr:manage",
-    "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",
-    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
-    "reports:read", "users:read", "users:create", "users:update", "users:delete",
-    "roles:read", "settings:read", "settings:manage", "audit:read",
-  ],
-  PRINCIPAL: [
-    "dashboard:read", "students:read", "students:export", "guardians:read", "staff:read",
-    "admissions:read", "discipline:read", "discipline:manage",
-    "academic:read", "classes:read", "subjects:read", "timetable:read",
-    "live:read", "live:manage",
-    "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
-    "library:read", "transport:read", "hr:read",
-    "notify:read", "notify:send",
-    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
-    "reports:read", "audit:read",
-  ],
-  ACADEMIC_MANAGER: [
-    "dashboard:read", "students:read", "guardians:read", "staff:read",
-    "admissions:read", "discipline:read",
-    "academic:read", "academic:manage", "classes:read", "classes:manage",
-    "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
-    "exams:read", "exams:manage", "grades:read", "grades:manage",
-    "live:read", "live:manage",
-    "assignments:read", "assignments:manage",
-    "attendance:read", "attendance:export",
-    "library:read", "transport:read",
-    "notify:read", "notify:send",
-    "announcements:read", "calendar:read", "calendar:manage", "reports:read",
-  ],
-  TEACHER: [
-    "dashboard:read", "students:read", "guardians:read", "classes:read", "timetable:read",
-    "discipline:read", "discipline:manage",
-    "attendance:read", "attendance:mark",
-    "assignments:read", "assignments:manage", "assignments:grade",
-    "exams:read", "exams:grade", "grades:read", "grades:manage",
-    "lms:read", "lms:manage",
-    "live:read", "live:manage",
-    "announcements:read", "calendar:read",
-  ],
-  STUDENT: ["dashboard:read", "assignments:read", "exams:read", "grades:read", "lms:read", "announcements:read", "calendar:read"],
-  PARENT: ["dashboard:read", "students:read", "attendance:read", "grades:read", "finance:read", "announcements:read", "calendar:read"],
-  ACCOUNTANT: ["dashboard:read", "students:read", "finance:read", "finance:manage", "finance:export", "transport:read", "notify:read", "notify:send", "reports:read"],
-  ADMISSION_OFFICER: ["dashboard:read", "students:read", "students:create", "students:update", "guardians:read", "guardians:manage", "admissions:read", "admissions:manage", "documents:manage", "reports:read", "announcements:read"],
-  HR_MANAGER: ["dashboard:read", "staff:read", "staff:create", "staff:update", "staff:delete", "hr:read", "hr:manage", "notify:read", "notify:send", "reports:read", "announcements:read"],
-  LIBRARIAN: ["dashboard:read", "students:read", "library:read", "library:manage", "reports:read", "announcements:read"],
-  IT_SUPPORT: ["dashboard:read", "users:read", "users:create", "users:update", "users:delete", "roles:read", "settings:read", "audit:read", "announcements:read"],
-}
-
-const ROLES: [string, string, string, string?][] = [
-  ["SUPER_ADMIN", "Super Administrator", "مدير النظام", "Full platform control"],
-  ["SCHOOL_ADMIN", "School Administrator", "مدير المدرسة", "School configuration and operations"],
-  ["PRINCIPAL", "Principal", "مدير المدرسة التنفيذي", "Academic and administrative supervision"],
-  ["ACADEMIC_MANAGER", "Academic Manager", "المدير الأكاديمي", "Curriculum and academic management"],
-  ["TEACHER", "Teacher", "معلم", "Classes, lessons, attendance, grading"],
-  ["STUDENT", "Student", "طالب", "Courses, homework, exams, results"],
-  ["PARENT", "Parent / Guardian", "ولي أمر", "Children progress, attendance, payments"],
-  ["ACCOUNTANT", "Accountant", "محاسب", "Fees, invoices, expenses, financial reports"],
-  ["ADMISSION_OFFICER", "Admission Officer", "مسؤول القبول", "Applications and enrollment"],
-  ["HR_MANAGER", "HR Manager", "مدير الموارد البشرية", "Staff and payroll"],
-  ["LIBRARIAN", "Librarian", "أمين المكتبة", "Books and library operations"],
-  ["IT_SUPPORT", "IT Support", "الدعم الفني", "Users, permissions, monitoring"],
-]
 
 const USERS: [string, string, string, string, string][] = [
   ["superadmin@faya.school", "Platform Owner", "مالك المنصة", "SUPER_ADMIN", "it"],
@@ -312,8 +131,9 @@ const STUDENT_NAMES: [string, string, "MALE" | "FEMALE"][] = [
 ]
 
 async function main() {
+  const problem = await seedProblem(db)
+  if (problem) throw new Error(problem)
   console.log("Seeding FAYA-Online-School ...")
-  await wipe()
 
   // ---------------------------------------------------------- school & org
   const school = await db.school.create({
@@ -349,28 +169,7 @@ async function main() {
   const deptByName = Object.fromEntries(departments.map((d) => [d.name, d.id]))
 
   // ---------------------------------------------------------- RBAC
-  const permRecords = await Promise.all(
-    PERMISSIONS.map(([key, name, nameAr, category]) =>
-      db.permission.create({ data: { key, name, nameAr, category } })
-    )
-  )
-  const permByKey = Object.fromEntries(permRecords.map((p) => [p.key, p.id]))
-
-  const roleRecords = await Promise.all(
-    ROLES.map(([key, name, nameAr, description]) =>
-      db.role.create({ data: { key, name, nameAr, description, isSystem: true } })
-    )
-  )
-  const roleByKey = Object.fromEntries(roleRecords.map((r) => [r.key, r.id]))
-
-  const rolePermData: { roleId: string; permissionId: string }[] = []
-  for (const [roleKey, perms] of Object.entries(ROLE_PERMISSIONS)) {
-    if (perms === "*") continue
-    for (const pk of perms) {
-      if (permByKey[pk]) rolePermData.push({ roleId: roleByKey[roleKey], permissionId: permByKey[pk] })
-    }
-  }
-  await db.rolePermission.createMany({ data: rolePermData })
+  const roleByKey = await createRoles(db)
 
   // ---------------------------------------------------------- users
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
@@ -405,19 +204,7 @@ async function main() {
   })
 
   // ---------------------------------------------------------- grade levels
-  const gradeLevels = await Promise.all(
-    Array.from({ length: 12 }, (_, i) => i + 1).map((level) =>
-      db.gradeLevel.create({
-        data: {
-          schoolId: school.id,
-          name: `Grade ${level}`,
-          nameAr: `الصف ${level}`,
-          level,
-          stage: level <= 6 ? "PRIMARY" : level <= 9 ? "MIDDLE" : "SECONDARY",
-        },
-      })
-    )
-  )
+  const gradeLevels = await createGradeLevels(db, school.id, 1, 12)
   const levelByNum = Object.fromEntries(gradeLevels.map((g) => [g.level, g.id]))
 
   // ---------------------------------------------------------- subjects
@@ -1774,7 +1561,7 @@ async function main() {
   })
 
   console.log("Seed complete:")
-  console.log(`  users: ${userRecords.length}, roles: ${roleRecords.length}, permissions: ${permRecords.length}`)
+  console.log(`  users: ${userRecords.length}, roles: ${Object.keys(roleByKey).length}`)
   console.log(`  classes: ${classes.length}, students: ${students.length} (${activeStudents.length} active), invoices: ${invoiceCounter}, payments: ${receiptCounter}`)
   console.log(`  phase5: courses: ${courseCount}, lessons: ${lessonCount}, messages: ${messageCount}, permissionRequests: ${permissionRequestCount}, appointments: ${appointmentCount}`)
   console.log(`  phase6: questions: ${questionCount}, examAttempts: ${attemptCount}`)
