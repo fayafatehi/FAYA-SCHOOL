@@ -2,6 +2,29 @@
 
 ## [Unreleased] — Fix list
 
+- **Attendance limit of 0 works in promotion (task 12):** the dialog sent
+  `Number(threshold) || undefined`, so a limit of 0 quietly meant the default
+  75. A filled box now means itself — 0 promotes everyone with attendance —
+  and an empty box still means the default (`parseAttendanceThreshold` in
+  `src/lib/promotion.ts`). No database command.
+- **A payroll run can no longer be deleted while it is being processed
+  (task 12):** the DELETE now holds the row itself with a conditional
+  `deleteMany where status = DRAFT` — a run that is being processed at the
+  same moment deletes nothing and answers 409 instead. The race is tested at
+  the same moment (10 rounds) in tests/payroll-race.test.ts. No database
+  command.
+- **A locally saved 0-number matches its +967 form (task 12):** comparing
+  phones treats one leading 0 as Yemen (967), so "0777123456" now matches
+  "+967777123456" in the guardian matches. Saved numbers are still never
+  rewritten, and a match still only shows staff the guardian — nobody is
+  linked automatically. No database command.
+- **Docker build hygiene (task 12):** `faya-online-school/.dockerignore`
+  keeps .env files, databases, uploads, node_modules, .next and .git out of
+  the build context (the .env example files stay), and the database-command
+  comment at the top of `deploy/docker-compose.yml` now matches
+  docs/DEPLOYMENT.md (the web image holds no Prisma CLI; run
+  `node scripts/faya-switch-provider.js postgres` then `npx prisma db push`
+  from a checkout). No database command.
 - **Browser suite rerun and the four new bilingual journeys (task 11):** the
   whole Playwright suite ran against the seeded demo database — 163 passed,
   0 failed, 3 skipped (first-run setup ×2, which needs `SETUP_KEY`, and the
