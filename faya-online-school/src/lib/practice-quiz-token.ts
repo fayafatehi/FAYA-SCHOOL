@@ -3,16 +3,9 @@
 // only questions the student was actually given can be graded. Same signing
 // scheme as the session and passkey tokens, so nothing extra is stored.
 import { SignJWT, jwtVerify } from "jose"
+import { authSecretKey } from "@/lib/auth/secret"
 
 export const PRACTICE_QUIZ_HOURS = 24
-
-function secretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET missing or too short (min 32 chars)")
-  }
-  return new TextEncoder().encode(secret)
-}
 
 export async function signPracticeQuiz(studentId: string, questionIds: string[]): Promise<string> {
   return new SignJWT({ typ: "practice-quiz", questionIds })
@@ -20,13 +13,13 @@ export async function signPracticeQuiz(studentId: string, questionIds: string[])
     .setSubject(studentId)
     .setIssuedAt()
     .setExpirationTime(`${PRACTICE_QUIZ_HOURS}h`)
-    .sign(secretKey())
+    .sign(authSecretKey())
 }
 
 /** Question ids of a quiz given to this student, or null for anything else. */
 export async function verifyPracticeQuiz(token: string, studentId: string): Promise<string[] | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey(), { subject: studentId })
+    const { payload } = await jwtVerify(token, authSecretKey(), { subject: studentId })
     if (payload.typ !== "practice-quiz" || !Array.isArray(payload.questionIds)) return null
     return payload.questionIds.map(String)
   } catch {

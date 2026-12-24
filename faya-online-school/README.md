@@ -13,7 +13,7 @@ npm run seed              # bilingual demo data (npx tsx prisma/seed.ts)
 npm run dev               # http://localhost:3000
 ```
 
-Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRET` (min 32 chars). The sandbox preview provides a SQLite `DATABASE_URL` automatically; production uses PostgreSQL (see [docs/DATABASE_SCHEMA.md §7](docs/DATABASE_SCHEMA.md)).
+Environment: copy `.env.example` → `.env` and set `DATABASE_URL` + `AUTH_SECRET` (a private random value of 32 characters or more; the server will not start with the sample value, and `.env.example` shows the command that makes one). The sandbox preview provides a SQLite `DATABASE_URL` automatically; production uses PostgreSQL (see [docs/DATABASE_SCHEMA.md §7](docs/DATABASE_SCHEMA.md)).
 
 ### Demo accounts (password for all: `Faya@2026`)
 

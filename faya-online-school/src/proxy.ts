@@ -1,15 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { jwtVerify } from "jose"
+import { authSecretKey } from "@/lib/auth/secret"
 
 const SESSION_COOKIE = "faya_session"
 
 const PUBLIC_PATHS = ["/", "/login"]
-
-function secretKey(): Uint8Array {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) return new TextEncoder().encode("insecure-fallback-secret-do-not-use-in-prod!")
-  return new TextEncoder().encode(secret)
-}
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
@@ -18,7 +13,7 @@ export default async function proxy(req: NextRequest) {
   let authed = false
   if (token) {
     try {
-      const { payload } = await jwtVerify(token, secretKey())
+      const { payload } = await jwtVerify(token, authSecretKey())
       authed = payload.typ === "session"
     } catch {
       authed = false

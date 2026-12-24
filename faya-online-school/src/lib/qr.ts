@@ -4,16 +4,9 @@
 // valid only for the encoded class and date, and only within the same day.
 
 import { createHmac, timingSafeEqual } from "crypto"
+import { authSecret } from "@/lib/auth/secret"
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32 (no I/L/O/U)
-
-function secretKey(): string {
-  const secret = process.env.AUTH_SECRET
-  if (!secret || secret.length < 32) {
-    throw new Error("AUTH_SECRET missing or too short (min 32 chars)")
-  }
-  return secret
-}
 
 function toBase32(buf: Buffer, length: number): string {
   // Bounded accumulator (stays well below 2^53) to avoid BigInt and keep the
@@ -43,7 +36,7 @@ export function toDateKey(d: Date): string {
 
 export function generateCheckinToken(classRoomId: string, date: Date): string {
   const dateKey = toDateKey(date)
-  const mac = createHmac("sha256", secretKey()).update(`${classRoomId}|${dateKey}`).digest()
+  const mac = createHmac("sha256", authSecret()).update(`${classRoomId}|${dateKey}`).digest()
   return `v1.${classRoomId}.${dateKey}.${toBase32(mac, 10)}`
 }
 
@@ -59,7 +52,7 @@ export function verifyCheckinToken(token: string, today: Date): TokenCheck {
   if (parts.length !== 4 || parts[0] !== "v1") return { valid: false, error: "MALFORMED" }
   const [, classRoomId, dateKey, sig] = parts
   const expected = toBase32(
-    createHmac("sha256", secretKey()).update(`${classRoomId}|${dateKey}`).digest(),
+    createHmac("sha256", authSecret()).update(`${classRoomId}|${dateKey}`).digest(),
     10
   )
   const a = Buffer.from(sig)
