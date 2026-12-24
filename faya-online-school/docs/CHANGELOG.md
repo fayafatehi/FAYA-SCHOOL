@@ -2,6 +2,36 @@
 
 ## [Unreleased] — Fix list
 
+- **Attendance analytics (FUT-08 part 2, task 14):** a new analytics tab on the
+  admin attendance screen counts attendance fully in the database (two GROUP BY
+  queries — no record rows are loaded into the application) and stays honest
+  about "no data": a class or student with no effective records shows "no
+  data", never 0% or 100%. Conventions match promotion's: only SUBMITTED
+  sessions count (drafts never do), attended = PRESENT + LATE, and EXCUSED
+  lowers the effective total (`pct = attended / (records − excused)`). The
+  panel shows the overall rate against the previous period of the same length
+  (an inclusive window immediately before — 12-01..12-07 pairs with
+  11-24..11-30, and the two windows can never overlap; a single-day period
+  gets a single-day previous window), per-class rows with bilingual class
+  names, weekday and month breakdowns (SQLite epoch-millis and PostgreSQL
+  timestamp dialects both covered), and two watchlists: frequent lateness
+  (≥ 3 lates) and rising absences (≥ 2 now and more than the previous period),
+  capped at 10 rows, worst first. `GET /api/v1/analytics/attendance` needs
+  attendance:read — teachers see only the classes they teach (homeroom or
+  class-subject), parents and students are refused; a staff member with no
+  employee profile gets a clear 403, not an empty screen. The CSV export
+  (`GET /api/v1/analytics/attendance/export`) needs attendance:export, which
+  teachers do not hold; rows go through src/lib/csv.ts so exported text can
+  never run as a spreadsheet formula, and the file keeps its UTF-8 BOM so
+  Excel renders Arabic (asserted on the raw bytes, because Response.text()
+  strips a leading BOM). Every export is audit-logged. Tests: 8 behaviour
+  tests on a throwaway database (payload counts, watchlist flags, no-data
+  nulls, previous-period windows, teacher scoping, teacher-without-export
+  403, parent/student 403s, CSV rows + injection survival + BOM) and a
+  performance test (3,000 students, 12,000 records: full school ~155 ms, one
+  class ~7 ms). Gates: tsc clean, lint 0 errors (40 warnings, baseline),
+  jest 602/602 (74 suites), build ✓. No schema change, no database command,
+  no new package.
 - **Timetable suggestions (FUT-08 part 1, task 13):** on the Timetable screen,
   staff with timetable:manage pick one or more classes, the school days, the
   daily lesson times and how many lessons a week each subject needs
