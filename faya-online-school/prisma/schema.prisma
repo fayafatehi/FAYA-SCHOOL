@@ -956,12 +956,18 @@ model GradeRecord {
   maxScore       Float    @default(100)
   enteredById    String?
   note           String?
+  /// R3: provenance for rows fed from published exams ("exam:<examId>:<studentId>")
+  /// and graded homework ("submission:<assignmentId>:<studentId>") — unique, so a
+  /// source feeds exactly one row per student. The source is never written to
+  /// `note`, which families can see. Null for grades entered by hand.
+  sourceKey      String?
   createdAt      DateTime @default(now())
 
   term         Term         @relation(fields: [termId], references: [id])
   student      Student      @relation(fields: [studentId], references: [id])
   classSubject ClassSubject @relation(fields: [classSubjectId], references: [id])
 
+  @@unique([sourceKey])
   @@index([studentId])
   @@index([termId])
   @@index([classSubjectId])

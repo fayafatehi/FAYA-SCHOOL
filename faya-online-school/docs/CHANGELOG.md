@@ -2,6 +2,24 @@
 
 ## [Unreleased] — Fix list
 
+- **Gradebook feed: one row per source, teachers feed only their subjects
+  (review finding R3):** the feed now writes ONE gradebook row per exam and
+  student (the best published attempt) and per homework and student, tagged
+  with a unique `sourceKey` (`exam:<examId>:<studentId>` /
+  `submission:<assignmentId>:<studentId>`) — PRACTICE exams never feed, and
+  the source is no longer written into `note`, which families can read. A
+  teacher feeds only the subjects they teach (`classSubject.teacherId`, the
+  same rule as manual grade entry); school management feeds the whole class.
+  Everything runs in one transaction: rows whose exam is unpublished or whose
+  homework is ungraded are removed — but only for the subjects being fed —
+  and grades entered by hand are never touched. Four feeds at once leave
+  exactly one row per source.
+- **Existing databases:** add the unique `GradeRecord.sourceKey` column and
+  convert the old fed rows (note `fed:...` → source key, duplicate copies
+  removed, hand-entered grades untouched):
+  `npx prisma db execute --file prisma/changes/2026-12-24-grade-source-key.sqlite.sql --schema prisma/schema.prisma`
+  (use the `.postgresql.sql` file on PostgreSQL), then `npx prisma generate`.
+  A new database gets the column from `npx prisma db push`.
 - **Published report cards are frozen snapshots, corrections are versions
   (review finding R2):** publishing a card now saves the FULL card as version
   1 — subject lines with averages and letters, total, average, rank and
