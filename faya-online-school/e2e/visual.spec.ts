@@ -16,7 +16,7 @@ import path from "node:path"
 // asserted to be real captures (> 10KB) instead.
 
 const ARTIFACTS_DIR = path.join(__dirname, "artifacts")
-const AR_TITLE = "مدرسة فاية الإلكترونية" // t.common.appName (ar)
+const AR_TITLE = "مدرسة فايا الإلكترونية" // t.common.appName (ar)
 const EN_TITLE = "FAYA Online School"
 
 test("switching to Arabic flips the document to rtl and renders Arabic text", async ({ page }) => {

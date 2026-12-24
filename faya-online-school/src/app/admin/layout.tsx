@@ -64,7 +64,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           user={{ name: session.name, nameAr: session.nameAr, email: session.email, roles: session.roles }}
           perms={session.perms}
           schoolName={school?.name ?? "FAYA"}
-          schoolNameAr={school?.nameAr ?? "فاية"}
+          schoolNameAr={school?.nameAr ?? "فايا"}
           notifications={notifications.map((n) => ({
             id: n.id,
             title: n.title,

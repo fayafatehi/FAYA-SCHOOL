@@ -318,7 +318,7 @@ async function main() {
   const school = await db.school.create({
     data: {
       name: "FAYA Online School",
-      nameAr: "مدرسة فاية الإلكترونية",
+      nameAr: "مدرسة فايا الإلكترونية",
       code: "FAYA-HQ",
       timezone: "Asia/Aden",
       defaultLocale: "en",
