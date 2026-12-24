@@ -12,6 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GuardiansPanel } from "@/components/app/guardians-panel"
+import { InviteButton } from "@/components/app/invite-button"
+import { canInvite } from "@/lib/invitations"
 import { DocumentsPanel, DisciplinePanel, StatusActions } from "@/components/app/student-documents-discipline"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
@@ -72,6 +74,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
           <Badge variant={student.status === "ACTIVE" ? "success" : "secondary"}>
             {t[`st${student.status.charAt(0)}${student.status.slice(1).toLowerCase()}` as keyof typeof t]}
           </Badge>
+          {!student.userId && student.status === "ACTIVE" && canInvite(session.perms, "STUDENT") && (
+            <InviteButton kind="STUDENT" recordId={student.id} name={locale === "ar" && student.fullNameAr ? student.fullNameAr : student.fullName} />
+          )}
           {canManageStatus && <StatusActions studentId={student.id} status={student.status} />}
         </div>
       </div>
@@ -133,7 +138,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
                 phone: sg.guardian.phone,
                 email: sg.guardian.email,
                 occupation: sg.guardian.occupation,
+                hasLogin: !!sg.guardian.userId,
               }))}
+              canInvite={canInvite(session.perms, "GUARDIAN")}
             />
           </CardContent>
         </Card>

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useT } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
+import { InviteButton } from "@/components/app/invite-button"
 
 export interface GuardianRow {
   id: string
@@ -23,12 +24,13 @@ export interface GuardianRow {
   phone: string
   email: string | null
   occupation: string | null
+  hasLogin: boolean
 }
 
 // Guardian relationship enum -> existing dictionary keys (students.father/mother/other).
 const RELATIONSHIP_KEYS = { FATHER: "father", MOTHER: "mother", OTHER: "other" } as const
 
-export function GuardiansPanel({ studentId, guardians }: { studentId: string; guardians: GuardianRow[] }) {
+export function GuardiansPanel({ studentId, guardians, canInvite }: { studentId: string; guardians: GuardianRow[]; canInvite: boolean }) {
   const t = useT()
   const [rows, setRows] = useState(guardians)
   const [open, setOpen] = useState(false)
@@ -81,14 +83,18 @@ export function GuardiansPanel({ studentId, guardians }: { studentId: string; gu
                   {t.students[RELATIONSHIP_KEYS[g.relationship as keyof typeof RELATIONSHIP_KEYS] ?? "other"]}
                 </Badge>
                 {g.isPrimary && <Badge variant="success">{t.students.primary}</Badge>}
+                {g.hasLogin && <Badge variant="info">{t.invitations.hasLogin}</Badge>}
               </div>
               <div className="text-muted-foreground text-xs" dir="ltr">
                 {g.phone} {g.email ? `· ${g.email}` : ""}
               </div>
             </div>
-            <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => remove(g.guardianId)} aria-label={t.common.delete}>
-              <Trash2 className="size-3.5" />
-            </Button>
+            <div className="flex shrink-0 gap-1">
+              {canInvite && !g.hasLogin && <InviteButton kind="GUARDIAN" recordId={g.guardianId} name={g.fullNameAr ?? g.fullName} iconOnly />}
+              <Button variant="ghost" size="icon" className="text-destructive size-7" onClick={() => remove(g.guardianId)} aria-label={t.common.delete}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
           </div>
         ))}
       </div>

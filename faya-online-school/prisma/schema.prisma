@@ -432,6 +432,7 @@ model Student {
 
   enrollments          Enrollment[]
   guardians            StudentGuardian[]
+  invitations          Invitation[]
   attendanceRecords    AttendanceRecord[]
   submissions          Submission[]
   examResults          ExamResult[]
@@ -465,6 +466,7 @@ model Guardian {
 
   user     User?             @relation(fields: [userId], references: [id])
   students StudentGuardian[]
+  invitations Invitation[]
 
   @@index([userId])
 }
@@ -482,6 +484,37 @@ model StudentGuardian {
 
   @@unique([studentId, guardianId])
   @@index([guardianId])
+}
+
+/// A one-time link that staff copy and hand to one person. Using it makes their
+/// login, or links the one they have. Only a hash of the link is stored.
+model Invitation {
+  id           String    @id @default(cuid())
+  kind         String // STUDENT | GUARDIAN | EMPLOYEE
+  studentId    String?
+  guardianId   String?
+  employeeId   String?
+  roleKey      String
+  tokenHash    String    @unique
+  status       String    @default("PENDING") // PENDING | AWAITING_APPROVAL | DONE | DECLINED | REVOKED
+  expiresAt    DateTime
+  createdById  String
+  createdAt    DateTime  @default(now())
+  acceptedById String?
+  acceptedAt   DateTime?
+  /// The login was made with this link, not linked to one that existed.
+  madeLogin    Boolean   @default(false)
+  decidedById  String?
+  decidedAt    DateTime?
+
+  student  Student?  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian Guardian? @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([studentId])
+  @@index([guardianId])
+  @@index([employeeId])
 }
 
 model Employee {
@@ -523,6 +556,7 @@ appointments       Appointment[]        @relation("AppointmentTeacher")
   payslips           Payslip[]
   leaveRequests      LeaveRequest[]
   employeeAttendance EmployeeAttendance[]
+  invitations        Invitation[]
 
   @@index([schoolId])
   @@index([isTeacher])

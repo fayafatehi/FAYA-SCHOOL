@@ -56,6 +56,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         phone: sg.guardian.phone,
         email: sg.guardian.email,
         occupation: sg.guardian.occupation,
+        hasLogin: !!sg.guardian.userId,
       })),
     })
   })

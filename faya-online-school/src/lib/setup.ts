@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { z } from "zod"
 
-import { hashPassword } from "@/lib/auth/password"
+import { hashPassword, newPasswordSchema } from "@/lib/auth/password"
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from "@/lib/rbac"
 
 type Client = Pick<Prisma.TransactionClient, "user" | "school" | "role" | "permission" | "rolePermission" | "gradeLevel">
@@ -14,13 +14,6 @@ type Connection = Client & { $transaction<T>(fn: (tx: Prisma.TransactionClient) 
 const MIN_KEY_LENGTH = 16
 /** One fixed value: the column is unique, so two setups at once cannot both succeed. */
 const SCHOOL_CODE = "MAIN"
-
-/** The password rule for logins that people choose themselves. */
-export const newPasswordSchema = z
-  .string()
-  .min(10)
-  .max(72)
-  .refine((v) => /\p{L}/u.test(v) && /\d/.test(v), { message: "Use at least one letter and one digit" })
 
 export const setupSchema = z
   .object({
