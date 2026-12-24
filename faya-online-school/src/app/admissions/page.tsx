@@ -3,16 +3,20 @@ import Link from "next/link"
 import { FactTable, PageHead, Steps } from "@/components/site/sections"
 import { SiteShell } from "@/components/site/site-shell"
 import { getLocale } from "@/lib/i18n"
-import { ADMISSIONS } from "@/lib/site/content"
+import { ADMISSIONS, APPLICATIONS_OPEN, NOT_OPEN } from "@/lib/site/content"
 import { siteMetadata } from "@/lib/site/metadata"
 
 export const generateMetadata = () => siteMetadata("admissions")
 
 export default async function AdmissionsPage() {
   const locale = await getLocale()
+  const body = {
+    en: APPLICATIONS_OPEN ? ADMISSIONS.body.en : `${ADMISSIONS.body.en} ${NOT_OPEN.title.en}`,
+    ar: APPLICATIONS_OPEN ? ADMISSIONS.body.ar : `${ADMISSIONS.body.ar} ${NOT_OPEN.title.ar}`,
+  }
   return (
     <SiteShell page="admissions" locale={locale}>
-      <PageHead title={ADMISSIONS.title} body={ADMISSIONS.body} art="palm" locale={locale}>
+      <PageHead title={ADMISSIONS.title} body={body} art="palm" locale={locale}>
         <div className="btns">
           <Link className="btn go" href="/apply">
             {ADMISSIONS.toForm[locale]}
@@ -39,7 +43,10 @@ export default async function AdmissionsPage() {
         <div className="plain">
           <div id="apply">
             <h2>{ADMISSIONS.formTitle[locale]}</h2>
-            <p>{ADMISSIONS.formBody[locale]}</p>
+            <p>
+              {ADMISSIONS.formBody[locale]}
+              {!APPLICATIONS_OPEN && ` ${NOT_OPEN.title[locale]} ${NOT_OPEN.form[locale]}`}
+            </p>
             <div className="btns">
               <Link className="btn main" href="/apply">
                 {ADMISSIONS.openForm[locale]}

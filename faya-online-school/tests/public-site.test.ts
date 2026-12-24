@@ -45,4 +45,14 @@ describe("public website", () => {
     expect(ADMISSIONS.facts.every((f) => f.value.gap)).toBe(true)
     expect([CONTACT.hours, CLASSES.recordingPolicy, SAFETY.concernContact].every((t) => t.gap)).toBe(true)
   })
+
+  it("says the same about applications on every page that mentions them", () => {
+    for (const file of ["page.tsx", "admissions/page.tsx", "apply/page.tsx"]) {
+      const source = readFileSync(path.join(APP, file), "utf8")
+      expect(source).toMatch(/!APPLICATIONS_OPEN &&/)
+      expect(source).toContain("NOT_OPEN.title")
+    }
+    // Only NOT_OPEN may say it, so changing the switch changes every page.
+    expect(all.filter((t) => /not open/i.test(t.en))).toEqual([content.NOT_OPEN.title])
+  })
 })

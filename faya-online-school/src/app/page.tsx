@@ -11,7 +11,7 @@ import { FayaIcon } from "@/components/brand/icons"
 import { Closing, Commitments, ConnectionLevels, Stages } from "@/components/site/sections"
 import { SiteShell } from "@/components/site/site-shell"
 import { Tx } from "@/components/site/site-text"
-import { DAY, DETAILS, HERO, LIVE, SAFETY_SUMMARY, STAGES } from "@/lib/site/content"
+import { APPLICATIONS_OPEN, DAY, DETAILS, HERO, LIVE, NOT_OPEN, SAFETY_SUMMARY, STAGES } from "@/lib/site/content"
 import { siteMetadata } from "@/lib/site/metadata"
 
 export const generateMetadata = () => siteMetadata("home")
@@ -82,6 +82,7 @@ async function PublicHomeContent() {
             </Link>
           </div>
           <p className="when">
+            {!APPLICATIONS_OPEN && `${NOT_OPEN.title[locale]} `}
             {HERO.opening[locale]}
             <Tx value={DETAILS.openingDate} locale={locale} />
           </p>

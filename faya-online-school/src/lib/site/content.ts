@@ -69,7 +69,7 @@ export const HERO = {
   body: t("Live lessons with a teacher, homework, exams and report cards for grades 1 to 12. Your child joins from home, on a phone or a computer.", "حصص مباشرة مع المعلم، وواجبات واختبارات وتقارير درجات للصفوف من 1 إلى 12. ينضم طفلك من البيت، بالهاتف أو الحاسوب."),
   apply: t("See how to apply", "تعرّف على خطوات التقديم"),
   classes: t("How online classes work", "كيف تسير الحصص"),
-  opening: t("Applications are not open yet. Opening date: ", "التقديم غير متاح بعد. تاريخ الفتح: "),
+  opening: t("Opening date: ", "تاريخ الفتح: "),
 }
 
 export const DAY = {
@@ -362,9 +362,24 @@ export const SAFETY = {
   emergency: t("If a child is in danger right now, call your local emergency services first.", "إذا كان الطفل في خطر الآن، فاتصل بخدمات الطوارئ المحلية أولًا."),
 }
 
+/**
+ * Set to true on the day the school starts taking applications. Until then the
+ * home, Admissions and /apply pages all say the same thing. The form itself
+ * works either way.
+ */
+export const APPLICATIONS_OPEN: boolean = false
+
+export const NOT_OPEN = {
+  title: t("Applications are not open yet.", "التقديم غير متاح بعد."),
+  form: t(
+    "You can try the form, and it saves what you send. Please don’t enter a real child’s details yet.",
+    "يمكنك تجربة النموذج، وهو يحفظ ما ترسله. فلا تُدخل بيانات طفل حقيقي الآن."
+  ),
+}
+
 export const ADMISSIONS = {
   title: t("Admissions", "القبول والتسجيل"),
-  body: t("Five steps from application to first lesson. Applications are not open yet.", "خمس خطوات من الطلب إلى أول حصة. التقديم غير متاح بعد."),
+  body: t("Five steps from application to first lesson.", "خمس خطوات من الطلب إلى أول حصة."),
   toForm: t("Go to the application form", "انتقل إلى نموذج الطلب"),
   toStatus: t("Track an application", "تتبّع طلبك"),
   stepsTitle: t("How to apply", "كيف تقدّم"),
@@ -426,7 +441,7 @@ export const ADMISSIONS = {
     },
   ],
   formTitle: t("Application form", "نموذج الطلب"),
-  formBody: t("The form saves the application in the school system and gives you a number to keep. This website is still a draft, so please don’t enter a real child’s details yet.", "يحفظ النموذج الطلب في نظام المدرسة ويعطيك رقمًا تحتفظ به. الموقع ما زال نسخة أولية، فلا تُدخل بيانات طفل حقيقي الآن."),
+  formBody: t("The form saves the application in the school system and gives you a number to keep.", "يحفظ النموذج الطلب في نظام المدرسة ويعطيك رقمًا تحتفظ به."),
   openForm: t("Open the application form", "افتح نموذج الطلب"),
   statusTitle: t("Track an application", "تتبّع طلبك"),
   statusBody: t("Use the application number and the phone number you gave us.", "استخدم رقم الطلب ورقم الهاتف الذي سجّلته."),

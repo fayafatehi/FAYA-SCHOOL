@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react"
 
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
+import { APPLICATIONS_OPEN, NOT_OPEN } from "@/lib/site/content"
 import { ApplyForm } from "@/components/app/apply-form"
 import { BrandMark } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -43,6 +44,11 @@ export default async function ApplyPage() {
         </Link>
       </header>
       <main className="mx-auto max-w-6xl p-4 md:p-6">
+        {!APPLICATIONS_OPEN && (
+          <p className="bg-warning-soft text-warning-text mb-4 rounded-md px-4 py-3 text-sm" role="note">
+            <strong>{NOT_OPEN.title[locale]}</strong> {NOT_OPEN.form[locale]}
+          </p>
+        )}
         <ApplyForm gradeLevels={gradeLevels} />
       </main>
     </div>
