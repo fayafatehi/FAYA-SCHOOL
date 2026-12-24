@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **Enrolment asks staff who the guardian is (review finding R1):** enrolling
+  an approved application no longer hands the child to the first guardian with
+  the same phone number. Staff see every guardian with that phone (name,
+  relationship, their children, whether they have a login) and choose "new
+  guardian" (the default, made from the application, invisible to families
+  until staff link or invite the parent) or "same person". The API accepts a
+  chosen guardian only from someone who manages guardians and only when the
+  saved phone matches by digits (a leading 00 counts like +; saved numbers are
+  never changed). When a match exists and nobody chose, the API answers 409
+  with the matches and enrols nobody. Three concurrent enrolments still make
+  exactly one student, and the whole conversion stays one transaction. Tests:
+  7 new Jest tests (concurrency, family privacy with a shared phone, spaced
+  numbers, chosen guardian, audit fields).
+
 - **Enrolment in one transaction, guardians matched by phone (fix task 6):**
   double-clicking enroll can no longer create two students — the whole
   conversion runs in one transaction and the application row arbitrates the

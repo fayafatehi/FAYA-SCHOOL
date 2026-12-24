@@ -4,15 +4,31 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
+import { findGuardianMatches, type GuardianMatch } from "@/lib/admissions-guardian"
 
 const enrollSchema = z.object({
   classRoomId: z.string().optional().or(z.literal("")),
   guardianRelationship: z.enum(["FATHER", "MOTHER", "OTHER"]).default("FATHER"),
   custody: z.enum(["SOLE", "JOINT", "NONE"]).default("SOLE"),
+  // Review finding R1: an existing guardian is never linked automatically.
+  // The caller either names the guardian to reuse (guardianId — accepted only
+  // from someone who holds guardians:manage and only when that guardian's
+  // phone matches the application) or explicitly chooses a new guardian
+  // (guardianChoice: "new"). When a same-phone guardian exists and the caller
+  // did neither, the API answers 409 with the matches and enrols nobody.
+  guardianId: z.string().optional(),
+  guardianChoice: z.enum(["new"]).optional(),
 })
 
 /** Thrown inside the transaction when another request enrolled first (fix task 6). */
 class AlreadyEnrolledError extends Error {}
+
+/** Thrown inside the transaction when a same-phone guardian exists and the caller did not choose. */
+class GuardianMatchRequiredError extends Error {
+  constructor(public matches: GuardianMatch[]) {
+    super("Guardian match required")
+  }
+}
 
 /** POST /api/v1/admissions/[id]/enroll — convert an approved application into a student. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -22,6 +38,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!g.session.perms.includes("*") && !g.session.perms.includes("students:create")) {
       return fail("FORBIDDEN", "Creating students is required to enroll", 403)
     }
+    // Naming an existing guardian is a guardians:manage decision (R1).
+    const canChooseGuardian = g.session.perms.includes("*") || g.session.perms.includes("guardians:manage")
     const { id } = await ctx.params
     const body = enrollSchema.parse(await req.json())
 
@@ -44,21 +62,41 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (!cls) return fail("VALIDATION_ERROR", "Selected class not found", 422)
     }
 
-    let student
+    let outcome
     try {
-      student = await nextReference(async () => {
-        // Sequential student number continues after existing students,
-        // regenerated on each retry.
-        const count = await db.student.count()
-        const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
-        // Fix task 6: everything happens in ONE transaction — the application
-        // is re-checked and flagged inside it, so a double click (or two
-        // concurrent requests) can never create two students: the loser's
-        // whole transaction rolls back.
+      outcome = await nextReference(async () => {
+        // Fix task 6 + R1: everything happens in ONE transaction, and the
+        // application row claims the transition FIRST — so a double click (or
+        // any number of concurrent requests) can never create two students:
+        // only the first transaction gets past the claim, the losers roll back
+        // immediately and return 409, and the winner is the only one left to
+        // compute a student number, create the student, link the guardian and
+        // flag the application. Any later failure rolls the whole thing back.
         return db.$transaction(async (tx) => {
-          const guardian = application.parentPhone
-            ? await tx.guardian.findFirst({ where: { phone: application.parentPhone } })
-            : null
+          const claimed = await tx.admissionApplication.updateMany({
+            where: { id, status: "APPROVED", studentId: null },
+            data: { status: "ENROLLED" },
+          })
+          if (claimed.count !== 1) throw new AlreadyEnrolledError()
+
+          // Sequential student number, computed after the claim so concurrent
+          // requests for one application can never collide on it.
+          const count = await tx.student.count()
+          const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+
+          // R1: guardians are matched by phone digits inside the same
+          // transaction, and the caller's explicit choice decides what happens.
+          const matches = await findGuardianMatches(tx, application.parentPhone)
+          let reusedGuardianId: string | null = null
+          if (body.guardianId) {
+            const chosen = matches.find((m) => m.id === body.guardianId)
+            if (chosen && canChooseGuardian) reusedGuardianId = chosen.id
+          }
+          if (!reusedGuardianId && body.guardianChoice !== "new" && matches.length > 0) {
+            // A same-phone guardian exists and the caller did not choose:
+            // enrol nobody (the claim rolls back) and show staff who they are.
+            throw new GuardianMatchRequiredError(matches)
+          }
 
           const created = await tx.student.create({
             data: {
@@ -75,16 +113,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
               enrolledAt: new Date(),
               currentClassRoomId: classRoomId,
               guardians: {
-                create: guardian
+                create: reusedGuardianId
                   ? {
-                      // Fix task 6: match an existing guardian by phone —
-                      // reuse that guardian instead of creating a duplicate.
+                      // Staff confirmed this is the same person: link that
+                      // guardian. The application's parent name, relationship,
+                      // phone and email are shown beside the chosen guardian's
+                      // in the enroll dialog before staff confirm.
                       isPrimary: true,
                       custody: body.custody,
                       isEmergency: true,
-                      guardianId: guardian.id,
+                      guardianId: reusedGuardianId,
                     }
                   : {
+                      // Default (R1): a NEW guardian is made from the
+                      // application, so nobody sees the child until staff
+                      // deliberately link or invite the parent.
                       isPrimary: true,
                       custody: body.custody,
                       isEmergency: true,
@@ -108,23 +151,39 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             })
           }
 
-          // Conditional flag: only the FIRST request wins the transition; the
-          // application row is the arbiter inside this transaction.
+          // Link the claimed row to the student we created. Only the claim
+          // winner can reach this statement.
           const flagged = await tx.admissionApplication.updateMany({
-            where: { id, status: "APPROVED", studentId: null },
-            data: { status: "ENROLLED", studentId: created.id },
+            where: { id, status: "ENROLLED", studentId: null },
+            data: { studentId: created.id },
           })
           if (flagged.count !== 1) throw new AlreadyEnrolledError()
 
-          return created
+          return { student: created, guardianMatched: matches.length > 0, guardianReused: !!reusedGuardianId }
+        }, {
+          // Concurrent enrolments queue on the database write lock (SQLite in
+          // dev, row locks in production); the losers only need enough
+          // headroom to see the winner's committed claim and answer 409.
+          maxWait: 10_000,
+          timeout: 30_000,
         })
       })
     } catch (e) {
       if (e instanceof AlreadyEnrolledError) {
         return fail("ALREADY_ENROLLED", "Application already converted to a student", 409)
       }
+      if (e instanceof GuardianMatchRequiredError) {
+        return fail(
+          "GUARDIAN_MATCH_REQUIRED",
+          "Guardians with this phone already exist — choose same person or new guardian",
+          409,
+          { matches: e.matches }
+        )
+      }
       throw e
     }
+
+    const { student, guardianMatched, guardianReused } = outcome
 
     await logAudit({
       userId: g.session.sub,
@@ -135,8 +194,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         studentId: student.id,
         studentNo: student.studentNo,
         applicationNo: application.applicationNo,
-        guardianMatched: !!application.parentPhone,
-        guardianReused: !!student.guardians[0]?.guardianId,
+        // R1: guardianMatched = same-phone guardians existed for this
+        // application; guardianReused = one of them was linked on purpose.
+        guardianMatched,
+        guardianReused,
       },
       ip: getClientIp(req),
     })

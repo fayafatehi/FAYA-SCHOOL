@@ -9,7 +9,11 @@ import os from "node:os"
 import path from "node:path"
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "faya-test-"))
-export const TEST_DATABASE_URL = `file:${path.join(dir, "test.db")}`
+// connection_limit=1 serializes every query on one connection: concurrent
+// transactions (three enrolments at once, fee generation) queue cleanly
+// instead of racing SQLite's file lock and dying with a socket timeout.
+// Dev and production databases are not affected — this URL is a throwaway.
+export const TEST_DATABASE_URL = `file:${path.join(dir, "test.db")}?connection_limit=1`
 process.env.DATABASE_URL = TEST_DATABASE_URL
 process.env.AUTH_SECRET = "test-secret-only-for-automated-tests-0123456789"
 
