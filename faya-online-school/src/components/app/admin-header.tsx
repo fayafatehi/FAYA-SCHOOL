@@ -59,11 +59,12 @@ export function AdminHeader({ user, perms, schoolName, schoolNameAr, notificatio
       <ThemeSwitcher />
       <Link
         href="/portal/security"
-        className="text-muted-foreground hover:text-foreground hidden items-center gap-1.5 text-xs sm:flex"
+        className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs"
+        aria-label={t.passkey.title}
         data-testid="admin-passkey-link"
       >
         <Fingerprint className="size-3.5" />
-        {t.passkey.title}
+        <span className="hidden sm:inline">{t.passkey.title}</span>
       </Link>
       <NotificationsBell initial={notifications} />
       <UserMenu user={user} />

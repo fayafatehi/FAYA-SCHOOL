@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { GraduationCap, Wand2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -124,17 +124,22 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
     loadClasses(targetYearId, setTargetClasses)
   }, [open, targetYearId, loadClasses])
 
-  // Auto-suggest mappings when both class sets are loaded.
+  // Auto-suggest mappings when both class sets are loaded. Suggest ONCE per
+  // year pair: the effect can re-run (React strict mode reloads effects in
+  // dev, and the class lists settle late), and re-suggesting must never
+  // overwrite mappings the staff has already changed by hand. Changing the
+  // year pair suggests again for the new pair.
+  const suggestedPair = useRef<string | null>(null)
   useEffect(() => {
-    if (sourceClasses.length === 0 || targetClasses.length === 0) {
-      setMappings([])
-      return
-    }
+    if (!sourceYearId || !targetYearId || sourceClasses.length === 0 || targetClasses.length === 0) return
+    const pair = `${sourceYearId}->${targetYearId}`
+    if (suggestedPair.current === pair) return
+    suggestedPair.current = pair
     // Union of source-year and target-year grade levels (deduplicated by id) so
     // grades that exist only in the target year are still matched by level.
     const gradeLevels = [...new Map([...sourceClasses, ...targetClasses].map((c) => [c.gradeLevel.id, c.gradeLevel])).values()]
     setMappings(suggestMappings(sourceClasses, gradeLevels, targetClasses))
-  }, [sourceClasses, targetClasses])
+  }, [sourceYearId, targetYearId, sourceClasses, targetClasses])
 
   function className(id: string | null | undefined, list: ClassLite[]): string {
     const c = list.find((x) => x.id === id)
