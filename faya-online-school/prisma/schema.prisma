@@ -453,6 +453,7 @@ permissionRequests   PermissionRequest[]
   admissionApplication AdmissionApplication?
   badges               StudentBadge[]
   portfolioItems       PortfolioItem[]
+  practiceAttempts     PracticeQuizAttempt[]
 
   @@index([schoolId])
   @@index([status])
@@ -841,6 +842,7 @@ model QuestionBank {
 
   @@index([schoolId])
   @@index([subjectId])
+  practiceAttempts PracticeQuizAttempt[]
 }
 
 model Exam {
@@ -1676,4 +1678,20 @@ model PortfolioItem {
   createdBy User    @relation("PortfolioItems", fields: [createdById], references: [id])
 
   @@index([studentId])
+}
+
+/// FUT-05 batch 2 — spaced repetition memory for practice quizzes. One row per
+/// answered question per submission, so selection can send the questions the
+/// student got wrong back to the front and keep the mastered ones at the end.
+model PracticeQuizAttempt {
+  id         String   @id @default(cuid())
+  studentId  String
+  questionId String
+  correct    Boolean
+  submittedAt DateTime @default(now())
+
+  student  Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  question QuestionBank @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, questionId])
 }
