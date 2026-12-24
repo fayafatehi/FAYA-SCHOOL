@@ -2,6 +2,13 @@
 
 ## [Unreleased] — Fix list
 
+- **Fee generation cannot double-bill any more (review finding R4):** the
+  already-billed invoices are read INSIDE the same transaction that writes the
+  new invoices, under Serializable isolation, and the whole read+write reruns
+  on a unique violation (P2002) or a serialization conflict (P2034). Three
+  concurrent generations now bill each student exactly once — the losers see
+  the winner's invoices and report everyone skipped. Monthly and term billing
+  behaviour is unchanged. Tested on SQLite with three concurrent requests.
 - **Gradebook feed: one row per source, teachers feed only their subjects
   (review finding R3):** the feed now writes ONE gradebook row per exam and
   student (the best published attempt) and per homework and student, tagged
