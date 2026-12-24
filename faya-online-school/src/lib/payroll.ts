@@ -24,3 +24,12 @@ export function isValidMonth(m: string): boolean {
 export function defaultAllowances(basic: number): number {
   return round2(basic * 0.1)
 }
+
+/**
+ * A PROCESSED payroll run is locked: its payslips can no longer be adjusted
+ * or added (fix task 2 — figures become immutable once the run is
+ * processed; DELETE of the run is already DRAFT-only).
+ */
+export function isPayrollRunLocked(status: string): boolean {
+  return status === "PROCESSED"
+}

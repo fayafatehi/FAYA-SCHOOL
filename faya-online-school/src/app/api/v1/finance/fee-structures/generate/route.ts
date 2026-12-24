@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
+import { splitMissingFees } from "@/lib/finance-extras"
 
 const generateSchema = z.object({
   academicYearId: z.string().min(1),
@@ -12,11 +13,14 @@ const generateSchema = z.object({
 })
 
 /**
- * POST /api/v1/finance/fee-structures/generate — one invoice per ACTIVE
- * student in ACTIVE classrooms of the grade, built from the grade's active
- * fee structures. Invoice numbering reuses the existing convention
- * (`INV-<year>-<0001>` from count()+1) via nextReference, which retries the
- * whole transaction on unique violations with a fresh count.
+ * POST /api/v1/finance/fee-structures/generate — bills each ACTIVE student
+ * in ACTIVE classrooms of the grade ONLY the structure fees they do not
+ * already hold on a non-cancelled invoice within the academic year (fix
+ * task 1: a student covered for tuition only still gets transport billed),
+ * and reports everyone skipped with the reason. Invoice numbering reuses
+ * the existing convention (`INV-<year>-<0001>` from count()+1) via
+ * nextReference, which retries the whole transaction on unique violations
+ * with a fresh count.
  */
 export async function POST(req: Request) {
   return handle(async () => {
@@ -55,7 +59,8 @@ export async function POST(req: Request) {
     }
 
     // Students already holding a non-cancelled invoice issued within this
-    // academic year that contains one of the structure fee types are skipped.
+    // academic year that contains one of the structure fee types are billed
+    // for the remaining fees only.
     const studentIds = enrollments.map((e) => e.student.id)
     const existing = await db.invoice.findMany({
       where: {
@@ -78,24 +83,33 @@ export async function POST(req: Request) {
     if (dueDate && isNaN(dueDate.getTime())) {
       return fail("VALIDATION_ERROR", "Invalid dueDate", 422)
     }
-    const structureFeeTypeIds = structures.map((s) => s.feeTypeId)
-    const targets = enrollments.filter((e) => {
-      const set = covered.get(e.student.id)
-      return !set || !structureFeeTypeIds.some((ft) => set.has(ft))
+    const { targets, skippedStudentIds } = splitMissingFees(
+      structures.map((s) => s.feeTypeId),
+      enrollments.map((e) => ({ studentId: e.student.id })),
+      covered,
+    )
+    const studentById = new Map(enrollments.map((e) => [e.student.id, e.student]))
+    const skipped: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; reason: string }[] = skippedStudentIds.map((studentId) => {
+      const s = studentById.get(studentId)!
+      return { studentId, studentNo: s.studentNo, name: s.fullName, nameAr: s.fullNameAr, reason: "ALL_BILLED" }
     })
 
-    const { invoices, items } = await nextReference(async () => {
+    const { invoices, items, billed } = await nextReference(async () => {
       let seq = await db.invoice.count()
       return db.$transaction(async (tx) => {
         let created = 0
-        for (const enrollment of targets) {
+        let createdItems = 0
+        const billed: { studentId: string; studentNo: string | null; name: string; nameAr: string | null; feeTypes: string[] }[] = []
+        for (const target of targets) {
+          const student = studentById.get(target.studentId)!
+          const missingStructures = structures.filter((s) => target.missingFeeTypeIds.includes(s.feeTypeId))
+          const subtotal = missingStructures.reduce((sum, s) => sum + s.amount, 0)
           seq += 1
           const invoiceNo = `INV-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`
-          const subtotal = structures.reduce((sum, s) => sum + s.amount, 0)
           await tx.invoice.create({
             data: {
               schoolId: school.id,
-              studentId: enrollment.student.id,
+              studentId: student.id,
               invoiceNo,
               issueDate: new Date(),
               dueDate,
@@ -107,7 +121,7 @@ export async function POST(req: Request) {
               createdById: g.session.sub,
               notes: `${academicYear.name} · ${gradeLevel.name}`,
               items: {
-                create: structures.map((s) => ({
+                create: missingStructures.map((s) => ({
                   feeTypeId: s.feeTypeId,
                   description: s.feeType.name,
                   quantity: 1,
@@ -118,8 +132,10 @@ export async function POST(req: Request) {
             },
           })
           created += 1
+          createdItems += missingStructures.length
+          billed.push({ studentId: student.id, studentNo: student.studentNo, name: student.fullName, nameAr: student.fullNameAr, feeTypes: missingStructures.map((s) => s.feeType.name) })
         }
-        return { invoices: created, items: created * structures.length }
+        return { invoices: created, items: createdItems, billed }
       })
     })
 
@@ -128,10 +144,10 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "Invoice",
       entityId: null,
-      meta: { invoices, items, academicYearId: body.academicYearId, gradeLevelId: body.gradeLevelId },
+      meta: { invoices, items, skipped: skipped.length, academicYearId: body.academicYearId, gradeLevelId: body.gradeLevelId },
       ip: getClientIp(req),
     })
 
-    return ok({ invoices, items }, 201)
+    return ok({ invoices, items, billed, skipped }, 201)
   })
 }

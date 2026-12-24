@@ -3,10 +3,13 @@ import { getSession } from "@/lib/auth/session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { db } from "@/lib/prisma"
 import { getStudentScope, getParentChildren } from "@/lib/portal"
+import { isRealGatewayConnected } from "@/lib/finance-extras"
 import { PortalPayClient } from "@/components/app/portal-pay-client"
 
 // Phase 8: portal online payments — submit payment intents for unpaid
 // invoices (manual / bank transfer / card via the configured gateway).
+// Fix task 3: the card option is offered only when a REAL gateway (HTTP
+// provider with URL + API key) is configured; bank details alone hide it.
 export default async function PortalPayPage() {
   const session = await getSession()
   if (!session) redirect("/login?next=/portal/pay")
@@ -91,5 +94,15 @@ export default async function PortalPayPage() {
   const t = getDictionary(await getLocale())
   const locale = await getLocale()
 
-  return <PortalPayClient dict={t} locale={locale} invoices={invoiceRows} intents={intentRows} />
+  // Card option visibility (fix task 3): a real gateway must be connected.
+  const gatewaySetting = await db.setting.findUnique({ where: { key: "finance.gateway" } })
+  let gatewayCfg: { provider?: string; gatewayUrl?: string; apiKey?: string } = {}
+  try {
+    gatewayCfg = (JSON.parse(gatewaySetting?.value ?? "{}") ?? {}) as typeof gatewayCfg
+  } catch {
+    // malformed setting behaves like no gateway
+  }
+  const cardEnabled = isRealGatewayConnected(gatewayCfg)
+
+  return <PortalPayClient dict={t} locale={locale} invoices={invoiceRows} intents={intentRows} cardEnabled={cardEnabled} />
 }

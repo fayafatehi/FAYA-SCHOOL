@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { CalendarDays, Calculator, Wallet } from "lucide-react"
+import { CalendarDays, Calculator, Wallet, Lock } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
+import { isPayrollRunLocked } from "@/lib/payroll"
 import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { pick } from "@/components/app/portal/student-shared"
@@ -538,6 +539,10 @@ function PayslipsTable({
   const t = useT()
   const h = t.hrPayroll
   const { locale } = useLocale()
+  // Fix task 2: a processed run's payslips are locked — figures render
+  // read-only and the save path never fires (the API rejects it as well).
+  const locked = isPayrollRunLocked(detail?.status ?? "")
+  const editable = canManage && !locked
   // Per-payslip draft edits; a row shows its inline save button when dirty.
   const [edits, setEdits] = useState<Record<string, { allowances: string; deductions: string }>>({})
 
@@ -588,6 +593,11 @@ function PayslipsTable({
 
   return (
     <div className="rounded-md border bg-muted/30 p-3">
+      {locked && (
+        <p className="text-muted-foreground mb-2 flex items-center gap-1.5 text-xs" data-testid="payslips-locked">
+          <Lock className="size-3.5" /> {h.payslipsLocked}
+        </p>
+      )}
       <Table>
         <TableHeader>
           <TableRow>
@@ -596,7 +606,7 @@ function PayslipsTable({
             <TableHead>{h.allowances}</TableHead>
             <TableHead>{h.deductions}</TableHead>
             <TableHead>{h.net}</TableHead>
-            {canManage && <TableHead>{t.common.actions}</TableHead>}
+            {editable && <TableHead>{t.common.actions}</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -612,7 +622,7 @@ function PayslipsTable({
                 </TableCell>
                 <TableCell dir="ltr">{formatMoney(p.basic, locale)}</TableCell>
                 <TableCell>
-                  {canManage ? (
+                  {editable ? (
                     <Input
                       type="number"
                       min={0}
@@ -626,7 +636,7 @@ function PayslipsTable({
                   )}
                 </TableCell>
                 <TableCell>
-                  {canManage ? (
+                  {editable ? (
                     <Input
                       type="number"
                       min={0}
@@ -640,7 +650,7 @@ function PayslipsTable({
                   )}
                 </TableCell>
                 <TableCell dir="ltr" className="font-medium">{formatMoney(p.net, locale)}</TableCell>
-                {canManage && (
+                {editable && (
                   <TableCell>
                     {isDirty(p) && (
                       <Button size="sm" variant="outline" onClick={() => saveRow(p)}>{t.common.save}</Button>

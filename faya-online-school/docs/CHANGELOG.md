@@ -1,5 +1,32 @@
 # Changelog
 
+## [Unreleased] — Fix list
+
+- **Teachers can open homework files (fix task 4):** student-uploaded
+  homework attachments are downloadable through a protected route
+  (`assignments/.../submissions/[studentId]/file`) with the same class-access
+  rules as grading, path-safety checks and audit logging; the teacher grading
+  dialog shows an "Open file" link. Tests: full-loop e2e (upload → open →
+  student denied).
+- **Card payments hidden without a real gateway (fix task 3):** the family
+  pay dialog offers card only when the finance.gateway setting is a real HTTP
+  gateway (URL + API key); the intents API rejects card intents with 422 as
+  well. With a gateway configured the option appears; the seed's bank-details
+  config keeps card hidden. Tests: 5 unit tests + e2e (config flip and
+  restore verified).
+- **Payslips lock when the payroll run is processed (fix task 2):** adjusting
+  a payslip on a PROCESSED run is rejected by the API (422) and the HR UI
+  renders those payslips read-only with a bilingual lock notice. Tests:
+  3 unit tests + a real-DB e2e.
+- **Fee generation bills only the missing fees (fix task 1):** a student whose
+  invoices already cover part of a grade's fee structures is billed for the
+  remaining fees only — previously the generator skipped them wholesale on any
+  overlap, so sibling fees could never be invoiced. The response and the
+  finance UI now report everyone skipped with the reason (all fees already
+  billed), and the audit log records the skip count. Bilingual skip report,
+  light/dark safe. Tests: 5 unit tests + a real-DB e2e loop (regenerate
+  creates nothing and lists the skips).
+
 ## [Unreleased] — FAYA brand and public website
 
 - **Brand:** lit window logo in every header, on the sign-in page, and as the

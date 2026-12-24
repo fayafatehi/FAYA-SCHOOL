@@ -1,6 +1,6 @@
 // Phase 7 payroll helpers: net computation, rounding, month validation and
 // default allowances.
-import { computeNet, defaultAllowances, isValidMonth, round2 } from "@/lib/payroll"
+import { computeNet, defaultAllowances, isPayrollRunLocked, isValidMonth, round2 } from "@/lib/payroll"
 
 describe("round2", () => {
   it("rounds to two decimal places past binary float error", () => {
@@ -62,5 +62,19 @@ describe("defaultAllowances", () => {
   it("handles zero and small basics", () => {
     expect(defaultAllowances(0)).toBe(0)
     expect(defaultAllowances(0.05)).toBe(0.01)
+  })
+})
+
+describe("isPayrollRunLocked", () => {
+  it("locks processed runs", () => {
+    expect(isPayrollRunLocked("PROCESSED")).toBe(true)
+  })
+
+  it("leaves draft runs editable", () => {
+    expect(isPayrollRunLocked("DRAFT")).toBe(false)
+  })
+
+  it("treats unknown statuses as unlocked (fail-open at the UI, enforced at the API)", () => {
+    expect(isPayrollRunLocked("SOMETHING_ELSE")).toBe(false)
   })
 })

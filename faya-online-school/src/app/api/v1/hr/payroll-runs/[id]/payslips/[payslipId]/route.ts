@@ -3,7 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { computeNet, round2 } from "@/lib/payroll"
+import { computeNet, round2, isPayrollRunLocked } from "@/lib/payroll"
 
 const patchSchema = z.object({
   allowances: z.number().min(0).optional(),
@@ -25,6 +25,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; p
     const payslip = await db.payslip.findUnique({ where: { id: payslipId } })
     if (!payslip || payslip.payrollRunId !== id) {
       return fail("NOT_FOUND", "Payslip not found", 404)
+    }
+
+    // Fix task 2: a processed run's payslips are locked.
+    const run = await db.payrollRun.findUnique({ where: { id }, select: { status: true } })
+    if (!run) return fail("NOT_FOUND", "Payroll run not found", 404)
+    if (isPayrollRunLocked(run.status)) {
+      return fail("VALIDATION_ERROR", "Processed payroll runs are locked — payslips cannot be adjusted", 422)
     }
 
     const allowances = body.allowances ?? payslip.allowances

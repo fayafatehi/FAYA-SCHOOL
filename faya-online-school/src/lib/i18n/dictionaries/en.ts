@@ -9,6 +9,7 @@ const en = {
     create: "Create",
     edit: "Edit",
     delete: "Delete",
+    confirm: "Confirm",
     confirmDelete: "Confirm deletion",
     search: "Search",
     actions: "Actions",
@@ -942,6 +943,7 @@ const en = {
     mySubmission: "My submission",
     submissions: "Submissions",
     gradeSubmission: "Grade submission",
+    openFile: "Open file",
     saveGrade: "Save grade",
     saveFeedback: "Save feedback",
     noSubmissionsYet: "No submissions yet",
@@ -1098,6 +1100,7 @@ const en = {
     days: "Days",
     leaveType: "Type",
     saved: "Saved",
+    payslipsLocked: "Processed run — payslips are locked",
   },
   financeExtra: {
     title: "Fee structures & refunds",
@@ -1122,6 +1125,8 @@ const en = {
     totalOutstanding: "Total outstanding",
     generateInvoices: "Generate invoices from structures",
     invoicesGenerated: "Invoices generated",
+    skipReportTitle: "Skipped students",
+    skipAllBilled: "All fees already billed",
     saved: "Saved",
   },
   notifyCenter: {

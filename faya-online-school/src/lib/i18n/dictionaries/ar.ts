@@ -11,6 +11,7 @@ const ar: typeof en = {
     create: "إنشاء",
     edit: "تعديل",
     delete: "حذف",
+    confirm: "تأكيد",
     confirmDelete: "تأكيد الحذف",
     search: "بحث",
     actions: "الإجراءات",
@@ -944,6 +945,7 @@ const ar: typeof en = {
     mySubmission: "تسليمي",
     submissions: "التسليمات",
     gradeSubmission: "تصحيح التسليم",
+    openFile: "فتح الملف",
     saveGrade: "حفظ الدرجة",
     saveFeedback: "حفظ الملاحظات",
     noSubmissionsYet: "لا توجد تسليمات بعد",
@@ -1100,6 +1102,7 @@ const ar: typeof en = {
     days: "أيام",
     leaveType: "النوع",
     saved: "تم الحفظ",
+    payslipsLocked: "دفعة مُعالجة — قسائم الرواتب مقفلة",
   },
   financeExtra: {
     title: "هياكل الرسوم والمرتجعات",
@@ -1124,6 +1127,8 @@ const ar: typeof en = {
     totalOutstanding: "إجمالي المتبقي",
     generateInvoices: "إنشاء فواتير من الهياكل",
     invoicesGenerated: "تم إنشاء الفواتير",
+    skipReportTitle: "الطلاب المتجاوزون",
+    skipAllBilled: "جميع الرسوم مُصدرة مسبقاً",
     saved: "تم الحفظ",
   },
   notifyCenter: {
