@@ -85,10 +85,10 @@ export function DashboardCharts({
           <FinanceDonutChart collected={collected} outstanding={outstanding} />
           <div className="mt-2 flex justify-center gap-4 text-xs">
             <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-[#0B4F4A]" /> {dict.dashboard.collected}: {formatMoney(collected, locale)}
+              <span className="size-2.5 rounded-full bg-chart-1" /> {dict.dashboard.collected}: {formatMoney(collected, locale)}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-[#F2AE1C]" /> {dict.dashboard.outstanding}: {formatMoney(outstanding, locale)}
+              <span className="size-2.5 rounded-full bg-chart-2" /> {dict.dashboard.outstanding}: {formatMoney(outstanding, locale)}
             </span>
           </div>
         </CardContent>

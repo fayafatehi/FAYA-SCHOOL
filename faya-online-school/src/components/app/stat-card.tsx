@@ -25,8 +25,8 @@ export function StatCard({
           className={cn(
             "flex size-11 shrink-0 items-center justify-center rounded-lg",
             tone === "default" && "bg-primary/10 text-primary",
-            tone === "saffron" && "bg-[#F2AE1C]/15 text-[#B97F0E] dark:text-[#F2AE1C]",
-            tone === "danger" && "bg-destructive/10 text-destructive"
+            tone === "saffron" && "bg-warning-soft text-warning-text",
+            tone === "danger" && "bg-danger-soft text-danger-text"
           )}
         >
           <Icon className="size-5" />

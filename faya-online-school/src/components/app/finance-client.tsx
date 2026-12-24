@@ -558,7 +558,7 @@ export function FinanceClient({
         </Card>
         <Card className="py-4">
           <CardContent className="flex items-center gap-3 px-4">
-            <div className="flex size-10 items-center justify-center rounded-lg bg-[#F2AE1C]/15 text-[#B97F0E] dark:text-[#F2AE1C]">
+            <div className="flex size-10 items-center justify-center rounded-lg bg-warning-soft text-warning-text">
               <Wallet className="size-5" />
             </div>
             <div>

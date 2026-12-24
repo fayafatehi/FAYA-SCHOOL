@@ -133,7 +133,7 @@ export function AnnouncementsClient({ canManage }: { canManage: boolean }) {
               <CardContent className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    {row.pinned && <Pin className="text-[#F2AE1C] size-4 shrink-0" />}
+                    {row.pinned && <Pin className="text-chart-2 size-4 shrink-0" />}
                     <h3 className="truncate font-semibold">{locale === "ar" ? row.titleAr : row.title}</h3>
                   </div>
                   {canManage && (
