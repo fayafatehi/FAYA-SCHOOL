@@ -129,11 +129,15 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
     const run = await db.payrollRun.findUnique({ where: { id } })
     if (!run) return fail("NOT_FOUND", "Payroll run not found", 404)
-    if (run.status !== "DRAFT") {
-      return fail("VALIDATION_ERROR", "Processed runs cannot be deleted", 422)
-    }
 
-    await db.payrollRun.delete({ where: { id } })
+    // Task 12: check and delete in ONE step. The read above only maps a
+    // missing run to 404; the conditional deleteMany is what holds the row —
+    // a run that stops being DRAFT (being processed at the same moment)
+    // deletes nothing and answers 409 instead of deleting a processed run.
+    const gone = await db.payrollRun.deleteMany({ where: { id, status: "DRAFT" } })
+    if (gone.count !== 1) {
+      return fail("CONFLICT", "This payroll run is no longer a draft — open it again", 409)
+    }
 
     await logAudit({
       userId: g.session.sub,
