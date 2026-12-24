@@ -1555,6 +1555,59 @@ async function main() {
     data: { schoolId: school.id, key: "platform", value: JSON.stringify({ launchedAt: new Date().toISOString(), version: "0.1.0", seeded: true }) },
   })
 
+  // ---------------------------------------------------------- FUT-09 badges & portfolios
+  // A starter set of badge definitions: three auto rules + two handed out by
+  // staff. A few demo students hold badges, and a few portfolio items exist so
+  // a fresh demo school shows a populated shelf.
+  const badgeDefs = [
+    { code: "ATTENDANCE_STAR", name: "Attendance star", nameAr: "نجم الحضور", description: "95% attendance or better", descriptionAr: "حضور 95٪ أو أكثر", icon: "⭐", color: "#f59e0b", rule: "ATTENDANCE_PCT", threshold: 95 },
+    { code: "HONOUR_ROLL", name: "Honour roll", nameAr: "لوحة الشرف", description: "Grade average of 90% or better", descriptionAr: "متوسط درجات 90٪ أو أكثر", icon: "🎓", color: "#8b5cf6", rule: "GRADE_AVG", threshold: 90 },
+    { code: "HOMEWORK_HERO", name: "Homework hero", nameAr: "بطل الواجبات", description: "10 or more on-time homework submissions", descriptionAr: "عشر واجبات أو أكثر في وقتها", icon: "📚", color: "#0ea5e9", rule: "HOMEWORK_ON_TIME", threshold: 10 },
+    { code: "BOOKWORM", name: "Bookworm", nameAr: "قارئ نهم", description: "10 or more library loans", descriptionAr: "عشر استعارات أو أكثر", icon: "📖", color: "#16a34a", rule: "LIBRARY_LOANS", threshold: 10 },
+    { code: "PRINCIPAL_AWARD", name: "Principal's award", nameAr: "جائزة المدير", description: "A special award from the principal", descriptionAr: "جائزة خاصة من المدير", icon: "🏅", color: "#dc2626", rule: null, threshold: null },
+  ]
+  const badgeIds: Record<string, string> = {}
+  for (const b of badgeDefs) {
+    const created = await db.badgeDefinition.create({
+      data: { schoolId: school.id, code: b.code, name: b.name, nameAr: b.nameAr, description: b.description, descriptionAr: b.descriptionAr, icon: b.icon, color: b.color, rule: b.rule, threshold: b.threshold },
+    })
+    badgeIds[b.code] = created.id
+  }
+  const badgeStudents = activeStudents.slice(0, 6)
+  await db.studentBadge.createMany({
+    data: badgeStudents.slice(0, 3).map((s) => ({ studentId: s.id, badgeId: badgeIds["ATTENDANCE_STAR"], awardedById: userByEmail["admin@faya.school"].id })),
+  })
+  await db.studentBadge.createMany({
+    data: badgeStudents.slice(2, 5).map((s) => ({ studentId: s.id, badgeId: badgeIds["HONOUR_ROLL"] })),
+  })
+  await db.studentBadge.createMany({
+    data: badgeStudents.slice(4, 6).map((s) => ({ studentId: s.id, badgeId: badgeIds["PRINCIPAL_AWARD"], awardedById: userByEmail["principal@faya.school"].id, note: "For outstanding effort this term" })),
+  })
+  let portfolioCount = 0
+  for (let i = 0; i < 6; i++) {
+    const s = badgeStudents[i % badgeStudents.length]
+    const kinds = ["PROJECT", "ARTWORK", "COMPETITION", "CERTIFICATE"] as const
+    const titles = [
+      ["Volcano model for science fair", "نموذج البركان لمعرض العلوم"],
+      ["Watercolour landscape", "منظر طبيعي بالألوان المائية"],
+      ["2nd place, school Quran contest", "المركز الثاني، مسابقة قرآنية"],
+      ["Swimming certificate, level 2", "شهادة سباحة، المستوى الثاني"],
+    ]
+    await db.portfolioItem.create({
+      data: {
+        studentId: s.id,
+        kind: kinds[i % kinds.length],
+        title: titles[i % titles.length][0],
+        titleAr: titles[i % titles.length][1],
+        description: "Recorded by the school as part of the student portfolio.",
+        descriptionAr: "رصدته المدرسة ضمن ملف إنجاز الطالب.",
+        date: new Date(Date.UTC(2026, 8, 1 + i * 20)),
+        createdById: userByEmail["teacher@faya.school"].id,
+      },
+    })
+    portfolioCount++
+  }
+
   // ---------------------------------------------------------- audit seed
   await db.auditLog.create({
     data: { userId: userByEmail["admin@faya.school"].id, action: "SYSTEM_SEED", entity: "Platform", meta: JSON.stringify({ note: "Initial demo data" }) },
@@ -1566,6 +1619,7 @@ async function main() {
   console.log(`  phase5: courses: ${courseCount}, lessons: ${lessonCount}, messages: ${messageCount}, permissionRequests: ${permissionRequestCount}, appointments: ${appointmentCount}`)
   console.log(`  phase6: questions: ${questionCount}, examAttempts: ${attemptCount}`)
   console.log(`  phase7: feeStructures: ${structureCount}, payrollPayslips: ${payrollCount}, books: ${books.length}, vehicles: 2`)
+  console.log(`  fut09: badges: ${badgeDefs.length}, awards: ${badgeStudents.length}, portfolioItems: ${portfolioCount}`)
 }
 
 main()
