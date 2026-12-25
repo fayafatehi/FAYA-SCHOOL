@@ -2,6 +2,37 @@
 
 ## [Unreleased] — Fix list
 
+- **C3 — attendance analytics (branch `glm/c3-attendance-analytics`):** (1)
+  All raw SQL removed — the analytics failed on PostgreSQL ('relation
+  "attendancerecord" does not exist') because the queries used unquoted
+  table names. The rewrite loads SUBMITTED sessions with
+  attendanceSession.findMany (id, classRoomId, date) and counts with TWO
+  Prisma groupBy queries — attendanceRecord.groupBy on sessionId+status and
+  a second on studentId+status — so SQLite and PostgreSQL run the same code
+  (PostgreSQL itself was NOT run by the agent; the reviewer said they will
+  run it). (2) Dates are now handled in the server's LOCAL time, the same
+  convention attendance/sessions saves with: period limits built with
+  `new Date(year, month-1, day)`, weekdays/months read with getDay()/
+  getMonth(), previousPeriod walking local days, and the API/screen defaults
+  using toDateString instead of toISOString — Sunday 1 November no longer
+  shows as Saturday in October with an empty day on a Yemen-time server.
+  (3) A class with no records is listed as "no data" (null) instead of
+  missing from the table. (4) When the previous period has no sessions, the
+  payload reports previousSessions: 0 and the rising-absences watchlist is
+  empty, with a bilingual explanation line on both screens. (5) Teachers
+  could not open /admin, so the analytics now also live in the teacher
+  portal: the bilingual TeacherAttendanceAnalyticsCard in the overview
+  (Show button, rate vs previous period, per-class table, watchlists),
+  server-scoped to the teacher's own classes, no class filter, no CSV
+  export (teachers hold attendance:read but not attendance:export).
+  Tests: 4 new Jest tests run under TZ=Asia/Aden AND TZ=UTC (attendance
+  taken through the API; 3 fail on the old code under Aden — including the
+  Sunday test, which the old code passes only because a UTC server masks
+  the bug), 9 existing analytics tests still pass, and a browser test
+  presses Show on the teacher card and the admin tab in English and Arabic.
+  Gates: tsc clean, lint 0 errors (40 warnings, baseline), jest 657/657
+  (80 suites), build ✓. No schema change, no database command, no new
+  package. NOT verified on PostgreSQL (see above).
 - **C2 — timetable rules (branch `glm/c2-timetable-rules`):** the suggest
   engine gains a fixed-order repair step and the subject-day rule, and the
   screen keeps rooms. (1) A solvable full week used to leave lessons out (6
