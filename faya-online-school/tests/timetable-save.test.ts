@@ -12,6 +12,8 @@ import { call } from "./helpers/school"
 import { db } from "@/lib/prisma"
 import { timetableSignature } from "@/app/api/v1/timetable/suggest/route"
 import { POST as saveSuggestion } from "@/app/api/v1/timetable/save-suggestion/route"
+import { POST as suggest } from "@/app/api/v1/timetable/suggest/route"
+import { POST as addSlot } from "@/app/api/v1/timetable/route"
 
 jest.setTimeout(120_000)
 
@@ -162,4 +164,96 @@ it("two saves at the same moment take turns: one wins, the loser answers 409", a
   expect(bSlots).toHaveLength(winner.filter((s) => s.classRoomId === classB).length)
   const winnerA = winner.find((s) => s.classRoomId === classA)!
   expect(aSlots[0].startTime).toBe(winnerA.startTime)
+})
+
+// C1 — the screen sends the suggest answer back untouched, and suggest answers
+// room: null for subjects without a room. Save must accept null, not refuse
+// the whole suggestion with 422 (that made the Save button never work).
+it("C1: the screen's exact handshake — suggest answers room null, save accepts it", async () => {
+  await db.timetableSlot.deleteMany({ where: { classRoomId: { in: [classA, classB] } } })
+  const sug = await call(suggest, "/x", {
+    method: "POST",
+    body: {
+      classRoomIds: CLASSES(),
+      days: [0, 1, 2, 3, 4],
+      periods: [
+        { startTime: "08:00", endTime: "08:45" },
+        { startTime: "08:55", endTime: "09:40" },
+      ],
+      requirements: [
+        { classSubjectId: csA1, lessonsPerWeek: 2, room: "" },
+        { classSubjectId: csB2, lessonsPerWeek: 1, room: "" },
+      ],
+    },
+  })
+  expect(sug.status).toBe(200)
+  const slots = (sug.data as { slots: { room: string | null }[] }).slots
+  expect(slots.length).toBeGreaterThan(0)
+  expect(slots.every((s) => s.room === null)).toBe(true)
+
+  // Exactly what the screen posts back — slots untouched, room still null.
+  const res = await save(slots, (sug.data as { signature: string }).signature)
+  expect(res.status).toBe(200)
+  expect((res.data as { saved: number }).saved).toBe(slots.length)
+})
+
+// C1 — a suggestion that placed nothing used to answer 200 and delete the
+// chosen classes' whole timetable. It must be refused and save nothing.
+it("C1: saving an empty suggestion answers 422 and keeps the existing timetable", async () => {
+  const before = await db.timetableSlot.count()
+  expect(before).toBeGreaterThan(0)
+  const res = await save([], await signature())
+  expect(res.status).toBe(422)
+  expect(await db.timetableSlot.count()).toBe(before)
+})
+
+// C1 — POST /api/v1/timetable used to check conflicts against rows WITHOUT
+// teacherId (it stayed nested in classSubject), so the same teacher could be
+// booked in two classes at the same time.
+it("C1: a manual add refuses a teacher who already teaches at that time", async () => {
+  // The shared teacher teaches classC on Thursday 10:45-11:30.
+  await db.timetableSlot.create({
+    data: { classRoomId: classC, classSubjectId: csC1, dayOfWeek: 4, startTime: "10:45", endTime: "11:30" },
+  })
+  // The same teacher for classA, overlapping 11:00-11:30 — must be refused.
+  const res = await call(addSlot, "/x", {
+    method: "POST",
+    body: {
+      classRoomId: classA,
+      classSubjectId: csA1,
+      dayOfWeek: 4,
+      startTime: "11:00",
+      endTime: "11:45",
+      room: "",
+    },
+  })
+  expect(res.status).toBe(409)
+  expect((res.error as { message: string }).message).toMatch(/teacher/i)
+  // classA has no new slot from this attempt.
+  const aSlots = await db.timetableSlot.findMany({ where: { classRoomId: classA } })
+  expect(aSlots.every((s) => s.dayOfWeek !== 4 || s.startTime !== "11:00")).toBe(true)
+  await db.timetableSlot.deleteMany({ where: { classRoomId: classC, dayOfWeek: 4, startTime: "10:45" } })
+})
+
+// C1 — save-suggestion and a manual add fired at the same moment: one wins,
+// the loser answers 409, and the timetable is never half-applied. On
+// PostgreSQL both used to succeed because the transactions read the same
+// pre-state; Serializable + nextReference makes them take turns.
+it("C1: save-suggestion and a manual add at the same moment take turns", async () => {
+  await db.timetableSlot.deleteMany({ where: { classRoomId: { in: [classA, classB] } } })
+  const sig = await signature()
+  const slot = { classRoomId: classA, classSubjectId: csA1, dayOfWeek: 0, startTime: "09:50", endTime: "10:35" }
+  const [rSave, rAdd] = await Promise.all([
+    save([slot], sig),
+    call(addSlot, "/x", {
+      method: "POST",
+      body: { ...slot, room: "" },
+    }),
+  ])
+  const statuses = [rSave.status, rAdd.status]
+  expect(statuses.filter((s) => s === 200 || s === 201)).toHaveLength(1)
+  expect(statuses).toContain(409)
+  // Exactly one row lands in classA — the winner's.
+  const aSlots = await db.timetableSlot.findMany({ where: { classRoomId: classA } })
+  expect(aSlots).toHaveLength(1)
 })
