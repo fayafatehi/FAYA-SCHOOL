@@ -511,6 +511,7 @@ const ar: typeof en = {
     saved: "تم الحفظ",
   },
   attendanceAnalytics: {
+    title: "تحليلات الحضور والغياب",
     from: "من",
     to: "إلى",
     load: "عرض",
@@ -526,6 +527,7 @@ const ar: typeof en = {
     frequentLateness: "تأخر متكرر (٣ مرات أو أكثر في الفترة)",
     risingAbsences: "غيابات تزداد مقارنة بالفترة السابقة",
     noneFound: "لا أحد في هذه الفترة.",
+    previousNone: "لم يُسجَّل حضور في الفترة السابقة — لا يوجد ما يُقارَن به، لذلك لا تُعرض الغيابات المتزايدة.",
     exportCsv: "تصدير CSV",
   },
   achievements: {

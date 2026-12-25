@@ -509,6 +509,7 @@ const en = {
     saved: "Saved",
   },
   attendanceAnalytics: {
+    title: "Attendance analytics",
     from: "From",
     to: "To",
     load: "Show",
@@ -524,6 +525,7 @@ const en = {
     frequentLateness: "Frequent lateness (3 or more in the period)",
     risingAbsences: "Absences rising against the previous period",
     noneFound: "Nobody in this period.",
+    previousNone: "No attendance was taken in the previous period — there is nothing to compare with, so rising absences are not shown.",
     exportCsv: "Export CSV",
   },
   achievements: {
