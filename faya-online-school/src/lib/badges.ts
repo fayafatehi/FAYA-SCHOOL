@@ -21,6 +21,14 @@ import { db } from "@/lib/prisma"
 export const BADGE_RULES = ["ATTENDANCE_PCT", "GRADE_AVG", "HOMEWORK_ON_TIME", "LIBRARY_LOANS"] as const
 export type BadgeRule = (typeof BADGE_RULES)[number]
 
+// C4: one day of attendance must not be enough for a 95% badge, and one mark
+// must not decide a grade average. Attendance needs at least 20 counted
+// records (any status, SUBMITTED sessions) and grades at least 3 marks before
+// a percentage exists at all — below that the stat is null and the badge
+// never qualifies.
+export const MIN_ATTENDANCE_DAYS = 20
+export const MIN_GRADE_MARKS = 3
+
 /** The numbers a rule looks at. Null = not enough data to judge. */
 export interface StudentStats {
   attendancePct: number | null
@@ -83,6 +91,7 @@ export async function collectStudentStats(studentId: string, schoolId: string): 
     db.gradeRecord.aggregate({
       where: { studentId, ...(yearId ? { term: { academicYearId: yearId } } : {}) },
       _sum: { score: true, maxScore: true },
+      _count: { _all: true },
     }),
     db.submission.findMany({
       where: {
@@ -102,11 +111,11 @@ export async function collectStudentStats(studentId: string, schoolId: string): 
   const excused = countOf("EXCUSED")
   const total = present + late + countOf("ABSENT") + excused
   const effective = total - excused
-  const attendancePct = effective > 0 ? Math.round(((present + late) / effective) * 1000) / 10 : null
+  const attendancePct = total >= MIN_ATTENDANCE_DAYS && effective > 0 ? Math.round(((present + late) / effective) * 1000) / 10 : null
 
   const sumScore = grades._sum.score ?? 0
   const sumMax = grades._sum.maxScore ?? 0
-  const gradeAvg = sumMax > 0 ? Math.round((sumScore / sumMax) * 1000) / 10 : null
+  const gradeAvg = (grades._count._all ?? 0) >= MIN_GRADE_MARKS && sumMax > 0 ? Math.round((sumScore / sumMax) * 1000) / 10 : null
 
   return { attendancePct, gradeAvg, homeworkOnTime: homework, libraryLoans: loans }
 }
@@ -145,7 +154,7 @@ export async function syncSchoolBadges(schoolId: string): Promise<BadgeSyncResul
 
   const [records, grades, homework, loans] = await Promise.all([
     db.attendanceRecord.groupBy({ by: ["studentId", "status"], where: { studentId: { in: studentIds }, session: sessionWhere }, _count: { _all: true } }),
-    db.gradeRecord.groupBy({ by: ["studentId"], where: { studentId: { in: studentIds }, ...(yearId ? { term: { academicYearId: yearId } } : {}) }, _sum: { score: true, maxScore: true } }),
+    db.gradeRecord.groupBy({ by: ["studentId"], where: { studentId: { in: studentIds }, ...(yearId ? { term: { academicYearId: yearId } } : {}) }, _sum: { score: true, maxScore: true }, _count: { _all: true } }),
     db.submission.findMany({
       where: { studentId: { in: studentIds }, status: { in: ["SUBMITTED", "GRADED"] }, submittedAt: { not: null }, assignment: { schoolId, dueDate: { not: null } } },
       select: { studentId: true, submittedAt: true, assignment: { select: { dueDate: true } } },
@@ -176,12 +185,12 @@ export async function syncSchoolBadges(schoolId: string): Promise<BadgeSyncResul
     const excused = m.get("EXCUSED") ?? 0
     const total = present + late + (m.get("ABSENT") ?? 0) + excused
     const effective = total - excused
-    base(id).attendancePct = effective > 0 ? Math.round(((present + late) / effective) * 1000) / 10 : null
+    base(id).attendancePct = total >= MIN_ATTENDANCE_DAYS && effective > 0 ? Math.round(((present + late) / effective) * 1000) / 10 : null
   }
 
-  const gradeSum = new Map<string, { score: number; max: number }>()
-  for (const g of grades) gradeSum.set(g.studentId, { score: g._sum.score ?? 0, max: g._sum.maxScore ?? 0 })
-  for (const [id, { score, max }] of gradeSum) base(id).gradeAvg = max > 0 ? Math.round((score / max) * 1000) / 10 : null
+  const gradeSum = new Map<string, { score: number; max: number; marks: number }>()
+  for (const g of grades) gradeSum.set(g.studentId, { score: g._sum.score ?? 0, max: g._sum.maxScore ?? 0, marks: g._count._all })
+  for (const [id, { score, max, marks }] of gradeSum) base(id).gradeAvg = marks >= MIN_GRADE_MARKS && max > 0 ? Math.round((score / max) * 1000) / 10 : null
 
   const onTime = new Map<string, number>()
   for (const h of homework) {
@@ -208,6 +217,8 @@ export async function syncSchoolBadges(schoolId: string): Promise<BadgeSyncResul
   // holds the badge (SQLite createMany has no skipDuplicates), so a re-sync
   // can never double-award; a concurrent sync racing the same row would hit
   // the unique index and the P2002 mapping turns it into a clean 409.
+  // A taken-back badge keeps its row (revokedAt set), so it is in `held` too:
+  // the sync NEVER gives it again automatically; only a hand award revives it.
   const held = new Set(
     (
       await db.studentBadge.findMany({
