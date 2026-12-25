@@ -2,6 +2,36 @@
 
 ## [Unreleased] — Fix list
 
+- **Database commands for D1–D4 (both SQLite and PostgreSQL, in one place):**
+  a fresh database → `npx prisma db push`, then `npx prisma generate`. A
+  database that applied the older 2026-12-25 change files → the same
+  `npx prisma db push` (D2 drops PracticeQuizAttempt's learned/answer
+  columns; D4 replaces the LessonPlan unique index with the 4-column one and
+  enforces PortfolioComment.author RESTRICT — pass `--accept-data-loss` if
+  asked), then `npx prisma generate`. Databases that cannot run db push use
+  the edited change files: `npx prisma db execute --file
+  prisma/changes/2026-12-25-<name>.sqlite|.postgresql.sql --schema
+  prisma/schema.prisma`. No raw SQL is used by the application. Verified:
+  `npx prisma migrate diff` from a database built with main's schema plus the
+  three change files to prisma/schema.prisma reports "No difference detected."
+  on SQLite.
+- **D4 — the small lesson-plan corrections (branch `glm/d4-lesson-plans-small`):**
+  Edit → Update works without picking a class first (the card takes the
+  class/subject from the plan being edited); Delete asks first; class and
+  subject names render in Arabic in Arabic; a second plan for the same day
+  answers PLAN_EXISTS in plain words. The unique rule is now class, subject,
+  date AND teacher, so a new teacher of a class can plan a day the old
+  teacher planned. The admin area gains the read list /admin/lesson-plans
+  with class and date filters. One shared date helper (dateString) guards
+  lesson plans and the portfolio: 2026-13-45 answers 422 and 31 February is
+  no longer saved as 3 March. .gitignore ignores .data/uploads except the
+  tracked seed documents, and the suites sweep the pf-* files they write.
+  Attendance analytics lists the active year's classes, and older ones only
+  with a session inside the chosen days. promote-dialog drops a class-list
+  answer for a year that is no longer chosen. Tests: 7 Jest (all 7 fail on
+  the old code) + 4 browser tests EN+AR on desktop and mobile; full e2e
+  213/0/3. Gates: tsc clean, lint 0 errors (40 warnings), jest 722/722
+  (89 suites), build ✓. PostgreSQL not run in the sandbox.
 - **D3 — badges follow the portfolio rule, families see comments, 3,000-student
   sync (branch `glm/d3-badges-portfolio`):** reading a student's badges goes
   through portfolioRights like the portfolio (accountant, librarian,
