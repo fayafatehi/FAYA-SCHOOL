@@ -41,6 +41,7 @@ export function LessonPlansAdminClient() {
   const t = useT()
   const { locale } = useLocale()
   const a = t.adminLessonPlans
+  const lp = t.teacherLessonPlans
   const pick = (en: string, ar: string | null | undefined) => (locale === "ar" && ar ? ar : en)
 
   const [plans, setPlans] = useState<AdminPlan[]>([])
@@ -138,7 +139,28 @@ export function LessonPlansAdminClient() {
                       {a.by}: {pick(plan.teacher.fullName, plan.teacher.fullNameAr)}
                     </span>
                   </div>
-                  <p className="text-muted-foreground mt-1 line-clamp-2 text-xs">{plan.goals}</p>
+                  <p className="text-muted-foreground mt-1 line-clamp-2 text-xs" dir="auto">{plan.goals}</p>
+                  <details className="mt-2 text-xs">
+                    <summary className="text-primary cursor-pointer">{a.showPlan}</summary>
+                    <dl className="mt-2 space-y-2">
+                      {(
+                        [
+                          [lp.goals, plan.goals],
+                          [lp.steps, plan.steps],
+                          [lp.materials, plan.materials],
+                          [lp.homework, plan.homework],
+                          [lp.notes, plan.notes],
+                        ] as const
+                      ).map(([label, text]) =>
+                        text ? (
+                          <div key={label}>
+                            <dt className="font-medium">{label}</dt>
+                            <dd className="text-muted-foreground whitespace-pre-wrap break-words" dir="auto">{text}</dd>
+                          </div>
+                        ) : null
+                      )}
+                    </dl>
+                  </details>
                 </div>
               ))}
             </div>

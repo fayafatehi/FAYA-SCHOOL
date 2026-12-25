@@ -2,6 +2,15 @@
 
 ## [Unreleased] — Fix list
 
+- **Last fixes before the merge (branch `fix/tests-keep-uploads`):** running
+  the tests deleted every `pf-*` file in `.data/uploads`, real portfolio files
+  included. Every database test now runs in its throwaway folder
+  (tests/helpers/test-db.ts), so no test reads, writes or deletes the uploads
+  of the computer it runs on. /admin/lesson-plans opens the whole plan (steps,
+  materials, homework, notes), not only two lines of goals, and its date
+  filter answers 422 for a date that does not exist. Tests: 2 new in
+  tests/test-uploads.test.ts. No schema change, no database command, no new
+  package. The new part of the plan list has no browser test yet.
 - **Database commands for D1–D4 (both SQLite and PostgreSQL, in one place):**
   a fresh database → `npx prisma db push`, then `npx prisma generate`. A
   database that applied the older 2026-12-25 change files → the same

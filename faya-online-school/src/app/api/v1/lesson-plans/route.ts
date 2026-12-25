@@ -53,6 +53,9 @@ export async function GET(req: Request) {
       const url = new URL(req.url)
       const classRoomId = url.searchParams.get("classRoomId") ?? ""
       const date = url.searchParams.get("date") ?? ""
+      if (date && !dateString.safeParse(date).success) {
+        return fail("VALIDATION_ERROR", "date must be a real YYYY-MM-DD date", 422)
+      }
       const where = {
         ...(classRoomId ? { classRoomId } : {}),
         ...(date ? { date: lessonDate(date) } : {}),

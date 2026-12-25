@@ -20,8 +20,6 @@ import { PATCH as portfolioPATCH, DELETE as portfolioDELETE } from "@/app/api/v1
 import { GET as commentsGET, POST as commentsPOST } from "@/app/api/v1/students/[id]/portfolio/[itemId]/comments/route"
 import { GET as fileGET } from "@/app/api/v1/students/[id]/portfolio/[itemId]/file/route"
 
-import path from "path"
-
 jest.setTimeout(120_000)
 
 const DAY = new Date("2026-12-01T00:00:00")
@@ -81,14 +79,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  // D4 — uploads this suite wrote are runtime artifacts: remove every pf-*
-  // file (the tracked seed documents are seed-doc-*, never pf-*).
-  const { readdir, unlink } = await import("node:fs/promises")
-  try {
-    for (const f of await readdir(path.join(process.cwd(), ".data", "uploads"))) {
-      if (f.startsWith("pf-")) await unlink(path.join(process.cwd(), ".data", "uploads", f)).catch(() => {})
-    }
-  } catch {}
   await db.$disconnect()
   removeTestDatabase()
 })

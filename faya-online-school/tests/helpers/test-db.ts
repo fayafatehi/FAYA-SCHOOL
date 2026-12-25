@@ -21,6 +21,11 @@ process.env.AUTH_SECRET = "test-secret-only-for-automated-tests-0123456789"
 
 const APP_ROOT = path.resolve(__dirname, "../..")
 
+// The app keeps uploads in .data/uploads under the current folder. Tests run in
+// the throwaway folder, so they never write to, read or delete the real uploads
+// of the computer they run on.
+process.chdir(dir)
+
 export function prismaCli(...args: string[]): string {
   return execFileSync(process.execPath, [path.join(APP_ROOT, "node_modules/prisma/build/index.js"), ...args], {
     cwd: APP_ROOT,
@@ -36,6 +41,7 @@ export function createTestDatabase(): void {
 }
 
 export function removeTestDatabase(): void {
+  process.chdir(APP_ROOT)
   rmSync(dir, { recursive: true, force: true })
 }
 

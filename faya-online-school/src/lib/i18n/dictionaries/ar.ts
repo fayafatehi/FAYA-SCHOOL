@@ -569,6 +569,7 @@ const ar: typeof en = {
     by: "بواسطة",
     clear: "مسح المرشحات",
     empty: "لا توجد خطط تطابق المرشحات.",
+    showPlan: "الخطة كاملة",
   },
   adminAchievements: {
     title: "الإنجازات",

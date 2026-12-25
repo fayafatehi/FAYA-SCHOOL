@@ -217,6 +217,12 @@ describe("D4 — the admin read list filters by class and date", () => {
     const planRows = ((await filtered.json()) as { data: { plans: { classRoom: { id: string }; date: string }[] } }).data.plans
     expect(planRows.length).toBeGreaterThanOrEqual(1)
     expect(planRows.every((p) => p.classRoom.id === classAId && p.date.startsWith("2026-12-07"))).toBe(true)
+
+    // A date that does not exist is refused, not a server error.
+    for (const date of ["2026-13-45", "2026-02-31"]) {
+      const res = await withSession(adminToken, () => adminPlans(new Request(`http://localhost/x?date=${date}`)))
+      expect(res.status).toBe(422)
+    }
   })
 })
 

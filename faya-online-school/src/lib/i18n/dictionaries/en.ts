@@ -567,6 +567,7 @@ const en = {
     by: "by",
     clear: "Clear filters",
     empty: "No lesson plans match the filters.",
+    showPlan: "Whole plan",
   },
   adminAchievements: {
     title: "Achievements",

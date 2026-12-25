@@ -96,14 +96,6 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  // D4 — uploads this suite wrote are runtime artifacts: remove every pf-*
-  // file (the tracked seed documents are seed-doc-*, never pf-*).
-  const { readdir, unlink } = await import("fs/promises")
-  try {
-    for (const f of await readdir(path.join(process.cwd(), ".data", "uploads"))) {
-      if (f.startsWith("pf-")) await unlink(path.join(process.cwd(), ".data", "uploads", f)).catch(() => {})
-    }
-  } catch {}
   await db.$disconnect()
   removeTestDatabase()
 })
