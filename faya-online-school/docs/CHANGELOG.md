@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **D1 — timetable suggestion clashes (branch `glm/d1-timetable-clashes`):**
+  the suggestion could book the same teacher, class or room twice — the
+  reviewer's full week placed 180/180 with 20 clashes and saving was refused
+  with TIMETABLE_CLASH. The reviewed patch fixes findHome in
+  src/lib/timetable-suggest.ts: the lifted lesson takes its new place BEFORE
+  the chain searches on (no later move can steal it), lessons already moved
+  in a chain are never moved again, and teachers/rooms held by classes that
+  are not being planned are treated as walls; repair runs in two rounds
+  (strict subject-day rule first). One independent clash checker
+  (tests/helpers/timetable-clashes.ts) guards every suggestion: the full
+  week 6×6 (180/180, zero clashes, deterministic, subject-day rule), 240
+  made-up schools from a fixed seed (120 with unplanned classes), and the
+  full week through the API — suggest, then save exactly what came back,
+  200. All three D1 tests fail on the old code. Gates: tsc clean, lint 0
+  errors (40 warnings), jest 703/703 (87 suites), build ✓. No schema change,
+  no database command, no new package.
 - **C8 — lesson plans (branch `glm/c8-lesson-plans`):** the teacher's lesson
   preparation lands as rule-generated scaffolding, not AI (FUT-05's lesson
   planning, delivered without any model). New LessonPlan table — one plan per
