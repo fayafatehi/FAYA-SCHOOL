@@ -6,6 +6,7 @@ import { StatCard } from "@/components/app/stat-card"
 import { EarlyWarningCard } from "@/components/app/portal/early-warning-card"
 import { TeacherCoachCard } from "@/components/app/portal/teacher-coach-card"
 import { TeacherAttendanceAnalyticsCard } from "@/components/app/portal/teacher-attendance-analytics"
+import { TeacherBadgesCard } from "@/components/app/portal/teacher-badges-card"
 import { PortalEmpty, PortalSection } from "@/components/app/portal/portal-shell"
 import { TeacherAppointments } from "@/components/app/portal/teacher-appointments"
 import { bi, timeLabel, type TeacherSummary } from "@/components/app/portal/teacher-shared"
@@ -94,6 +95,9 @@ export function TeacherOverview({
 
       {/* C3: attendance analytics for the teacher's own classes (server-scoped) */}
       <TeacherAttendanceAnalyticsCard />
+
+      {/* C4: give and take back badges for the students of their own classes */}
+      <TeacherBadgesCard summary={summary} />
 
       <TeacherAppointments compact />
     </div>
