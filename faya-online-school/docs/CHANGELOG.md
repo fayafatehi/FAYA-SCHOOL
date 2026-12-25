@@ -2,6 +2,24 @@
 
 ## [Unreleased] — Fix list
 
+- **D3 — badges follow the portfolio rule, families see comments, 3,000-student
+  sync (branch `glm/d3-badges-portfolio`):** reading a student's badges goes
+  through portfolioRights like the portfolio (accountant, librarian,
+  admissions officer and a teacher of another class are refused; the student,
+  the guardian, the own teacher and an admin may read). The badge catalog is
+  open to portal admins and TEACHERs — a teacher who is also a parent can
+  give badges again. A principal awards and takes back badges by the API and
+  now has the buttons on admin/achievements — and nothing they may not do.
+  Students and parents see the comments on portfolio items with author and
+  date; the student edits and deletes their own items (delete asks first);
+  deleting an item removes its file, but only a safe pf-name, and a missing
+  file never blocks. The admin portfolio tab loses its dead add form and
+  gains the comments with a box to add one. syncSchoolBadges scopes by the
+  school instead of a 3,000-id list — no more "Query parameter limit
+  exceeded" on SQLite. Tests: 11 Jest (6 fail on the old code) + 4 browser
+  tests EN+AR on desktop and mobile (8/8). Gates: tsc clean, lint 0 errors
+  (40 warnings), jest 715/715 (88 suites), build ✓. No schema change, no
+  database command, no new package. PostgreSQL not run in the sandbox.
 - **D2 — a quiz is handed in once (branch `glm/d2-practice-quiz`):**
   handInAgain is gone — it let a student hand in the same quiz twice and
   count all five wrong answers learned. Every second hand-in answers 409
