@@ -33,13 +33,17 @@ CREATE TABLE "StudentBadge" (
     "awardedAt"   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "awardedById" TEXT,
     "note"        TEXT,
+    "revokedAt"   DATETIME,
+    "revokedById" TEXT,
     CONSTRAINT "StudentBadge_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "StudentBadge_badgeId_fkey" FOREIGN KEY ("badgeId") REFERENCES "BadgeDefinition" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "StudentBadge_awardedById_fkey" FOREIGN KEY ("awardedById") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+    CONSTRAINT "StudentBadge_awardedById_fkey" FOREIGN KEY ("awardedById") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT "StudentBadge_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "StudentBadge_studentId_badgeId_key" ON "StudentBadge"("studentId", "badgeId");
-CREATE INDEX "StudentBadge_studentId_idx" ON "StudentBadge"("studentId");
 CREATE INDEX "StudentBadge_badgeId_idx" ON "StudentBadge"("badgeId");
+-- C4: a taken-back badge keeps its row (who and when), so a sync never
+-- re-awards it automatically. No studentId index — it is not in the schema.
 
 CREATE TABLE "PortfolioItem" (
     "id"            TEXT NOT NULL PRIMARY KEY,

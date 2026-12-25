@@ -151,6 +151,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
   deliveries          NotificationDelivery[]
   badgeAwards         StudentBadge[]         @relation("BadgeAwards")
+  badgeRevocations    StudentBadge[]         @relation("BadgeRevocations")
   portfolioItems      PortfolioItem[]        @relation("PortfolioItems")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
@@ -1648,10 +1649,15 @@ model StudentBadge {
   /// Null means the rules engine awarded it during a sync.
   awardedById String?
   note        String?
+  /// Set when the badge is taken back: the row STAYS (with who and when), a
+  /// sync never re-awards it automatically, and a manual award revives it.
+  revokedAt   DateTime?
+  revokedById String?
 
   student   Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   badge     BadgeDefinition @relation(fields: [badgeId], references: [id], onDelete: Cascade)
   awardedBy User?           @relation("BadgeAwards", fields: [awardedById], references: [id])
+  revokedBy User?           @relation("BadgeRevocations", fields: [revokedById], references: [id])
 
   @@unique([studentId, badgeId])
   @@index([badgeId])

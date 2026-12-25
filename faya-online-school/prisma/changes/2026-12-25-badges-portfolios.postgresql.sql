@@ -2,6 +2,9 @@
 -- Adds BadgeDefinition, StudentBadge and PortfolioItem. Nothing existing is
 -- touched or dropped; deleting a student removes their badges and portfolio
 -- items, and deleting a badge definition removes its awards.
+-- C4: StudentBadge gains revokedAt/revokedById (a taken-back badge keeps its
+-- row), and the stray StudentBadge_studentId_idx is NOT created — it is not
+-- in the Prisma schema.
 --
 -- Run once on a database that already exists:
 --   npx prisma db execute --file prisma/changes/2026-12-25-badges-portfolios.postgresql.sql --schema prisma/schema.prisma
@@ -35,13 +38,17 @@ CREATE TABLE "StudentBadge" (
     "awardedAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "awardedById" TEXT,
     "note"        TEXT,
+    "revokedAt"   TIMESTAMP(3),
+    "revokedById" TEXT,
 
     CONSTRAINT "StudentBadge_pkey" PRIMARY KEY ("id")
 );
 
 CREATE UNIQUE INDEX "StudentBadge_studentId_badgeId_key" ON "StudentBadge"("studentId", "badgeId");
-CREATE INDEX "StudentBadge_studentId_idx" ON "StudentBadge"("studentId");
 CREATE INDEX "StudentBadge_badgeId_idx" ON "StudentBadge"("badgeId");
+-- C4: a taken-back badge keeps its row (who and when), so a sync never
+-- re-awards it automatically. No studentId index — it is not in the schema.
+ALTER TABLE "StudentBadge" ADD CONSTRAINT "StudentBadge_revokedById_fkey" FOREIGN KEY ("revokedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 CREATE TABLE "PortfolioItem" (
     "id"            TEXT NOT NULL,
