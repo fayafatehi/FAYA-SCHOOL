@@ -2,6 +2,45 @@
 
 ## [Unreleased] — Fix list
 
+- **C8 — lesson plans (branch `glm/c8-lesson-plans`):** the teacher's lesson
+  preparation lands as rule-generated scaffolding, not AI (FUT-05's lesson
+  planning, delivered without any model). New LessonPlan table — one plan per
+  class-subject-day, goals/steps/materials/homework/notes, the date stored as
+  UTC midnight of the calendar date (new change files
+  2026-12-25-lesson-plans.{sqlite,postgresql}.sql). The draft starts from the
+  timetable and the class's course lessons (weekday via getUTCDay, latest
+  courses with their lessons). Plans are authored by the lesson's teacher
+  only; opening, editing and deleting are the plan's teacher or a portal
+  admin — everyone else 403; PATCH keeps the owner; mutations audit-logged.
+  Bilingual TeacherLessonPlansCard on the teacher portal. Tests: 6 Jest (the
+  routes do not exist on the old code), the family-privacy sweep covers the
+  new [id] route, e2e EN+AR. Gates: tsc clean, lint 0 errors (40 warnings),
+  jest 700/700 (85 suites), build ✓.
+- **C7 — the teacher coach only coaches what the viewer teaches (branch
+  `glm/c7-teacher-coach`):** FUT-04's teacher coaching is scoped per subject —
+  the route builds the allowed subject set per class (the teacher's own
+  classSubjects, or every subject of a homeroom class) and the card's weakest
+  subjects and the suggested step never name a subject outside it. Each shown
+  weak subject names its review content: the student's lowest-scored graded
+  assignment, else the lowest-scored PUBLISHED exam that graded it, else
+  nothing ("Review first" / "ابدأ المراجعة بـ"). Tests: 5 Jest (all fail on
+  the old code), e2e EN+AR (chromium + mobile). Gates: tsc clean, lint 0
+  errors (40 warnings), jest 694/694 (84 suites), build ✓.
+- **C6 — practice quiz spaced repetition (branch `glm/c6-practice-quiz`):**
+  FUT-05's spaced repetition across attempts, delivered. The 1/3/7-day ladder
+  replaces the wrong-first selection: wrong comes back after 1 day, a right
+  one after 3, the next right one after 7, then the question is learned; a
+  wrong answer restarts at 1 day. Only questions whose day has come are shown,
+  even when that makes the quiz shorter. The signed quiz token carries a quiz
+  id; every attempt row stores it and (quizId, questionId) is UNIQUE — a plain
+  second hand-in answers 409, handing the same quiz in again with the answers
+  it showed marks it learned, a third hand-in answers 409, two submissions at
+  the same moment take turns (one 200, one 409). SCHEMA CHANGE: the two
+  2026-12-25 practice-attempts change files edited in place (quizId, answer,
+  learned + the unique index). Bilingual empty-quiz message explains the
+  repeat days. Tests: 6 Jest (all fail on the old code), the spaced suite
+  rewritten, e2e EN+AR (chromium + mobile). Gates: tsc clean, lint 0 errors
+  (40 warnings), jest 689/689 (83 suites), build ✓.
 - **C5 — portfolio (branch `glm/c5-portfolio`):** one access helper,
   src/lib/portfolio-access.ts, now guards EVERY portfolio surface — the list,
   the item, the comments and the file: students read their own shelf, add
