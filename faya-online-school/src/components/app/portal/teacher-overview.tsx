@@ -8,6 +8,7 @@ import { TeacherCoachCard } from "@/components/app/portal/teacher-coach-card"
 import { TeacherAttendanceAnalyticsCard } from "@/components/app/portal/teacher-attendance-analytics"
 import { TeacherBadgesCard } from "@/components/app/portal/teacher-badges-card"
 import { TeacherPortfolioCard } from "@/components/app/portal/teacher-portfolio-card"
+import { TeacherLessonPlansCard } from "@/components/app/portal/teacher-lesson-plans-card"
 import { PortalEmpty, PortalSection } from "@/components/app/portal/portal-shell"
 import { TeacherAppointments } from "@/components/app/portal/teacher-appointments"
 import { bi, timeLabel, type TeacherSummary } from "@/components/app/portal/teacher-shared"
@@ -102,6 +103,7 @@ export function TeacherOverview({
 
       {/* C5: read, add and comment on the portfolios of their own students */}
       <TeacherPortfolioCard summary={summary} />
+      <TeacherLessonPlansCard />
 
       <TeacherAppointments compact />
     </div>
