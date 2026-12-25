@@ -2,6 +2,31 @@
 
 ## [Unreleased] — Fix list
 
+- **C5 — portfolio (branch `glm/c5-portfolio`):** one access helper,
+  src/lib/portfolio-access.ts, now guards EVERY portfolio surface — the list,
+  the item, the comments and the file: students read their own shelf, add
+  work and change/delete only what they added; approved guardians read
+  (ownStudentIds); teachers of the student's CURRENT class read, add, comment
+  and change/delete only what they added; hasPortalAdminRole reads, comments
+  and deletes; everyone else — even holding students:read (accountant,
+  librarian, admissions officer) — is refused. Students CAN add work now
+  (title + note, old code: 403). The free link field is replaced by a file:
+  same types and 10 MB limit as homework, a server-made stored name
+  (pf-*.ext) that is NEVER sent to a screen, and a protected download like
+  the homework one (safe-name check, containment, audit). New comments
+  surface (GET/POST …/comments): readers read, teachers of the current class
+  and portal admins comment. SCHEMA CHANGE: PortfolioItem.url → fileUrl/
+  fileName, new PortfolioComment table — the two 2026-12-25 badges-portfolios
+  files are NOT in origin/main, so they were edited in place (both dialects);
+  fresh DB via prisma db push, existing via those files, then prisma
+  generate. Screens: the student portal card gains an Add-work form, the
+  admin portfolio manager swaps the link box for a file input, and a new
+  TeacherPortfolioCard reads/adds/comments for the teacher's own students.
+  Tests: tests/portfolio-c5.test.ts (8) + the family-privacy additions all
+  fail on the old code; tests/portfolio.test.ts updated. Browser test in
+  English and Arabic (student adds work; teacher comments). Gates: tsc clean,
+  lint 0 errors (40 warnings, baseline), jest 679/679 (82 suites), build ✓.
+  PostgreSQL NOT run by the agent.
 - **C4 — badges (branch `glm/c4-badges`):** (1) rbac.ts is back to
   origin/main's version and portfolio:manage is removed everywhere (the
   portfolio routes temporarily answer on academic:manage until C5 replaces
