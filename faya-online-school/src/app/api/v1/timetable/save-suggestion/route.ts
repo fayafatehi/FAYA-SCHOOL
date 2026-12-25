@@ -98,8 +98,11 @@ export async function POST(req: Request) {
             }
           }
 
+          // Lessons of classes from academic years that are not active are
+          // ignored — they are not part of the running week and must not
+          // block the new suggestion.
           const others = await tx.timetableSlot.findMany({
-            where: { classRoomId: { notIn: chosenIds } },
+            where: { classRoomId: { notIn: chosenIds }, classRoom: { academicYear: { isActive: true } } },
             select: { id: true, classRoomId: true, dayOfWeek: true, startTime: true, endTime: true, room: true, classSubject: { select: { teacherId: true } } },
           })
 

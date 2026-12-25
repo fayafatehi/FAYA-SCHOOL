@@ -47,6 +47,21 @@ export async function POST(req: Request) {
     if (isGuardFailure(g)) return g.response
     const body = suggestSchema.parse(await req.json())
 
+    // Lesson times must not overlap or repeat — a duplicated or overlapping
+    // time would silently shrink the usable week. Sorted by start, a new
+    // time must start at or after the latest end seen so far.
+    const sortedPeriods = [...body.periods].sort((a, b) => (a.startTime < b.startTime ? -1 : 1))
+    let latestEnd = ""
+    for (const p of sortedPeriods) {
+      if (p.endTime <= p.startTime) {
+        return fail("VALIDATION_ERROR", "A lesson time must end after it starts", 422)
+      }
+      if (latestEnd && p.startTime < latestEnd) {
+        return fail("VALIDATION_ERROR", "Lesson times overlap or repeat — each time must start after the previous one ends", 422)
+      }
+      if (p.endTime > latestEnd) latestEnd = p.endTime
+    }
+
     const chosenIds = [...new Set(body.classRoomIds)]
     const classSubjects = await db.classSubject.findMany({
       where: { id: { in: body.requirements.map((r) => r.classSubjectId) } },
@@ -71,8 +86,11 @@ export async function POST(req: Request) {
     }
 
     // Every slot of the school seeds the occupancy: the suggestion must hold
-    // against classes that were not chosen too.
+    // against classes that were not chosen too. Lessons of classes from
+    // academic years that are not active are ignored — they are not part of
+    // the running week.
     const existingSlots = await db.timetableSlot.findMany({
+      where: { classRoom: { academicYear: { isActive: true } } },
       select: {
         classRoomId: true,
         classSubjectId: true,

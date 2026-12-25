@@ -97,8 +97,10 @@ export async function POST(req: Request) {
     const runTx = async () =>
       db.$transaction(
         async (tx): Promise<SlotOutcome> => {
+          // Lessons of classes from academic years that are not active are
+          // ignored — they are not part of the running week.
           const rows = await tx.timetableSlot.findMany({
-            where: { dayOfWeek: body.dayOfWeek },
+            where: { dayOfWeek: body.dayOfWeek, classRoom: { academicYear: { isActive: true } } },
             include: { classSubject: { select: { teacherId: true } } },
           })
           const existing: SlotLike[] = rows.map((s) => ({
