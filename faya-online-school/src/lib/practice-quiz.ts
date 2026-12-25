@@ -85,7 +85,7 @@ const DAY_MS = 86_400_000
 
 /** Pure schedule derivation from one question's attempts (any order). */
 export function questionSchedule(
-  attempts: { correct: boolean; submittedAt: Date; learned?: boolean }[],
+  attempts: { correct: boolean; submittedAt: Date }[],
   now: Date
 ): QuestionSchedule {
   if (attempts.length === 0) {
@@ -93,9 +93,6 @@ export function questionSchedule(
   }
   const sorted = [...attempts].sort((a, b) => a.submittedAt.getTime() - b.submittedAt.getTime())
   const last = sorted[sorted.length - 1]
-  if (last.learned) {
-    return { due: false, learned: true, lastCorrect: last.correct, dueAt: null, consecutiveRight: 0 }
-  }
   // Consecutive right answers since the last wrong one (or since the start).
   let consecutiveRight = 0
   for (let i = sorted.length - 1; i >= 0; i--) {
@@ -114,12 +111,12 @@ export async function getQuestionSchedules(studentId: string, now: Date = new Da
   const rows = await db.practiceQuizAttempt.findMany({
     where: { studentId },
     orderBy: { submittedAt: "asc" },
-    select: { questionId: true, correct: true, learned: true, submittedAt: true },
+    select: { questionId: true, correct: true, submittedAt: true },
   })
-  const byQuestion = new Map<string, { correct: boolean; submittedAt: Date; learned: boolean }[]>()
+  const byQuestion = new Map<string, { correct: boolean; submittedAt: Date }[]>()
   for (const r of rows) {
     const arr = byQuestion.get(r.questionId) ?? []
-    arr.push({ correct: r.correct, submittedAt: r.submittedAt, learned: r.learned })
+    arr.push({ correct: r.correct, submittedAt: r.submittedAt })
     byQuestion.set(r.questionId, arr)
   }
   const map = new Map<string, QuestionSchedule>()

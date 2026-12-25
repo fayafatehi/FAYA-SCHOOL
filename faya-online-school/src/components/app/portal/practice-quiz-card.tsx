@@ -38,6 +38,7 @@ export function PracticeQuizCard() {
   const [error, setError] = useState<string | null>(null)
   const [generated, setGenerated] = useState(false)
   const [expired, setExpired] = useState(false)
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false)
 
   async function generate() {
     setBusy(true)
@@ -45,6 +46,7 @@ export function PracticeQuizCard() {
     setGrade(null)
     setAnswers({})
     setExpired(false)
+    setAlreadySubmitted(false)
     try {
       const res = await fetch("/api/v1/assistant/practice-quiz")
       const json = await res.json()
@@ -71,6 +73,12 @@ export function PracticeQuizCard() {
       const json = await res.json()
       if (json?.error?.code === "QUIZ_EXPIRED") {
         setExpired(true)
+        return
+      }
+      // D2 — a quiz is handed in once: say so plainly, in the reader's
+      // language, and offer the button for a new quiz.
+      if (json?.error?.code === "QUIZ_ALREADY_SUBMITTED") {
+        setAlreadySubmitted(true)
         return
       }
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? "submit failed")
@@ -178,6 +186,15 @@ export function PracticeQuizCard() {
               <div className="space-y-2">
                 <p className="text-destructive text-sm">{pq.expired}</p>
                 <Button size="sm" variant="outline" onClick={generate} disabled={busy}>
+                  {pq.regenerate}
+                </Button>
+              </div>
+            ) : alreadySubmitted ? (
+              <div className="space-y-2">
+                <p className="text-destructive text-sm" data-testid="practice-quiz-already">
+                  {pq.alreadySubmitted}
+                </p>
+                <Button size="sm" variant="outline" onClick={generate} disabled={busy} data-testid="practice-quiz-new">
                   {pq.regenerate}
                 </Button>
               </div>

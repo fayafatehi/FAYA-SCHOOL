@@ -10,14 +10,13 @@ CREATE TABLE "PracticeQuizAttempt" (
     "studentId"   TEXT NOT NULL,
     "questionId"  TEXT NOT NULL,
     "quizId"      TEXT NOT NULL,
-    "answer"      TEXT,
     "correct"     BOOLEAN NOT NULL,
-    "learned"     BOOLEAN NOT NULL DEFAULT false,
     "submittedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "PracticeQuizAttempt_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "PracticeQuizAttempt_questionId_fkey" FOREIGN KEY ("questionId") REFERENCES "QuestionBank" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "PracticeQuizAttempt_quizId_questionId_key" ON "PracticeQuizAttempt"("quizId", "questionId");
 CREATE INDEX "PracticeQuizAttempt_studentId_questionId_idx" ON "PracticeQuizAttempt"("studentId", "questionId");
--- C6: a quiz id in the signed token is saved with the attempts, (quizId,
--- questionId) is unique, and handing the same quiz in again sets learned.
+-- D2: a quiz is handed in ONCE — (quizId, questionId) is unique and every
+-- second hand-in answers 409. The old learned and answer columns are gone;
+-- the 1/3/7-day ladder comes from the saved attempts alone.

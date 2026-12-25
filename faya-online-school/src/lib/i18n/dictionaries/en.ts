@@ -888,6 +888,7 @@ const en = {
     incorrect: "Incorrect — correct answer: {answer}",
     error: "Something went wrong. Please try again.",
     expired: "This quiz is no longer open. Start a new one.",
+    alreadySubmitted: "This quiz was already handed in — a quiz can be handed in once. Start a new quiz.",
     withdrawn: "This question is no longer available for practice, so it was not scored.",
   },
   practiceQuestions: {
