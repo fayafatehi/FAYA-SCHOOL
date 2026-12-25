@@ -21,12 +21,14 @@ jest.setTimeout(120_000)
 
 const DAY = new Date("2026-12-01T00:00:00")
 
-let studentA1: string // strong: 100% attendance + 100% grades → both rule badges
+let studentA1: string // strong: 100% attendance (20 counted days) + 100% grades (3 marks) → both rule badges
 let studentA2: string // weak: nothing → never qualifies
-let studentB1: string // 50% attendance → no badge
+let studentB1: string // 50% attendance (20 counted days) → no badge
 let studentA1UserId: string
 let parentA1UserId: string
 let parentOtherUserId: string
+let teacherClassAUserId: string // homeroom teacher of classA — may award its students
+let teacherClassBUserId: string // homeroom teacher of classB — may NOT award classA students
 let badgeIdStar = ""
 let badgeIdHonour = ""
 let badgeIdManual = ""
@@ -53,6 +55,15 @@ beforeAll(async () => {
   classA = a.id
   classB = b.id
 
+  // Two homeroom teachers, one per class — the C4 award rule needs a teacher
+  // of the student's CURRENT class.
+  teacherClassAUserId = await signInAs("TEACHER")
+  await db.employee.create({ data: { id: "emp-teacher-a", schoolId: school.id, employeeNo: "T-A", fullName: "Teacher A", position: "Teacher", hireDate: DAY, isTeacher: true, userId: teacherClassAUserId } })
+  await db.classRoom.update({ where: { id: classA }, data: { homeroomTeacherId: "emp-teacher-a" } })
+  teacherClassBUserId = await signInAs("TEACHER")
+  await db.employee.create({ data: { id: "emp-teacher-b", schoolId: school.id, employeeNo: "T-B", fullName: "Teacher B", position: "Teacher", hireDate: DAY, isTeacher: true, userId: teacherClassBUserId } })
+  await db.classRoom.update({ where: { id: classB }, data: { homeroomTeacherId: "emp-teacher-b" } })
+
   const mkStudent = async (studentNo: string, classRoomId: string, fullName: string, userId?: string) =>
     db.student.create({
       data: {
@@ -74,18 +85,23 @@ beforeAll(async () => {
   const other = await db.guardian.create({ data: { userId: parentOtherUserId, fullName: "Other Parent", phone: "+967-777-000-002", relationship: "MOTHER" } })
   await db.studentGuardian.create({ data: { studentId: studentB1, guardianId: other.id, isPrimary: true } })
 
-  // Term + one perfect grade for A1 (grade avg 100).
+  // Term + three perfect marks for A1 (grade avg 100 — C4 needs ≥ 3 marks).
   const term = await db.term.create({ data: { academicYearId: "year", name: "Term 1", nameAr: "الفصل 1", startDate: DAY, endDate: new Date("2026-12-31"), isActive: true } })
   const subject = await db.subject.create({ data: { schoolId: school.id, code: "MA", name: "Mathematics", nameAr: "الرياضيات" } })
   const classSubject = await db.classSubject.create({ data: { classRoomId: classA, subjectId: subject.id } })
-  await db.gradeRecord.create({ data: { termId: term.id, studentId: studentA1, classSubjectId: classSubject.id, score: 100, maxScore: 100 } })
+  for (let i = 0; i < 3; i++) {
+    await db.gradeRecord.create({ data: { termId: term.id, studentId: studentA1, classSubjectId: classSubject.id, score: 100, maxScore: 100 } })
+  }
 
-  // A1: two SUBMITTED sessions, PRESENT ×2 → 100%. B1: one ABSENT → 50%.
-  const s1 = await seedSession(classA, "2026-12-01T08:00:00.000Z")
-  const s2 = await seedSession(classA, "2026-12-02T08:00:00.000Z")
-  await db.attendanceRecord.createMany({ data: [{ sessionId: s1.id, studentId: studentA1, status: "PRESENT" }, { sessionId: s2.id, studentId: studentA1, status: "PRESENT" }] })
-  const s3 = await seedSession(classB, "2026-12-01T08:00:00.000Z")
-  await db.attendanceRecord.create({ data: { sessionId: s3.id, studentId: studentB1, status: "ABSENT" } })
+  // C4: a rule badge needs enough data — 20 counted attendance days and 3
+  // marks. A1: 20 PRESENT days → 100%. B1: 10 PRESENT + 10 ABSENT → 50%.
+  for (let i = 1; i <= 20; i++) {
+    const day = String(i).padStart(2, "0")
+    const sA = await seedSession(classA, `2026-12-${day}T08:00:00.000Z`)
+    await db.attendanceRecord.create({ data: { sessionId: sA.id, studentId: studentA1, status: "PRESENT" } })
+    const sB = await seedSession(classB, `2026-12-${day}T08:00:00.000Z`)
+    await db.attendanceRecord.create({ data: { sessionId: sB.id, studentId: studentB1, status: i <= 10 ? "PRESENT" : "ABSENT" } })
+  }
 
   // Definitions: two auto rules, one manual, one with an unknown rule, one with a junk threshold.
   const star = await db.badgeDefinition.create({ data: { schoolId: school.id, code: "ATTENDANCE_STAR", name: "Attendance star", nameAr: "نجم الحضور", rule: "ATTENDANCE_PCT", threshold: 95 } })
@@ -154,11 +170,13 @@ describe("syncSchoolBadges (database)", () => {
   })
 
   it("a student whose numbers later drop keeps the earned badge", async () => {
-    // A1 misses one more session: 2 PRESENT + 1 ABSENT → 66.7% (< 95).
-    const s = await seedSession(classA, "2026-12-03T08:00:00.000Z")
-    await db.attendanceRecord.create({ data: { sessionId: s.id, studentId: studentA1, status: "ABSENT" } })
+    // A1 misses six more sessions: 20 PRESENT + 6 ABSENT → 76.9% (< 95).
+    for (let i = 21; i <= 26; i++) {
+      const s = await seedSession(classA, `2026-12-${String(i).padStart(2, "0")}T08:00:00.000Z`)
+      await db.attendanceRecord.create({ data: { sessionId: s.id, studentId: studentA1, status: "ABSENT" } })
+    }
     const stats = await collectStudentStats(studentA1, school.id)
-    expect(stats.attendancePct).toBe(66.7)
+    expect(stats.attendancePct).toBe(76.9)
     const res = await syncSchoolBadges(school.id)
     expect(res.created).toBe(0)
     expect(await db.studentBadge.count({ where: { studentId: studentA1, badgeId: badgeIdStar } })).toBe(1)
@@ -175,12 +193,17 @@ describe("badge APIs", () => {
     await signInAs("SCHOOL_ADMIN")
   })
 
-  it("any signed-in member can read the definitions; students and parents see them too", async () => {
+  it("families cannot read the definitions; staff can (C4)", async () => {
     await signInAs("STUDENT")
+    const studentRes = await call(definitionsGET, "/x")
+    expect(studentRes.status).toBe(403)
+    await signInAs("PARENT", parentA1UserId)
+    const parentRes = await call(definitionsGET, "/x")
+    expect(parentRes.status).toBe(403)
+    await signInAs("SCHOOL_ADMIN")
     const res = await call(definitionsGET, "/x")
     expect(res.status).toBe(200)
     expect(res.data.items).toHaveLength(5)
-    await signInAs("SCHOOL_ADMIN")
   })
 
   it("only academic:manage may define badges; teachers are refused", async () => {
@@ -245,27 +268,63 @@ describe("badge APIs", () => {
     expect(res.data.items).toHaveLength(2)
   })
 
-  it("manual award is academic:manage only and cannot double-award", async () => {
+  it("who may give: a teacher of the student's current class (with a reason), admins always, others never", async () => {
+    // A teacher with NO staff profile is refused outright.
     await signInAs("TEACHER")
-    const teacherRes = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual } })
-    expect(teacherRes.status).toBe(403)
-    await signInAs("SCHOOL_ADMIN")
+    const noProfile = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual, note: "Great effort" } })
+    expect(noProfile.status).toBe(403)
+
+    // The classA homeroom teacher may award their own student — but a badge
+    // given by hand NEEDS a reason.
+    await signInAs("TEACHER", teacherClassAUserId)
+    const noReason = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual } })
+    expect(noReason.status).toBe(422)
     const ok = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual, note: "Great effort" } })
     expect(ok.status).toBe(201)
-    const dup = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual } })
+    const dup = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual, note: "Again" } })
     expect(dup.status).toBe(409)
+
+    // The classB teacher may not award a classA student.
+    await signInAs("TEACHER", teacherClassBUserId)
+    const otherClass = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual, note: "Not mine" } })
+    expect(otherClass.status).toBe(403)
+
+    // A portal admin awards anyone — the classB student here.
+    await signInAs("SCHOOL_ADMIN")
+    const admin = await call(studentBadgesPOST, `/x/${studentB1}`, { method: "POST", params: { id: studentB1 }, body: { badgeId: badgeIdManual, note: "Principal's pick" } })
+    expect(admin.status).toBe(201)
   })
 
-  it("a manual award survives a re-sync, and revoke works once", async () => {
+  it("a manual award survives a re-sync; taking it back keeps the row and the sync never re-awards (C4)", async () => {
     const res = await syncSchoolBadges(school.id)
     expect(res.created).toBe(0)
     expect(await db.studentBadge.count({ where: { studentId: studentA2, badgeId: badgeIdManual } })).toBe(1)
 
-    await signInAs("SCHOOL_ADMIN")
+    await signInAs("TEACHER", teacherClassAUserId)
     const del = await call(studentBadgeDELETE, `/x/${studentA2}/${badgeIdManual}`, { params: { id: studentA2, badgeId: badgeIdManual } })
     expect(del.status).toBe(200)
+    // The row STAYS, with who took it back and when.
+    const kept = await db.studentBadge.findUniqueOrThrow({ where: { studentId_badgeId: { studentId: studentA2, badgeId: badgeIdManual } } })
+    expect(kept.revokedAt).not.toBeNull()
+    expect(kept.revokedById).not.toBeNull()
+    // A second take-back is refused — it is already taken back.
     const again = await call(studentBadgeDELETE, `/x/${studentA2}/${badgeIdManual}`, { params: { id: studentA2, badgeId: badgeIdManual } })
-    expect(again.status).toBe(404)
+    expect(again.status).toBe(422)
+    // The shelf no longer shows it.
+    const shelf = await call(studentBadgesGET, `/x/${studentA2}`, { params: { id: studentA2 } })
+    expect(shelf.data.items).toHaveLength(0)
+    // The sync never gives it again automatically.
+    const sync = await syncSchoolBadges(school.id)
+    expect(sync.created).toBe(0)
+    expect(await db.studentBadge.count({ where: { studentId: studentA2, badgeId: badgeIdManual } })).toBe(1)
+    expect((await db.studentBadge.findUniqueOrThrow({ where: { studentId_badgeId: { studentId: studentA2, badgeId: badgeIdManual } } })).revokedAt).not.toBeNull()
+    // Giving it again BY HAND revives the row.
+    const revive = await call(studentBadgesPOST, `/x/${studentA2}`, { method: "POST", params: { id: studentA2 }, body: { badgeId: badgeIdManual, note: "Earned it back" } })
+    expect(revive.status).toBe(200)
+    const revivedRow = await db.studentBadge.findUniqueOrThrow({ where: { studentId_badgeId: { studentId: studentA2, badgeId: badgeIdManual } } })
+    expect(revivedRow.revokedAt).toBeNull()
+    expect(revivedRow.revokedById).toBeNull()
+    expect((await call(studentBadgesGET, `/x/${studentA2}`, { params: { id: studentA2 } })).data.items).toHaveLength(1)
   })
 
   it("the raw request shape still answers (jsonRequest reaches the handler)", async () => {

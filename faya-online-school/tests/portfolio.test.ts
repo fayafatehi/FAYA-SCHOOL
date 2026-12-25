@@ -80,8 +80,8 @@ afterAll(async () => {
 const post = (studentId: string, body: unknown) => call(portfolioPOST, `/x/${studentId}`, { method: "POST", params: { id: studentId }, body })
 
 describe("portfolio write access", () => {
-  it("a teacher with portfolio:manage adds an item", async () => {
-    await signInAs("TEACHER", teacherUserId)
+  it("a staff member with academic:manage adds an item (interim until C5)", async () => {
+    await signInAs("SCHOOL_ADMIN")
     const res = await post(studentA1, { kind: "ARTWORK", title: "Watercolour landscape", titleAr: "منظر مائي", date: "2026-12-01", url: "https://example.com/art" })
     expect(res.status).toBe(201)
     expect(res.data.kind).toBe("ARTWORK")
@@ -95,7 +95,7 @@ describe("portfolio write access", () => {
   })
 
   it("validation: title required, date shape checked, kind must be known", async () => {
-    await signInAs("TEACHER", teacherUserId)
+    await signInAs("SCHOOL_ADMIN")
     expect((await post(studentA1, { date: "2026-12-01" })).status).toBe(422)
     expect((await post(studentA1, { title: "No date shape", date: "01/12/2026" })).status).toBe(422)
     expect((await post(studentA1, { title: "Bad kind", date: "2026-12-01", kind: "VIRAL" })).status).toBe(422)
@@ -107,8 +107,8 @@ describe("portfolio write access", () => {
 })
 
 describe("portfolio read access", () => {
-  it("the teacher lists the student's items; the family sees their child's", async () => {
-    await signInAs("TEACHER", teacherUserId)
+  it("staff lists the student's items; the family sees their child's", async () => {
+    await signInAs("SCHOOL_ADMIN")
     const teacher = await call(portfolioGET, `/x/${studentA1}`, { params: { id: studentA1 } })
     expect(teacher.status).toBe(200)
     expect(teacher.data.items).toHaveLength(2)
@@ -138,7 +138,7 @@ describe("portfolio read access", () => {
 
 describe("portfolio edit and delete", () => {
   it("PATCH updates the Arabic fields; PATCH on a foreign student id is 404", async () => {
-    await signInAs("TEACHER", teacherUserId)
+    await signInAs("SCHOOL_ADMIN")
     const res = await call(portfolioPATCH, `/x/${studentA1}/${itemId}`, {
       method: "PATCH", params: { id: studentA1, itemId },
       body: { descriptionAr: "مسابقة على مستوى المدرسة.", kind: "CERTIFICATE" },
