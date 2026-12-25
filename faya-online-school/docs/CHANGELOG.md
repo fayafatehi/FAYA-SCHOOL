@@ -2,6 +2,29 @@
 
 ## [Unreleased] — Fix list
 
+- **C1 — timetable save fixes (branch `glm/c1-timetable-save`):** four review
+  corrections to the FUT-08 timetable screens. (1) Saving a suggestion never
+  worked: suggest answers `room: null` and the screen posts the slots back
+  untouched, but save-suggestion's zod schema refused null with 422 — null is
+  now accepted. (2) An empty suggestion answered 200 and deleted the chosen
+  classes' whole timetable — it is now refused with 422 and the screen disables
+  the Save button while the suggestion placed no lessons; when some lessons
+  could not be placed, staff confirm exactly how many will be missing before
+  the timetable is replaced (bilingual dialog). (3) Two saves at the same
+  moment could both succeed on PostgreSQL — the whole save (and the manual
+  POST /api/v1/timetable add) now run inside a Serializable transaction
+  wrapped in `nextReference` from `src/lib/seq.ts`, so the loser sees the
+  winner's slots and answers 409. (4) Older bug in the manual add:
+  `findConflict` received rows without `teacherId` (it stayed nested under
+  `classSubject`), so a teacher could be booked in two classes at the same
+  time — rows now carry `teacherId` from the class subject. Tests: 4 new
+  Jest tests on a throwaway database, 3 of them failing on the old code (the
+  concurrency one passes on SQLite because SQLite serializes writes anyway;
+  it guards the Serializable wiring). Browser test `e2e/timetable-suggest-save.spec.ts`
+  presses Suggest and Save suggestion in English and Arabic, forces unplaced
+  lessons and confirms the missing-lessons dialog. Gates: tsc clean, lint
+  0 errors (40 warnings, baseline), jest 647/647 (78 suites), build ✓.
+  No schema change, no database command, no new package.
 - **Learning helpers, batch 2 (FUT-05 batch 2 + FUT-04 batch 2, task 16):**
   two deterministic upgrades to the assistant, still with no model calls (the
   app holds no LLM credentials). (1) The practice quiz now learns: every graded
