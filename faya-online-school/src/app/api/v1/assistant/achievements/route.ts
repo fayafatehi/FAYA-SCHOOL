@@ -48,7 +48,7 @@ export async function GET(req: Request) {
       db.portfolioItem.findMany({
         where: { studentId: { in: ids } },
         orderBy: { date: "desc" },
-        select: { studentId: true, id: true, kind: true, title: true, titleAr: true, description: true, descriptionAr: true, url: true, date: true },
+        select: { studentId: true, id: true, kind: true, title: true, titleAr: true, description: true, descriptionAr: true, fileName: true, fileUrl: true, date: true },
       }),
     ])
 
@@ -79,7 +79,8 @@ export async function GET(req: Request) {
           titleAr: p.titleAr,
           description: p.description,
           descriptionAr: p.descriptionAr,
-          url: p.url,
+          fileName: p.fileName,
+          hasFile: p.fileUrl !== null,
           date: p.date,
         })),
       })),
