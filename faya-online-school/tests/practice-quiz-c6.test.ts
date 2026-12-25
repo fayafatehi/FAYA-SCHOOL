@@ -1,29 +1,33 @@
-// C6 — the submission guard for practice quizzes. The signed token carries the
-// quiz id, every attempt row stores it, (quizId, questionId) is unique, a
-// plain second hand-in answers 409, handing the same quiz in again with the
-// answers it showed marks it learned, a third hand-in answers 409, and two
-// submissions at the same moment take turns: one 200, one 409.
+// D2 — a quiz can be handed in ONCE. The signed token carries the quiz id,
+// every attempt row stores it, (quizId, questionId) is unique. Every second
+// hand-in — the same answers or different ones, with or without the old
+// handInAgain flag — answers 409 and changes nothing. The old "hand it in
+// again to mark it learned" path let a student send five wrong answers
+// twice and count all five learned. Many students handing in at the same
+// moment all get saved (nextReference reruns the Serializable transaction
+// on a conflict), and a second hand-in still answers 409.
 
-import { createTestDatabase, headersMock, jsonRequest, removeTestDatabase, signInAs } from "./helpers/test-db"
+import { createTestDatabase, headersMock, jsonRequest, removeTestDatabase, signInAs, withSession } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
 import { db } from "@/lib/prisma"
+import { signSession } from "@/lib/auth/session"
 import { GET as getQuiz } from "@/app/api/v1/assistant/practice-quiz/route"
 import { POST as submitQuiz } from "@/app/api/v1/assistant/practice-quiz/submit/route"
 
-jest.setTimeout(60_000)
+jest.setTimeout(180_000)
 
 const now = new Date()
 let studentUser = ""
 let studentId = ""
+let roleStudentId = ""
 const q: Record<string, string> = {}
 
-/** Fresh attempts are not due yet — make the student's questions due again
- * (and clear the learned flag) so a quiz can be generated at all. */
+/** Fresh attempts are not due yet — backdate them so a quiz can be generated. */
 async function makeDue(): Promise<void> {
   await db.practiceQuizAttempt.updateMany({
     where: { studentId },
-    data: { submittedAt: new Date(Date.now() - 4 * 24 * 3600_000), learned: false },
+    data: { submittedAt: new Date(Date.now() - 4 * 24 * 3600_000) },
   })
 }
 
@@ -34,14 +38,12 @@ async function generate(): Promise<{ quizId: string | null; quizToken: string | 
   return (await res.json()).data
 }
 
+/** Submits exactly what the screen sends: { quizToken, answers }. */
 async function submit(
   quizToken: string | null,
-  answers: Record<string, string>,
-  handInAgain?: boolean
-): Promise<{ status: number; body: { ok?: boolean; data?: { learned?: boolean; stored?: number }; error?: { code: string } } }> {
-  const res = await submitQuiz(
-    jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken, answers, ...(handInAgain === undefined ? {} : { handInAgain }) })
-  )
+  answers: Record<string, string>
+): Promise<{ status: number; body: { ok?: boolean; data?: { stored?: number; learned?: unknown }; error?: { code: string } } }> {
+  const res = await submitQuiz(jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken, answers }))
   return { status: res.status, body: await res.json() }
 }
 
@@ -65,6 +67,7 @@ beforeAll(async () => {
       data: { schoolId: school.id, userId: studentUser, studentNo: "S1", fullName: "Student", gender: "FEMALE", dateOfBirth: now, currentClassRoomId: classRoom.id },
     })
   ).id
+  roleStudentId = (await db.role.findUniqueOrThrow({ where: { key: "STUDENT" } })).id
 
   for (const key of ["c6q1", "c6q2", "c6q3"]) {
     const row = await db.questionBank.create({
@@ -82,8 +85,8 @@ afterAll(async () => {
   removeTestDatabase()
 })
 
-describe("C6 — the submission guard", () => {
-  it("the first hand-in stores the token's quiz id and the chosen answers", async () => {
+describe("D2 — a quiz is handed in once", () => {
+  it("the first hand-in stores the token's quiz id and carries no learned flag", async () => {
     await signInAs("STUDENT", studentUser)
     const quiz = await generate()
     expect(quiz.quizId).toEqual(expect.any(String))
@@ -92,61 +95,60 @@ describe("C6 — the submission guard", () => {
     const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, "0"]))
     const { status, body } = await submit(quiz.quizToken, answers)
     expect(status).toBe(200)
-    expect(body.data).toMatchObject({ learned: false, stored: 3 })
+    expect(body.data).toMatchObject({ stored: 3 })
+    // The learned concept is gone from the answer entirely.
+    expect("learned" in (body.data ?? {})).toBe(false)
 
     const rows = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! } })
     expect(rows).toHaveLength(3)
     expect(rows.every((r) => r.quizId === quiz.quizId)).toBe(true)
-    expect(rows.every((r) => r.answer === "0")).toBe(true)
-    expect(rows.every((r) => !r.learned)).toBe(true)
+    expect(new Set(rows.map((r) => r.questionId))).toEqual(new Set([q.c6q1, q.c6q2, q.c6q3]))
   })
 
-  it("a plain second hand-in answers 409 and stores nothing more", async () => {
+  it("a second hand-in with the SAME answers answers 409 and changes nothing — even with handInAgain", async () => {
     await signInAs("STUDENT", studentUser)
     await makeDue()
     const quiz = await generate()
     const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, "0"]))
     expect((await submit(quiz.quizToken, answers)).status).toBe(200)
+    const before = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! }, orderBy: { questionId: "asc" } })
 
-    const again = await submit(quiz.quizToken, answers)
+    // Same answers again (the screen never sends handInAgain — the dead flag
+    // is sent anyway to prove it cannot reopen the quiz).
+    const again = await submitQuiz(
+      jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken: quiz.quizToken, answers, handInAgain: true })
+    )
     expect(again.status).toBe(409)
-    expect(again.body.error?.code).toBe("QUIZ_ALREADY_SUBMITTED")
-    expect(await db.practiceQuizAttempt.count({ where: { studentId, quizId: quiz.quizId! } })).toBe(3)
-  })
+    expect((await again.json()).error?.code).toBe("QUIZ_ALREADY_SUBMITTED")
 
-  it("handing it in again with the answers it showed marks it learned", async () => {
-    await signInAs("STUDENT", studentUser)
-    await makeDue()
-    const quiz = await generate()
-    const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, "0"]))
-    expect((await submit(quiz.quizToken, answers)).status).toBe(200)
-
-    const again = await submit(quiz.quizToken, answers, true)
-    expect(again.status).toBe(200)
-    expect(again.body.data).toMatchObject({ learned: true, stored: 0 })
-
-    const rows = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! } })
-    expect(rows).toHaveLength(3)
-    expect(rows.every((r) => r.learned)).toBe(true)
-
-    // A third hand-in — learned quizzes are closed, with or without the flag.
+    // And a plain second hand-in without the flag: 409 as well.
     expect((await submit(quiz.quizToken, answers)).status).toBe(409)
-    expect((await submit(quiz.quizToken, answers, true)).status).toBe(409)
+
+    const after = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! }, orderBy: { questionId: "asc" } })
+    expect(after).toHaveLength(before.length)
+    expect(after.map((r) => [r.questionId, r.correct, r.submittedAt.getTime()])).toEqual(
+      before.map((r) => [r.questionId, r.correct, r.submittedAt.getTime()])
+    )
   })
 
-  it("handing it in again with different answers answers 409 and does not learn", async () => {
+  it("a second hand-in with DIFFERENT answers answers 409 and changes nothing", async () => {
     await signInAs("STUDENT", studentUser)
     await makeDue()
     const quiz = await generate()
     const firstId = quiz.questions[0].id
     const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, "0"]))
     expect((await submit(quiz.quizToken, answers)).status).toBe(200)
+    const before = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! }, orderBy: { questionId: "asc" } })
 
     const changed = { ...answers, [firstId]: "1" }
-    const again = await submit(quiz.quizToken, changed, true)
+    const again = await submit(quiz.quizToken, changed)
     expect(again.status).toBe(409)
     expect(again.body.error?.code).toBe("QUIZ_ALREADY_SUBMITTED")
-    expect((await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! } })).every((r) => !r.learned)).toBe(true)
+
+    const after = await db.practiceQuizAttempt.findMany({ where: { studentId, quizId: quiz.quizId! }, orderBy: { questionId: "asc" } })
+    expect(after.map((r) => [r.questionId, r.correct, r.submittedAt.getTime()])).toEqual(
+      before.map((r) => [r.questionId, r.correct, r.submittedAt.getTime()])
+    )
   })
 
   it("two submissions at the same moment take turns: one 200, the others 409", async () => {
@@ -172,10 +174,97 @@ describe("C6 — the submission guard", () => {
     const answers = Object.fromEntries(quiz.questions.map((x) => [x.id, "1"]))
     const { status, body } = await submit(quiz.quizToken, answers)
     expect(status).toBe(200)
-    expect(body.data).toMatchObject({ learned: false, stored: 3 })
+    expect(body.data).toMatchObject({ stored: 3 })
 
     expect(await db.practiceQuizAttempt.count({ where: { studentId, quizId: quiz.quizId! } })).toBe(3)
     // Older quizzes keep their rows: a different quiz id never collides.
     expect(await db.practiceQuizAttempt.count({ where: { studentId, quizId: { not: quiz.quizId! } } })).toBeGreaterThan(0)
+  })
+})
+
+describe("D2 — many students at the same moment", () => {
+  it("25 students hand in at the same moment: every quiz is saved, and a second hand-in answers 409", async () => {
+    const classRoom = await db.classRoom.findFirstOrThrow()
+    // 25 students, each with their own session, quiz and answers.
+    const students: { token: string; studentNo: string }[] = []
+    for (let i = 1; i <= 25; i++) {
+      const user = await db.user.create({
+        data: { email: `d2-student-${i}-${Date.now()}@test.local`, passwordHash: "x", fullName: `Student ${i}`, roles: { create: { roleId: roleStudentId } } },
+      })
+      await db.student.create({
+        data: { schoolId: (await db.school.findFirstOrThrow()).id, userId: user.id, studentNo: `D2-${i}`, fullName: `Student ${i}`, gender: "MALE", dateOfBirth: now, currentClassRoomId: classRoom.id },
+      })
+      students.push({
+        token: await signSession({ sub: user.id, email: "", name: "STUDENT", locale: "en", roles: ["STUDENT"], perms: [] }),
+        studentNo: `D2-${i}`,
+      })
+    }
+
+    // Everyone generates a quiz inside their own session context.
+    const quizzes = await Promise.all(
+      students.map((s) =>
+        withSession(s.token, async () => {
+          const res = await getQuiz(jsonRequest("/api/v1/assistant/practice-quiz"))
+          expect(res.status).toBe(200)
+          return (await res.json()).data as { quizId: string; quizToken: string; questions: { id: string }[] }
+        })
+      )
+    )
+    expect(quizzes.every((quiz) => quiz.questions.length > 0)).toBe(true)
+
+    // All 25 hand in at the same moment — every one is saved.
+    const results = await Promise.all(
+      quizzes.map((quiz, i) =>
+        withSession(students[i].token, () =>
+          submitQuiz(jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken: quiz.quizToken, answers: Object.fromEntries(quiz.questions.map((x) => [x.id, "0"])) }))
+        ).then((res) => res.status)
+      )
+    )
+    expect(results.filter((s) => s === 200)).toHaveLength(25)
+    expect(results.filter((s) => s === 409)).toHaveLength(0)
+    expect(await db.practiceQuizAttempt.count()).toBeGreaterThanOrEqual(25 * 3)
+
+    // A second hand-in still answers 409 and stores nothing more.
+    const first = quizzes[0]
+    const before = await db.practiceQuizAttempt.count({ where: { quizId: first.quizId } })
+    const res = await withSession(students[0].token, () =>
+      submitQuiz(jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken: first.quizToken, answers: Object.fromEntries(first.questions.map((x) => [x.id, "0"])) }))
+    )
+    expect(res.status).toBe(409)
+    expect(await db.practiceQuizAttempt.count({ where: { quizId: first.quizId } })).toBe(before)
+  })
+
+  it("60 students hand in at the same moment: every quiz is saved", async () => {
+    const classRoom = await db.classRoom.findFirstOrThrow()
+    const schoolId = (await db.school.findFirstOrThrow()).id
+    const students: { token: string }[] = []
+    for (let i = 1; i <= 60; i++) {
+      const user = await db.user.create({
+        data: { email: `d2b-student-${i}-${Date.now()}@test.local`, passwordHash: "x", fullName: `Student B${i}`, roles: { create: { roleId: roleStudentId } } },
+      })
+      await db.student.create({
+        data: { schoolId, userId: user.id, studentNo: `D2B-${i}`, fullName: `Student B${i}`, gender: "FEMALE", dateOfBirth: now, currentClassRoomId: classRoom.id },
+      })
+      students.push({ token: await signSession({ sub: user.id, email: "", name: "STUDENT", locale: "en", roles: ["STUDENT"], perms: [] }) })
+    }
+
+    const quizzes = await Promise.all(
+      students.map((s) =>
+        withSession(s.token, async () => {
+          const res = await getQuiz(jsonRequest("/api/v1/assistant/practice-quiz"))
+          expect(res.status).toBe(200)
+          return (await res.json()).data as { quizToken: string; questions: { id: string }[] }
+        })
+      )
+    )
+    const results = await Promise.all(
+      quizzes.map((quiz, i) =>
+        withSession(students[i].token, () =>
+          submitQuiz(jsonRequest("/api/v1/assistant/practice-quiz/submit", "POST", { quizToken: quiz.quizToken, answers: Object.fromEntries(quiz.questions.map((x) => [x.id, "1"])) }))
+        ).then((res) => res.status)
+      )
+    )
+    expect(results.filter((s) => s === 200)).toHaveLength(60)
+    expect(results.filter((s) => s === 409)).toHaveLength(0)
   })
 })

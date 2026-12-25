@@ -124,9 +124,18 @@ describe("the 1/3/7 ladder (pure)", () => {
     expect(questionSchedule([{ correct: true, submittedAt: at(1, 8) }], at(4, 8)).due).toBe(true)
   })
 
-  it("a question never attempted is always due; the learned flag wins", () => {
+  it("a question never attempted is always due; an interrupted ladder is not learned", () => {
     expect(questionSchedule([], NOW).due).toBe(true)
-    expect(questionSchedule([{ correct: true, submittedAt: at(1, 8), learned: true }], NOW).learned).toBe(true)
+    // Two rights in a row (1 → 3 days rung): still waiting for its third
+    // right answer, so it comes back — it is not learned.
+    const attempts = [
+      { correct: true, submittedAt: at(1, 8) },
+      { correct: true, submittedAt: at(4, 8) },
+    ]
+    const interrupted = questionSchedule(attempts, NOW)
+    expect(interrupted.learned).toBe(false)
+    expect(interrupted.consecutiveRight).toBe(2)
+    expect(questionSchedule(attempts, at(11, 8)).due).toBe(true) // the 7-day wait is over
   })
 })
 

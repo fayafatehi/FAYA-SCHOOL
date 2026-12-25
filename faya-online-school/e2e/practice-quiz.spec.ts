@@ -105,3 +105,135 @@ test("السؤال الذي أجاب عنه الطالب اليوم لا يعو�
   await expect(card.getByText("لا شيء للمراجعة الآن")).toBeVisible()
   await expect(card.getByText(/تعود الأسئلة في يوم تكرارها/)).toBeVisible()
 })
+
+// D2 — a quiz is handed in ONCE. The quiz shown on the page is handed in
+// through the API first (the exact data the screen sends); when the page then
+// presses "Check answers", the real API answers 409 QUIZ_ALREADY_SUBMITTED and
+// the screen says so bilingually and offers the button for a new quiz.
+async function plantFreshPracticeQuestions(
+  baseURL: string,
+  playwright: { request: { newContext(options?: { baseURL?: string }): Promise<import("@playwright/test").APIRequestContext> } }
+): Promise<void> {
+  const admin = await playwright.request.newContext({ baseURL })
+  const login = await admin.post("/api/v1/auth/login", { data: { email: "superadmin@faya.school", password: DEMO_PASSWORD } })
+  expect(login.ok()).toBe(true)
+  const rows: { subject: { id: string } | null }[] = (await (await admin.get("/api/v1/question-bank/practice")).json()).data.items
+  for (let i = 0; i < 2; i++) {
+    const created = await admin.post("/api/v1/question-bank", {
+      data: {
+        type: "MCQ",
+        text: `D2 e2e ${Date.now()}-${i}: what is 9 + 9?`,
+        textAr: `اختبار D2-${i}: كم ناتج 9 + 9؟`,
+        options: ["18", "19"],
+        correctAnswer: "0",
+        subjectId: rows.find((r) => r.subject)?.subject?.id,
+      },
+    })
+    const questionId = (await created.json()).data.id
+    expect((await admin.patch("/api/v1/question-bank/practice", { data: { questionId, practiceAllowed: true } })).ok()).toBe(true)
+  }
+  await admin.dispose()
+}
+
+test("a quiz is handed in once — the second hand-in says so and offers a new quiz (English)", async ({ page, baseURL, playwright }) => {
+  const base = baseURL ?? "http://localhost:3000"
+  await plantFreshPracticeQuestions(base, playwright)
+
+  // Capture the quiz the page is shown (the real response passes through).
+  type Quiz = { quizToken: string; questions: { id: string }[] }
+  let shown: Quiz | null = null
+  await page.route("**/api/v1/assistant/practice-quiz", async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json?.data?.quizToken) shown = json.data as Quiz
+    await route.fulfill({ response })
+  })
+
+  await signIn(page, "student@faya.school", "/portal")
+  const card = page.getByTestId("practice-quiz-card")
+  await card.getByTestId("practice-quiz-generate").click()
+  await expect(card.locator('input[type="radio"]').first()).toBeVisible()
+  expect(shown).not.toBeNull()
+
+  // Hand the SAME quiz in through the API first — one hand-in is spent.
+  const student = await playwright.request.newContext({ baseURL: base })
+  const login = await student.post("/api/v1/auth/login", { data: { email: "student@faya.school", password: DEMO_PASSWORD } })
+  expect(login.ok()).toBe(true)
+  const quiz = shown as unknown as Quiz
+  const first = await student.post("/api/v1/assistant/practice-quiz/submit", {
+    data: { quizToken: quiz.quizToken, answers: Object.fromEntries(quiz.questions.map((q) => [q.id, "0"])) },
+  })
+  expect(first.ok()).toBe(true)
+  await student.dispose()
+
+  // The page presses Check answers: a real second hand-in answers 409.
+  const radios = card.locator('input[type="radio"]')
+  const count = await radios.count()
+  const names = new Set<string>()
+  for (let i = 0; i < count; i++) {
+    const name = await radios.nth(i).getAttribute("name")
+    if (name) names.add(name)
+  }
+  for (const name of names) await card.locator(`input[name="${name}"]`).first().check()
+  await card.getByTestId("practice-quiz-submit").click()
+
+  const already = card.getByTestId("practice-quiz-already")
+  await expect(already).toBeVisible()
+  await expect(already).toContainText("already handed in")
+
+  // The button for a new quiz: pressing it leaves the already-handed-in view.
+  await card.getByTestId("practice-quiz-new").click()
+  await expect(card.getByTestId("practice-quiz-already")).toHaveCount(0)
+  // The last generate() is still in flight — do not let its route callback
+  // outlive the test.
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+})
+
+test("الاختبار يُسلَّم مرة واحدة — التسليم الثاني يوضّح ذلك ويعرض زر اختبار جديد (العربية)", async ({ page, baseURL, playwright }) => {
+  const base = baseURL ?? "http://localhost:3000"
+  await page.context().addCookies([{ name: "faya_locale", value: "ar", url: base }])
+  await plantFreshPracticeQuestions(base, playwright)
+
+  type Quiz = { quizToken: string; questions: { id: string }[] }
+  let shown: Quiz | null = null
+  await page.route("**/api/v1/assistant/practice-quiz", async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json?.data?.quizToken) shown = json.data as Quiz
+    await route.fulfill({ response })
+  })
+
+  await signIn(page, "student@faya.school", "/portal")
+  const card = page.getByTestId("practice-quiz-card")
+  await card.getByTestId("practice-quiz-generate").click()
+  await expect(card.locator('input[type="radio"]').first()).toBeVisible()
+  expect(shown).not.toBeNull()
+
+  const student = await playwright.request.newContext({ baseURL: base })
+  const login = await student.post("/api/v1/auth/login", { data: { email: "student@faya.school", password: DEMO_PASSWORD } })
+  expect(login.ok()).toBe(true)
+  const quiz = shown as unknown as Quiz
+  const first = await student.post("/api/v1/assistant/practice-quiz/submit", {
+    data: { quizToken: quiz.quizToken, answers: Object.fromEntries(quiz.questions.map((q) => [q.id, "0"])) },
+  })
+  expect(first.ok()).toBe(true)
+  await student.dispose()
+
+  const radios = card.locator('input[type="radio"]')
+  const count = await radios.count()
+  const names = new Set<string>()
+  for (let i = 0; i < count; i++) {
+    const name = await radios.nth(i).getAttribute("name")
+    if (name) names.add(name)
+  }
+  for (const name of names) await card.locator(`input[name="${name}"]`).first().check()
+  await card.getByTestId("practice-quiz-submit").click()
+
+  const already = card.getByTestId("practice-quiz-already")
+  await expect(already).toBeVisible()
+  await expect(already).toContainText("تم تسليم هذا الاختبار بالفعل")
+
+  await card.getByTestId("practice-quiz-new").click()
+  await expect(card.getByTestId("practice-quiz-already")).toHaveCount(0)
+  await page.unrouteAll({ behavior: "ignoreErrors" })
+})

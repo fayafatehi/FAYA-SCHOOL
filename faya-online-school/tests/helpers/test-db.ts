@@ -41,9 +41,25 @@ export function removeTestDatabase(): void {
 
 let current: string | undefined
 
-/** Stand-in for next/headers: requests carry the session of the last signInAs(). */
+/**
+ * Stand-in for next/headers: requests carry the session of the last signInAs().
+ * withSession() runs a request inside its OWN session context (AsyncLocalStorage),
+ * so several students can fire requests at the same moment in one test.
+ */
+import { AsyncLocalStorage } from "node:async_hooks"
+const sessionStore = new AsyncLocalStorage<string>()
 export const headersMock = {
-  cookies: async () => ({ get: (name: string) => (name === "faya_session" && current ? { value: current } : undefined) }),
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = sessionStore.getStore() ?? current
+      return name === "faya_session" && value ? { value } : undefined
+    },
+  }),
+}
+
+/** Runs fn with this session cookie, without touching the global `current`. */
+export function withSession<T>(session: string, fn: () => Promise<T>): Promise<T> {
+  return sessionStore.run(session, fn)
 }
 
 /** Makes a user with this role, unless given one, and signs them in. */
