@@ -42,6 +42,7 @@ function idFor(name: string): Record<string, string> {
   if (name.startsWith("assignments/")) return { id: s.assignmentId, studentId: s.other.studentId }
   if (name.startsWith("exams/")) return { id: s.examId }
   if (name.startsWith("courses/")) return { id: s.courseId }
+  if (name.startsWith("lesson-plans/[id]")) return { id: "none" } // C8: plans belong to teachers; "none" is not a plan
   if (/^(discussions|staff|hr\/payroll-runs)\//.test(name)) return { id: "none", payslipId: "none" }
   if (name.startsWith("admissions/")) return { id: "none" } // staff-only; "none" is not an application
   if (name.startsWith("verify/")) return { code: "not-a-code" }
