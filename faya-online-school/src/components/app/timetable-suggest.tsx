@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { useT, useLocale } from "@/components/app/locale-provider"
+import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { SCHOOL_DAYS } from "@/lib/timetable"
 import type { SuggestSlot, SuggestUnplaced } from "@/lib/timetable-suggest"
@@ -67,6 +68,7 @@ export function TimetableSuggest({
   const [lessons, setLessons] = useState<Record<string, string>>({})
   const [suggesting, setSuggesting] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { confirm, confirmDialog } = useConfirm()
   const [result, setResult] = useState<{
     slots: SuggestSlot[]
     unplaced: SuggestUnplaced[]
@@ -127,7 +129,7 @@ export function TimetableSuggest({
     }
   }
 
-  async function save() {
+  async function saveNow() {
     if (!result) return
     setSaving(true)
     try {
@@ -146,6 +148,24 @@ export function TimetableSuggest({
     } finally {
       setSaving(false)
     }
+  }
+
+  // A suggestion that placed nothing must not be saved: the API refuses it
+  // with 422 and the button is disabled. When some lessons could not be
+  // placed, staff confirm exactly how many will be missing before saving.
+  const totalMissing = result ? result.unplaced.reduce((n, u) => n + Math.max(0, u.wanted - u.placed), 0) : 0
+  function askSave() {
+    if (!result || result.slots.length === 0) return
+    if (totalMissing > 0) {
+      confirm({
+        title: s.missingConfirmTitle,
+        description: s.missingConfirmDescription.replace("{n}", String(totalMissing)),
+        confirmLabel: s.save,
+        onConfirm: saveNow,
+      })
+      return
+    }
+    saveNow()
   }
 
   const unplacedReason = (r: SuggestUnplaced) =>
@@ -365,7 +385,11 @@ export function TimetableSuggest({
             </div>
 
             <div className="flex gap-2">
-              <Button onClick={save} disabled={saving}>
+              <Button
+                onClick={askSave}
+                disabled={saving || result.slots.length === 0}
+                title={result.slots.length === 0 ? s.nothingToSave : undefined}
+              >
                 {saving ? t.common.saving : s.save}
               </Button>
               <Button variant="outline" onClick={() => setResult(null)}>
@@ -375,6 +399,7 @@ export function TimetableSuggest({
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   )
 }

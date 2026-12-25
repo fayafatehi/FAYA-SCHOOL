@@ -293,6 +293,9 @@ const en = {
     save: "Save suggestion",
     discard: "Discard",
     saved: "Timetable saved",
+    nothingToSave: "The suggestion placed no lessons — nothing to save",
+    missingConfirmTitle: "Some lessons could not be placed",
+    missingConfirmDescription: "The timetable will be saved without {n} lesson(s) that could not be placed and will be missing. Save anyway?",
   },
   timetable: {
     title: "Timetable",

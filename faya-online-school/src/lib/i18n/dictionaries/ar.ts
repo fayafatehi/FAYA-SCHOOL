@@ -295,6 +295,9 @@ const ar: typeof en = {
     save: "حفظ المقترح",
     discard: "تجاهل",
     saved: "تم حفظ الجدول",
+    nothingToSave: "لم يضع المقترح أي حصة — لا شيء لحفظه",
+    missingConfirmTitle: "بعض الحصص لم يُعثر لها على مكان",
+    missingConfirmDescription: "سيُحفظ الجدول بدون {n} حصة لم يُعثر لها على مكان وستكون ناقصة. هل تريد الحفظ على أي حال؟",
   },
   timetable: {
     title: "الجدول الأسبوعي",
