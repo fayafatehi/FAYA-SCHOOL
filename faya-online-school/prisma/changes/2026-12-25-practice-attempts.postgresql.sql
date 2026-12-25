@@ -9,11 +9,18 @@ CREATE TABLE "PracticeQuizAttempt" (
     "id"          TEXT NOT NULL,
     "studentId"   TEXT NOT NULL,
     "questionId"  TEXT NOT NULL,
+    "quizId"      TEXT NOT NULL,
+    "answer"      TEXT,
     "correct"     BOOLEAN NOT NULL,
+    "learned"     BOOLEAN NOT NULL DEFAULT false,
     "submittedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "PracticeQuizAttempt_pkey" PRIMARY KEY ("id")
 );
+
+CREATE UNIQUE INDEX "PracticeQuizAttempt_quizId_questionId_key" ON "PracticeQuizAttempt"("quizId", "questionId");
+-- C6: a quiz id in the signed token is saved with the attempts, (quizId,
+-- questionId) is unique, and handing the same quiz in again sets learned.
 
 CREATE INDEX "PracticeQuizAttempt_studentId_questionId_idx" ON "PracticeQuizAttempt"("studentId", "questionId");
 
