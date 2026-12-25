@@ -4,6 +4,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { getTeacherClassRoomIds } from "@/lib/portal"
 import { attendanceStudentSummary, type AttendancePeriod } from "@/lib/attendance-analytics"
 import { toCsv } from "@/lib/csv"
+import { toDateString } from "@/lib/utils"
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -20,8 +21,9 @@ export async function GET(req: Request) {
     if (isGuardFailure(g)) return g.response
 
     const url = new URL(req.url)
-    const today = new Date().toISOString().slice(0, 10)
-    const from = url.searchParams.get("from") ?? new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10)
+    // Defaults in the server's LOCAL time, like the sessions themselves.
+    const today = toDateString(new Date())
+    const from = url.searchParams.get("from") ?? toDateString(new Date(Date.now() - 29 * 86_400_000))
     const to = url.searchParams.get("to") ?? today
     if (!DATE_RE.test(from) || !DATE_RE.test(to)) return fail("VALIDATION_ERROR", "from and to must be YYYY-MM-DD", 422)
     if (from > to) return fail("VALIDATION_ERROR", "from must be on or before to", 422)
