@@ -2,6 +2,37 @@
 
 ## [Unreleased] — Fix list
 
+- **C4 — badges (branch `glm/c4-badges`):** (1) rbac.ts is back to
+  origin/main's version and portfolio:manage is removed everywhere (the
+  portfolio routes temporarily answer on academic:manage until C5 replaces
+  their access model). (2) Who may give and take back a badge:
+  hasPortalAdminRole and a teacher whose getTeacherClassRoomIds includes the
+  student's CURRENT class — teachers used to get 403; a bilingual
+  TeacherBadgesCard in the teacher portal gives and takes back for their own
+  students. (3) A badge given by hand REQUIRES a reason (422 without one; the
+  award dialogs disable the button until there is a reason). (4) Taking a
+  badge back no longer deletes the row: StudentBadge gains revokedAt/
+  revokedById (SCHEMA CHANGE — the two 2026-12-25 badges-portfolios files are
+  NOT in origin/main so they were edited in place, and the stray
+  StudentBadge_studentId_idx line was removed because the index is not in the
+  schema; fresh databases via prisma db push, existing ones via the updated
+  files, then prisma generate), the sync never re-awards a taken-back badge,
+  and a hand award revives the kept row. (5) Null descriptions are accepted
+  when creating a badge (the screen sends null; the old code answered 422).
+  (6) One day of attendance is no longer enough for a 95% badge: attendance
+  needs ≥ 20 counted records and grades ≥ 3 marks (MIN_ATTENDANCE_DAYS /
+  MIN_GRADE_MARKS) — below that the stat is null. (7) Families cannot list
+  badge definitions or holder counts (students and parents get 403) and
+  never see a taken-back badge. Tests: 6 new Jest tests, ALL failing on the
+  old code; tests/badges.test.ts updated to the new contract; browser test
+  presses Award/Revoke on the teacher card in English and Arabic and the
+  admin award dialog in both languages. Gates: tsc clean, lint 0 errors (40
+  warnings, baseline), jest 663/663 (81 suites), build ✓. Database commands:
+  new DB: rm dev.db && npx prisma db push && npm run seed; existing SQLite:
+  npx prisma db execute --file prisma/changes/2026-12-25-badges-portfolios.sqlite.sql
+  --schema prisma/schema.prisma; existing PostgreSQL: the .postgresql.sql
+  variant; then npx prisma generate. PostgreSQL itself was NOT run by the
+  agent.
 - **C3 — attendance analytics (branch `glm/c3-attendance-analytics`):** (1)
   All raw SQL removed — the analytics failed on PostgreSQL ('relation
   "attendancerecord" does not exist') because the queries used unquoted
