@@ -2,6 +2,23 @@
 
 ## [Unreleased] — Fix list
 
+- **D2 — a quiz is handed in once (branch `glm/d2-practice-quiz`):**
+  handInAgain is gone — it let a student hand in the same quiz twice and
+  count all five wrong answers learned. Every second hand-in answers 409
+  QUIZ_ALREADY_SUBMITTED and changes nothing. The `learned` and `answer`
+  columns are removed from PracticeQuizAttempt (schema.prisma and both
+  2026-12-25-practice-attempts files edited in place; `npx prisma db push` +
+  `npx prisma generate` on both SQLite and PostgreSQL), and the 1/3/7-day
+  ladder now derives learned purely from the saved attempts. The submit
+  transaction runs inside nextReference and the P2034/P2002 catch is removed,
+  so on PostgreSQL many students handing in at the same moment are all saved.
+  The card answers "already handed in" bilingually and offers a New-quiz
+  button. Tests: c6 suite rewritten (25 and 60 students at the same moment
+  all saved; second hand-in 409 with rows unchanged), e2e EN+AR on desktop
+  and mobile press Check answers again and get the real 409. Old code fails
+  5 of the 7 c6 tests. Gates: tsc clean, lint 0 errors (40 warnings), jest
+  704/704 (87 suites), build ✓, browser 12/12 (chromium + mobile).
+  PostgreSQL not run in the sandbox — reviewer to repeat the 25/40/60 run.
 - **D1 — timetable suggestion clashes (branch `glm/d1-timetable-clashes`):**
   the suggestion could book the same teacher, class or room twice — the
   reviewer's full week placed 180/180 with 20 clashes and saving was refused
