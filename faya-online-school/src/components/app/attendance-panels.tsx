@@ -357,6 +357,7 @@ interface AnalyticsPayload {
   period: { from: string; to: string }
   previousPeriod: { from: string; to: string }
   countedSessions: number
+  previousSessions: number
   current: { counts: { records: number; present: number; late: number; absent: number; excused: number }; pct: number | null }
   previous: { counts: { records: number }; pct: number | null }
   deltaPct: number | null
@@ -374,8 +375,10 @@ export function AttendanceAnalyticsPanel({ classes, canExport }: { classes: { id
   const { locale } = useLocale()
 
   const [today] = useState(() => Date.now())
-  const [from, setFrom] = useState(() => new Date(today - 29 * 86_400_000).toISOString().slice(0, 10))
-  const [to, setTo] = useState(() => new Date(today).toISOString().slice(0, 10))
+  // Defaults in the browser's LOCAL time — toDateString, not toISOString,
+  // which names the wrong day near midnight or in positive UTC offsets.
+  const [from, setFrom] = useState(() => toDateString(new Date(today - 29 * 86_400_000)))
+  const [to, setTo] = useState(() => toDateString(new Date(today)))
   const [classId, setClassId] = useState("all")
   const [data, setData] = useState<AnalyticsPayload | null>(null)
   const [loading, setLoading] = useState(false)
@@ -574,7 +577,9 @@ export function AttendanceAnalyticsPanel({ classes, canExport }: { classes: { id
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-semibold">{at.risingAbsences}</h3>
-                {data.risingAbsences.length === 0 ? (
+                {data.previousSessions === 0 ? (
+                  <p className="text-muted-foreground text-sm">{at.previousNone}</p>
+                ) : data.risingAbsences.length === 0 ? (
                   <p className="text-muted-foreground text-sm">{at.noneFound}</p>
                 ) : (
                   <ul className="space-y-1 text-sm" data-testid="rising-absences">
