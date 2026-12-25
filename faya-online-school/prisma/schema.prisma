@@ -153,6 +153,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   badgeAwards         StudentBadge[]         @relation("BadgeAwards")
   badgeRevocations    StudentBadge[]         @relation("BadgeRevocations")
   portfolioItems      PortfolioItem[]        @relation("PortfolioItems")
+  portfolioComments   PortfolioComment[]     @relation("PortfolioComments")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
   passkeys            PasskeyCredential[]
@@ -1673,17 +1674,34 @@ model PortfolioItem {
   titleAr       String?
   description   String?
   descriptionAr String?
-  /// External link or a protected /api/v1/files/... path
-  url           String?
+  /// Server-made stored name inside .data/uploads (pf-*.ext) — NEVER sent to
+  /// screens; they download through the protected file route.
+  fileUrl       String?
+  /// The uploader's original file name, shown on the screen.
+  fileName      String?
   date          DateTime
   createdById   String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  createdBy User    @relation("PortfolioItems", fields: [createdById], references: [id])
+  student   Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy User               @relation("PortfolioItems", fields: [createdById], references: [id])
+  comments  PortfolioComment[]
 
   @@index([studentId])
+}
+
+model PortfolioComment {
+  id        String   @id @default(cuid())
+  itemId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  item   PortfolioItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  author User          @relation("PortfolioComments", fields: [authorId], references: [id])
+
+  @@index([itemId])
 }
 
 /// FUT-05 batch 2 — spaced repetition memory for practice quizzes. One row per

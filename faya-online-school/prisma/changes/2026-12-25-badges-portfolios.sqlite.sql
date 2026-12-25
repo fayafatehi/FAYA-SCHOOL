@@ -53,7 +53,8 @@ CREATE TABLE "PortfolioItem" (
     "titleAr"       TEXT,
     "description"   TEXT,
     "descriptionAr" TEXT,
-    "url"           TEXT,
+    "fileUrl"       TEXT,
+    "fileName"      TEXT,
     "date"          DATETIME NOT NULL,
     "createdById"   TEXT NOT NULL,
     "createdAt"     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -62,3 +63,18 @@ CREATE TABLE "PortfolioItem" (
     CONSTRAINT "PortfolioItem_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User" ("id") ON DELETE RESTRICT ON UPDATE CASCADE
 );
 CREATE INDEX "PortfolioItem_studentId_idx" ON "PortfolioItem"("studentId");
+
+-- C5: portfolio comments (teachers and portal admins comment on items) and
+-- the file column replaces the free link field: fileUrl holds the SERVER-MADE
+-- name inside .data/uploads (pf-*.ext) and is never sent to screens; the
+-- screen shows fileName and downloads through the protected file route.
+CREATE TABLE "PortfolioComment" (
+    "id"        TEXT NOT NULL PRIMARY KEY,
+    "itemId"    TEXT NOT NULL,
+    "authorId"  TEXT NOT NULL,
+    "body"      TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PortfolioComment_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "PortfolioItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "PortfolioComment_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX "PortfolioComment_itemId_idx" ON "PortfolioComment"("itemId");
