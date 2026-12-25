@@ -9,9 +9,11 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 # DATABASE_URL is only needed at runtime; a dummy value keeps prisma generate
-# happy inside the build sandbox.
+# happy inside the build sandbox. C9: the client is generated for PostgreSQL —
+# the schema file stays SQLite for development, so the provider is switched
+# before generate, and the standalone build has verified the connection.
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
-RUN npx prisma generate && npx next build
+RUN node scripts/faya-switch-provider.js postgres && npx prisma generate && npx next build
 
 # ---- runtime ----
 FROM node:22-alpine AS runner
@@ -25,7 +27,9 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY --from=build /app/prisma ./prisma
-COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+# The standalone bundle already carries the generated client and engine under
+# node_modules/.prisma (the standalone build verified the connection), so no
+# extra @prisma/client copy is needed here.
 # SQLite dev databases never ship in the image; PostgreSQL is the prod store.
 RUN mkdir -p /app/.data/uploads && chown -R faya:faya /app
 USER faya
