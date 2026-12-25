@@ -812,6 +812,7 @@ const en = {
     allClear: "All clear",
     allClearHint: "No difficulty signals in your classes right now.",
     weakestSubjects: "Weakest subjects",
+    reviewFirst: "Review first",
     suggestedStep: "Suggested next step",
   },
   earlyWarning: {

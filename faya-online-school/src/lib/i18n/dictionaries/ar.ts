@@ -814,6 +814,7 @@ const ar: typeof en = {
     allClear: "لا شيء يدعو للقلق",
     allClearHint: "لا توجد إشارات صعوبة في صفوفك الآن.",
     weakestSubjects: "أضعف المواد",
+    reviewFirst: "ابدأ المراجعة بـ",
     suggestedStep: "الخطوة المقترحة",
   },
   earlyWarning: {

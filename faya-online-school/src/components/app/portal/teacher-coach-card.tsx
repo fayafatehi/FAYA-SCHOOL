@@ -14,7 +14,7 @@ interface CoachRow {
   level: "HIGH" | "MEDIUM" | "LOW"
   score: number
   signals: { code: string; value: number }[]
-  weakestSubjects: { name: string; nameAr: string; avgPct: number }[]
+  weakestSubjects: { name: string; nameAr: string; avgPct: number; review: { title: string; titleAr: string | null } | null }[]
   topAction: { text: string; textAr: string } | null
 }
 
@@ -104,6 +104,15 @@ export function TeacherCoachCard({ limit = 10 }: { limit?: number }) {
               <p className={cn("text-muted-foreground mt-1 text-xs")}>
                 {tc.weakestSubjects}:{" "}
                 {row.weakestSubjects.map((s) => `${bi(locale, s.name, s.nameAr)} (${s.avgPct}%)`).join(locale === "ar" ? "، " : ", ")}
+              </p>
+            )}
+            {row.weakestSubjects.some((s) => s.review) && (
+              <p className="text-muted-foreground mt-1 text-xs">
+                {tc.reviewFirst}:{" "}
+                {row.weakestSubjects
+                  .filter((s) => s.review)
+                  .map((s) => `${bi(locale, s.name, s.nameAr)} — “${bi(locale, s.review!.title, s.review!.titleAr)}”`)
+                  .join(locale === "ar" ? "، " : ", ")}
               </p>
             )}
             {row.topAction && (
