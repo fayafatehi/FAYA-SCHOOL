@@ -6,11 +6,11 @@
 .env.*
 !.env.example
 
-# databases (SQLite dev databases and journals)
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
+# databases (SQLite dev databases and journals, at ANY depth)
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
 .data/*.db
 
 # uploads (runtime user files)

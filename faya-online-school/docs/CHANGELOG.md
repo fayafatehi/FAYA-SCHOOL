@@ -2,6 +2,384 @@
 
 ## [Unreleased] — Fix list
 
+- **Last fixes before the merge (branch `fix/tests-keep-uploads`):** running
+  the tests deleted every `pf-*` file in `.data/uploads`, real portfolio files
+  included. Every database test now runs in its throwaway folder
+  (tests/helpers/test-db.ts), so no test reads, writes or deletes the uploads
+  of the computer it runs on. /admin/lesson-plans opens the whole plan (steps,
+  materials, homework, notes), not only two lines of goals, and its date
+  filter answers 422 for a date that does not exist. Tests: 2 new in
+  tests/test-uploads.test.ts. No schema change, no database command, no new
+  package. The new part of the plan list has no browser test yet.
+- **Database commands for D1–D4 (both SQLite and PostgreSQL, in one place):**
+  a fresh database → `npx prisma db push`, then `npx prisma generate`. A
+  database that applied the older 2026-12-25 change files → the same
+  `npx prisma db push` (D2 drops PracticeQuizAttempt's learned/answer
+  columns; D4 replaces the LessonPlan unique index with the 4-column one and
+  enforces PortfolioComment.author RESTRICT — pass `--accept-data-loss` if
+  asked), then `npx prisma generate`. Databases that cannot run db push use
+  the edited change files: `npx prisma db execute --file
+  prisma/changes/2026-12-25-<name>.sqlite|.postgresql.sql --schema
+  prisma/schema.prisma`. No raw SQL is used by the application. Verified:
+  `npx prisma migrate diff` from a database built with main's schema plus the
+  three change files to prisma/schema.prisma reports "No difference detected."
+  on SQLite.
+- **D4 — the small lesson-plan corrections (branch `glm/d4-lesson-plans-small`):**
+  Edit → Update works without picking a class first (the card takes the
+  class/subject from the plan being edited); Delete asks first; class and
+  subject names render in Arabic in Arabic; a second plan for the same day
+  answers PLAN_EXISTS in plain words. The unique rule is now class, subject,
+  date AND teacher, so a new teacher of a class can plan a day the old
+  teacher planned. The admin area gains the read list /admin/lesson-plans
+  with class and date filters. One shared date helper (dateString) guards
+  lesson plans and the portfolio: 2026-13-45 answers 422 and 31 February is
+  no longer saved as 3 March. .gitignore ignores .data/uploads except the
+  tracked seed documents, and the suites sweep the pf-* files they write.
+  Attendance analytics lists the active year's classes, and older ones only
+  with a session inside the chosen days. promote-dialog drops a class-list
+  answer for a year that is no longer chosen. Tests: 7 Jest (all 7 fail on
+  the old code) + 4 browser tests EN+AR on desktop and mobile; full e2e
+  213/0/3. Gates: tsc clean, lint 0 errors (40 warnings), jest 722/722
+  (89 suites), build ✓. PostgreSQL not run in the sandbox.
+- **D3 — badges follow the portfolio rule, families see comments, 3,000-student
+  sync (branch `glm/d3-badges-portfolio`):** reading a student's badges goes
+  through portfolioRights like the portfolio (accountant, librarian,
+  admissions officer and a teacher of another class are refused; the student,
+  the guardian, the own teacher and an admin may read). The badge catalog is
+  open to portal admins and TEACHERs — a teacher who is also a parent can
+  give badges again. A principal awards and takes back badges by the API and
+  now has the buttons on admin/achievements — and nothing they may not do.
+  Students and parents see the comments on portfolio items with author and
+  date; the student edits and deletes their own items (delete asks first);
+  deleting an item removes its file, but only a safe pf-name, and a missing
+  file never blocks. The admin portfolio tab loses its dead add form and
+  gains the comments with a box to add one. syncSchoolBadges scopes by the
+  school instead of a 3,000-id list — no more "Query parameter limit
+  exceeded" on SQLite. Tests: 11 Jest (6 fail on the old code) + 4 browser
+  tests EN+AR on desktop and mobile (8/8). Gates: tsc clean, lint 0 errors
+  (40 warnings), jest 715/715 (88 suites), build ✓. No schema change, no
+  database command, no new package. PostgreSQL not run in the sandbox.
+- **D2 — a quiz is handed in once (branch `glm/d2-practice-quiz`):**
+  handInAgain is gone — it let a student hand in the same quiz twice and
+  count all five wrong answers learned. Every second hand-in answers 409
+  QUIZ_ALREADY_SUBMITTED and changes nothing. The `learned` and `answer`
+  columns are removed from PracticeQuizAttempt (schema.prisma and both
+  2026-12-25-practice-attempts files edited in place; `npx prisma db push` +
+  `npx prisma generate` on both SQLite and PostgreSQL), and the 1/3/7-day
+  ladder now derives learned purely from the saved attempts. The submit
+  transaction runs inside nextReference and the P2034/P2002 catch is removed,
+  so on PostgreSQL many students handing in at the same moment are all saved.
+  The card answers "already handed in" bilingually and offers a New-quiz
+  button. Tests: c6 suite rewritten (25 and 60 students at the same moment
+  all saved; second hand-in 409 with rows unchanged), e2e EN+AR on desktop
+  and mobile press Check answers again and get the real 409. Old code fails
+  5 of the 7 c6 tests. Gates: tsc clean, lint 0 errors (40 warnings), jest
+  704/704 (87 suites), build ✓, browser 12/12 (chromium + mobile).
+  PostgreSQL not run in the sandbox — reviewer to repeat the 25/40/60 run.
+- **D1 — timetable suggestion clashes (branch `glm/d1-timetable-clashes`):**
+  the suggestion could book the same teacher, class or room twice — the
+  reviewer's full week placed 180/180 with 20 clashes and saving was refused
+  with TIMETABLE_CLASH. The reviewed patch fixes findHome in
+  src/lib/timetable-suggest.ts: the lifted lesson takes its new place BEFORE
+  the chain searches on (no later move can steal it), lessons already moved
+  in a chain are never moved again, and teachers/rooms held by classes that
+  are not being planned are treated as walls; repair runs in two rounds
+  (strict subject-day rule first). One independent clash checker
+  (tests/helpers/timetable-clashes.ts) guards every suggestion: the full
+  week 6×6 (180/180, zero clashes, deterministic, subject-day rule), 240
+  made-up schools from a fixed seed (120 with unplanned classes), and the
+  full week through the API — suggest, then save exactly what came back,
+  200. All three D1 tests fail on the old code. Gates: tsc clean, lint 0
+  errors (40 warnings), jest 703/703 (87 suites), build ✓. No schema change,
+  no database command, no new package.
+- **C8 — lesson plans (branch `glm/c8-lesson-plans`):** the teacher's lesson
+  preparation lands as rule-generated scaffolding, not AI (FUT-05's lesson
+  planning, delivered without any model). New LessonPlan table — one plan per
+  class-subject-day, goals/steps/materials/homework/notes, the date stored as
+  UTC midnight of the calendar date (new change files
+  2026-12-25-lesson-plans.{sqlite,postgresql}.sql). The draft starts from the
+  timetable and the class's course lessons (weekday via getUTCDay, latest
+  courses with their lessons). Plans are authored by the lesson's teacher
+  only; opening, editing and deleting are the plan's teacher or a portal
+  admin — everyone else 403; PATCH keeps the owner; mutations audit-logged.
+  Bilingual TeacherLessonPlansCard on the teacher portal. Tests: 6 Jest (the
+  routes do not exist on the old code), the family-privacy sweep covers the
+  new [id] route, e2e EN+AR. Gates: tsc clean, lint 0 errors (40 warnings),
+  jest 700/700 (85 suites), build ✓.
+- **C7 — the teacher coach only coaches what the viewer teaches (branch
+  `glm/c7-teacher-coach`):** FUT-04's teacher coaching is scoped per subject —
+  the route builds the allowed subject set per class (the teacher's own
+  classSubjects, or every subject of a homeroom class) and the card's weakest
+  subjects and the suggested step never name a subject outside it. Each shown
+  weak subject names its review content: the student's lowest-scored graded
+  assignment, else the lowest-scored PUBLISHED exam that graded it, else
+  nothing ("Review first" / "ابدأ المراجعة بـ"). Tests: 5 Jest (all fail on
+  the old code), e2e EN+AR (chromium + mobile). Gates: tsc clean, lint 0
+  errors (40 warnings), jest 694/694 (84 suites), build ✓.
+- **C6 — practice quiz spaced repetition (branch `glm/c6-practice-quiz`):**
+  FUT-05's spaced repetition across attempts, delivered. The 1/3/7-day ladder
+  replaces the wrong-first selection: wrong comes back after 1 day, a right
+  one after 3, the next right one after 7, then the question is learned; a
+  wrong answer restarts at 1 day. Only questions whose day has come are shown,
+  even when that makes the quiz shorter. The signed quiz token carries a quiz
+  id; every attempt row stores it and (quizId, questionId) is UNIQUE — a plain
+  second hand-in answers 409, handing the same quiz in again with the answers
+  it showed marks it learned, a third hand-in answers 409, two submissions at
+  the same moment take turns (one 200, one 409). SCHEMA CHANGE: the two
+  2026-12-25 practice-attempts change files edited in place (quizId, answer,
+  learned + the unique index). Bilingual empty-quiz message explains the
+  repeat days. Tests: 6 Jest (all fail on the old code), the spaced suite
+  rewritten, e2e EN+AR (chromium + mobile). Gates: tsc clean, lint 0 errors
+  (40 warnings), jest 689/689 (83 suites), build ✓.
+- **C5 — portfolio (branch `glm/c5-portfolio`):** one access helper,
+  src/lib/portfolio-access.ts, now guards EVERY portfolio surface — the list,
+  the item, the comments and the file: students read their own shelf, add
+  work and change/delete only what they added; approved guardians read
+  (ownStudentIds); teachers of the student's CURRENT class read, add, comment
+  and change/delete only what they added; hasPortalAdminRole reads, comments
+  and deletes; everyone else — even holding students:read (accountant,
+  librarian, admissions officer) — is refused. Students CAN add work now
+  (title + note, old code: 403). The free link field is replaced by a file:
+  same types and 10 MB limit as homework, a server-made stored name
+  (pf-*.ext) that is NEVER sent to a screen, and a protected download like
+  the homework one (safe-name check, containment, audit). New comments
+  surface (GET/POST …/comments): readers read, teachers of the current class
+  and portal admins comment. SCHEMA CHANGE: PortfolioItem.url → fileUrl/
+  fileName, new PortfolioComment table — the two 2026-12-25 badges-portfolios
+  files are NOT in origin/main, so they were edited in place (both dialects);
+  fresh DB via prisma db push, existing via those files, then prisma
+  generate. Screens: the student portal card gains an Add-work form, the
+  admin portfolio manager swaps the link box for a file input, and a new
+  TeacherPortfolioCard reads/adds/comments for the teacher's own students.
+  Tests: tests/portfolio-c5.test.ts (8) + the family-privacy additions all
+  fail on the old code; tests/portfolio.test.ts updated. Browser test in
+  English and Arabic (student adds work; teacher comments). Gates: tsc clean,
+  lint 0 errors (40 warnings, baseline), jest 679/679 (82 suites), build ✓.
+  PostgreSQL NOT run by the agent.
+- **C4 — badges (branch `glm/c4-badges`):** (1) rbac.ts is back to
+  origin/main's version and portfolio:manage is removed everywhere (the
+  portfolio routes temporarily answer on academic:manage until C5 replaces
+  their access model). (2) Who may give and take back a badge:
+  hasPortalAdminRole and a teacher whose getTeacherClassRoomIds includes the
+  student's CURRENT class — teachers used to get 403; a bilingual
+  TeacherBadgesCard in the teacher portal gives and takes back for their own
+  students. (3) A badge given by hand REQUIRES a reason (422 without one; the
+  award dialogs disable the button until there is a reason). (4) Taking a
+  badge back no longer deletes the row: StudentBadge gains revokedAt/
+  revokedById (SCHEMA CHANGE — the two 2026-12-25 badges-portfolios files are
+  NOT in origin/main so they were edited in place, and the stray
+  StudentBadge_studentId_idx line was removed because the index is not in the
+  schema; fresh databases via prisma db push, existing ones via the updated
+  files, then prisma generate), the sync never re-awards a taken-back badge,
+  and a hand award revives the kept row. (5) Null descriptions are accepted
+  when creating a badge (the screen sends null; the old code answered 422).
+  (6) One day of attendance is no longer enough for a 95% badge: attendance
+  needs ≥ 20 counted records and grades ≥ 3 marks (MIN_ATTENDANCE_DAYS /
+  MIN_GRADE_MARKS) — below that the stat is null. (7) Families cannot list
+  badge definitions or holder counts (students and parents get 403) and
+  never see a taken-back badge. Tests: 6 new Jest tests, ALL failing on the
+  old code; tests/badges.test.ts updated to the new contract; browser test
+  presses Award/Revoke on the teacher card in English and Arabic and the
+  admin award dialog in both languages. Gates: tsc clean, lint 0 errors (40
+  warnings, baseline), jest 663/663 (81 suites), build ✓. Database commands:
+  new DB: rm dev.db && npx prisma db push && npm run seed; existing SQLite:
+  npx prisma db execute --file prisma/changes/2026-12-25-badges-portfolios.sqlite.sql
+  --schema prisma/schema.prisma; existing PostgreSQL: the .postgresql.sql
+  variant; then npx prisma generate. PostgreSQL itself was NOT run by the
+  agent.
+- **C3 — attendance analytics (branch `glm/c3-attendance-analytics`):** (1)
+  All raw SQL removed — the analytics failed on PostgreSQL ('relation
+  "attendancerecord" does not exist') because the queries used unquoted
+  table names. The rewrite loads SUBMITTED sessions with
+  attendanceSession.findMany (id, classRoomId, date) and counts with TWO
+  Prisma groupBy queries — attendanceRecord.groupBy on sessionId+status and
+  a second on studentId+status — so SQLite and PostgreSQL run the same code
+  (PostgreSQL itself was NOT run by the agent; the reviewer said they will
+  run it). (2) Dates are now handled in the server's LOCAL time, the same
+  convention attendance/sessions saves with: period limits built with
+  `new Date(year, month-1, day)`, weekdays/months read with getDay()/
+  getMonth(), previousPeriod walking local days, and the API/screen defaults
+  using toDateString instead of toISOString — Sunday 1 November no longer
+  shows as Saturday in October with an empty day on a Yemen-time server.
+  (3) A class with no records is listed as "no data" (null) instead of
+  missing from the table. (4) When the previous period has no sessions, the
+  payload reports previousSessions: 0 and the rising-absences watchlist is
+  empty, with a bilingual explanation line on both screens. (5) Teachers
+  could not open /admin, so the analytics now also live in the teacher
+  portal: the bilingual TeacherAttendanceAnalyticsCard in the overview
+  (Show button, rate vs previous period, per-class table, watchlists),
+  server-scoped to the teacher's own classes, no class filter, no CSV
+  export (teachers hold attendance:read but not attendance:export).
+  Tests: 4 new Jest tests run under TZ=Asia/Aden AND TZ=UTC (attendance
+  taken through the API; 3 fail on the old code under Aden — including the
+  Sunday test, which the old code passes only because a UTC server masks
+  the bug), 9 existing analytics tests still pass, and a browser test
+  presses Show on the teacher card and the admin tab in English and Arabic.
+  Gates: tsc clean, lint 0 errors (40 warnings, baseline), jest 657/657
+  (80 suites), build ✓. No schema change, no database command, no new
+  package. NOT verified on PostgreSQL (see above).
+- **C2 — timetable rules (branch `glm/c2-timetable-rules`):** the suggest
+  engine gains a fixed-order repair step and the subject-day rule, and the
+  screen keeps rooms. (1) A solvable full week used to leave lessons out (6
+  classes, 6 teachers, 30 lessons each: 150 of 180 placed) — the repair step
+  walks unplaced lessons in fixed order and frees a slot by displacing the
+  placed lesson that blocks it, which looks for its own home in a bounded
+  chain (at most one displacement per target) until one lands free; the case
+  now places 180/180 deterministically in ~20k of the 100k step budget.
+  (2) A subject is never put twice on one day while another day has a free
+  time for it (days without the subject are tried first; holds for the main
+  pass and the repair). (3) Lesson times that overlap or repeat are refused
+  with 422 by the API and rejected on the spot by the screen; "Add a time"
+  adds the NEXT free time (10-minute break after the latest end, same
+  duration) instead of repeating 11:00. (4) 0 lessons a week means 0 — an
+  empty box means the weeklyHours default (parseInt used to turn 0 into the
+  default). (5) Each subject row has a room box prefilled from the subject's
+  present lessons, so saving keeps rooms instead of erasing them. (6) Lessons
+  of classes from academic years that are not active are ignored in suggest,
+  save-suggestion and the manual add. Tests: 6 new Jest tests (5 failing on
+  the old code) + browser test in English and Arabic (rooms prefilled and
+  surviving the save, 0-means-0, next free time, overlap toast). Gates: tsc
+  clean, lint 0 errors (40 warnings, baseline), jest 653/653 (79 suites),
+  build ✓. No schema change, no database command, no new package.
+- **C1 — timetable save fixes (branch `glm/c1-timetable-save`):** four review
+  corrections to the FUT-08 timetable screens. (1) Saving a suggestion never
+  worked: suggest answers `room: null` and the screen posts the slots back
+  untouched, but save-suggestion's zod schema refused null with 422 — null is
+  now accepted. (2) An empty suggestion answered 200 and deleted the chosen
+  classes' whole timetable — it is now refused with 422 and the screen disables
+  the Save button while the suggestion placed no lessons; when some lessons
+  could not be placed, staff confirm exactly how many will be missing before
+  the timetable is replaced (bilingual dialog). (3) Two saves at the same
+  moment could both succeed on PostgreSQL — the whole save (and the manual
+  POST /api/v1/timetable add) now run inside a Serializable transaction
+  wrapped in `nextReference` from `src/lib/seq.ts`, so the loser sees the
+  winner's slots and answers 409. (4) Older bug in the manual add:
+  `findConflict` received rows without `teacherId` (it stayed nested under
+  `classSubject`), so a teacher could be booked in two classes at the same
+  time — rows now carry `teacherId` from the class subject. Tests: 4 new
+  Jest tests on a throwaway database, 3 of them failing on the old code (the
+  concurrency one passes on SQLite because SQLite serializes writes anyway;
+  it guards the Serializable wiring). Browser test `e2e/timetable-suggest-save.spec.ts`
+  presses Suggest and Save suggestion in English and Arabic, forces unplaced
+  lessons and confirms the missing-lessons dialog. Gates: tsc clean, lint
+  0 errors (40 warnings, baseline), jest 647/647 (78 suites), build ✓.
+  No schema change, no database command, no new package.
+- **Learning helpers, batch 2 (FUT-05 batch 2 + FUT-04 batch 2, task 16):**
+  two deterministic upgrades to the assistant, still with no model calls (the
+  app holds no LLM credentials). (1) The practice quiz now learns: every graded
+  answer is stored in a new PracticeQuizAttempt table (one row per question per
+  submission; schema change — fresh databases via `prisma db push`, existing
+  ones via prisma/changes/2026-12-25-practice-attempts(.sqlite/.postgresql).sql),
+  and selection uses that memory — questions the student got WRONG last time
+  come back to the front (still interleaved weak-subject first), never-attempted
+  questions follow, and the mastered ones wait at the end; without a history
+  the batch-1 behaviour is unchanged. The chosen quiz is ordered easy → medium
+  → hard by a stable sort (unknown difficulty counts as medium), so it ramps up
+  instead of bouncing, and the response reports how many questions are being
+  re-asked (reviewCount). (2) A teacher-facing coach: GET
+  /api/v1/assistant/teacher-coach (TEACHER only, scoped to the classes they
+  teach through homeroom + class-subject, staff without an employee profile
+  and families 403) evaluates their students with the FUT-06 signals and
+  details the highest-risk ones (capped at 10, worst first) with their
+  weakest subjects and the study-coach suggested first step — the same rule
+  engine the family cards use, so a teacher sees exactly what their student
+  is being told to do next. The bilingual TeacherCoachCard sits under the
+  early-warning card in the teacher portal overview (all-clear state when
+  nothing fires; silent when the teacher has no classes). Tests: 12 new
+  (7 spaced-repetition incl. an end-to-end generate → answer-wrong → re-ask →
+  answer-right memory cycle, 5 teacher-coach incl. scoping and refusals).
+  Gates: tsc clean, lint 0 errors (40 warnings, baseline), jest 643/643
+  (78 suites), build ✓, seed ✓ on a fresh database. No new package.
+- **Achievement badges and digital portfolios (FUT-09, task 15):** gamification
+  lands as three pieces. (1) Badge definitions — a school defines badges once
+  (bilingual names, emoji icon, colour) with an optional auto rule
+  (ATTENDANCE_PCT / GRADE_AVG / HOMEWORK_ON_TIME / LIBRARY_LOANS) and a
+  threshold; badges without a rule are handed out by staff. (2) A
+  deterministic, idempotent rules engine (`src/lib/badges.ts`): inclusive
+  thresholds, a student with no effective records never qualifies (no fake
+  0%/100%), an unknown rule or a junk threshold can never award itself, the
+  whole school is evaluated with grouped queries in one pass, already-held
+  pairs are filtered before createMany (so a re-sync creates nothing), and a
+  student whose numbers later drop keeps what they earned — badges are earned,
+  not confiscated. (3) Digital student portfolios — staff record projects,
+  artwork, competitions, certificates and reading with bilingual titles,
+  descriptions and a link. Reading follows the family-privacy rule (staff with
+  students:read see everyone, students see their own shelf, parents their
+  children — studentAccess, not a bare permission, so students are not asked to
+  hold students:read); writing is academic:manage for badges and a new
+  portfolio:manage permission (teachers, academic managers, principals, school
+  admins) for portfolios. APIs: badges/definitions (GET any session,
+  POST/PATCH/DELETE academic:manage — deleting an awarded badge is refused,
+  deactivate instead), badges/sync (academic:manage, idempotent),
+  students/[id]/badges (GET family, POST/DELETE academic:manage) and
+  students/[id]/portfolio (GET family, POST/PATCH/DELETE portfolio:manage),
+  all audit-logged; the family portal reads everything in one call from
+  /api/v1/assistant/achievements (STUDENT self, PARENT per-child, staff 403).
+  UI: a bilingual badge shelf + portfolio list in the student and parent
+  overviews (per child for parents), and /admin/achievements with two tabs —
+  badge management (create/edit with rule + threshold + icon + colour, guarded
+  delete, sync button with created/evaluated result, award dialog with revoke)
+  and the portfolio manager (class → student, add-item form, delete). Demo
+  seed: five starter badges, six awards, six portfolio items. SCHEMA CHANGE:
+  three new tables — fresh databases get them from `prisma db push`, existing
+  ones from prisma/changes/2026-12-25-badges-portfolios(.sqlite/.postgresql).sql.
+  Tests: 29 new (17 badge + 12 portfolio) on throwaway databases. Gates:
+  tsc clean, lint 0 errors (40 warnings, baseline), jest 631/631 (76 suites),
+  build ✓, seed ✓ on a fresh database. No new package.
+- **Attendance analytics (FUT-08 part 2, task 14):** a new analytics tab on the
+  admin attendance screen counts attendance fully in the database (two GROUP BY
+  queries — no record rows are loaded into the application) and stays honest
+  about "no data": a class or student with no effective records shows "no
+  data", never 0% or 100%. Conventions match promotion's: only SUBMITTED
+  sessions count (drafts never do), attended = PRESENT + LATE, and EXCUSED
+  lowers the effective total (`pct = attended / (records − excused)`). The
+  panel shows the overall rate against the previous period of the same length
+  (an inclusive window immediately before — 12-01..12-07 pairs with
+  11-24..11-30, and the two windows can never overlap; a single-day period
+  gets a single-day previous window), per-class rows with bilingual class
+  names, weekday and month breakdowns (SQLite epoch-millis and PostgreSQL
+  timestamp dialects both covered), and two watchlists: frequent lateness
+  (≥ 3 lates) and rising absences (≥ 2 now and more than the previous period),
+  capped at 10 rows, worst first. `GET /api/v1/analytics/attendance` needs
+  attendance:read — teachers see only the classes they teach (homeroom or
+  class-subject), parents and students are refused; a staff member with no
+  employee profile gets a clear 403, not an empty screen. The CSV export
+  (`GET /api/v1/analytics/attendance/export`) needs attendance:export, which
+  teachers do not hold; rows go through src/lib/csv.ts so exported text can
+  never run as a spreadsheet formula, and the file keeps its UTF-8 BOM so
+  Excel renders Arabic (asserted on the raw bytes, because Response.text()
+  strips a leading BOM). Every export is audit-logged. Tests: 8 behaviour
+  tests on a throwaway database (payload counts, watchlist flags, no-data
+  nulls, previous-period windows, teacher scoping, teacher-without-export
+  403, parent/student 403s, CSV rows + injection survival + BOM) and a
+  performance test (3,000 students, 12,000 records: full school ~155 ms, one
+  class ~7 ms). Gates: tsc clean, lint 0 errors (40 warnings, baseline),
+  jest 602/602 (74 suites), build ✓. No schema change, no database command,
+  no new package.
+- **Timetable suggestions (FUT-08 part 1, task 13):** on the Timetable screen,
+  staff with timetable:manage pick one or more classes, the school days, the
+  daily lesson times and how many lessons a week each subject needs
+  (pre-filled from each subject's weekly hours), and the app suggests a
+  timetable by fixed rules: lessons spread over the week, few gaps for
+  teachers, and no class, teacher or room in two places at once — also
+  against the timetables of classes that were NOT chosen. The same input
+  always gives the same suggestion (no randomness; the work limit is a step
+  budget, not a clock), every lesson that could not be placed is listed with
+  its reason (more lessons than times in the week, no free time left, or the
+  search stopped early), and nothing is hidden. The suggestion shows beside
+  the present timetable and nothing is saved until staff confirm. Saving is
+  one transaction that re-checks every clash against the timetable as it is
+  at that moment and refuses with a clear message (409) when it changed in
+  the meantime — two saves at the same moment take turns. New APIs
+  `POST /api/v1/timetable/suggest` and `POST /api/v1/timetable/save-suggestion`
+  (timetable:manage), `src/lib/timetable-suggest.ts`, and a bilingual
+  suggestion panel on /admin/timetable. Tests: 12 engine tests (determinism,
+  unchosen-class clashes, off-grid slots, teacher in two classes, room
+  uniqueness, too few times, work limit, teacher-gap preference, a 30-class
+  school) and 4 save tests on a throwaway database (replace + untouched
+  others, clash with an unchosen class → 409 with the reason, stale signature
+  → 409, two saves at the same moment → one 200 one 409). No schema change,
+  no database command, no new package.
 - **Attendance limit of 0 works in promotion (task 12):** the dialog sent
   `Number(threshold) || undefined`, so a limit of 0 quietly meant the default
   75. A filled box now means itself — 0 promotes everyone with attendance —

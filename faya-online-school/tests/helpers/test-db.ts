@@ -21,6 +21,11 @@ process.env.AUTH_SECRET = "test-secret-only-for-automated-tests-0123456789"
 
 const APP_ROOT = path.resolve(__dirname, "../..")
 
+// The app keeps uploads in .data/uploads under the current folder. Tests run in
+// the throwaway folder, so they never write to, read or delete the real uploads
+// of the computer they run on.
+process.chdir(dir)
+
 export function prismaCli(...args: string[]): string {
   return execFileSync(process.execPath, [path.join(APP_ROOT, "node_modules/prisma/build/index.js"), ...args], {
     cwd: APP_ROOT,
@@ -36,14 +41,31 @@ export function createTestDatabase(): void {
 }
 
 export function removeTestDatabase(): void {
+  process.chdir(APP_ROOT)
   rmSync(dir, { recursive: true, force: true })
 }
 
 let current: string | undefined
 
-/** Stand-in for next/headers: requests carry the session of the last signInAs(). */
+/**
+ * Stand-in for next/headers: requests carry the session of the last signInAs().
+ * withSession() runs a request inside its OWN session context (AsyncLocalStorage),
+ * so several students can fire requests at the same moment in one test.
+ */
+import { AsyncLocalStorage } from "node:async_hooks"
+const sessionStore = new AsyncLocalStorage<string>()
 export const headersMock = {
-  cookies: async () => ({ get: (name: string) => (name === "faya_session" && current ? { value: current } : undefined) }),
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = sessionStore.getStore() ?? current
+      return name === "faya_session" && value ? { value } : undefined
+    },
+  }),
+}
+
+/** Runs fn with this session cookie, without touching the global `current`. */
+export function withSession<T>(session: string, fn: () => Promise<T>): Promise<T> {
+  return sessionStore.run(session, fn)
 }
 
 /** Makes a user with this role, unless given one, and signs them in. */

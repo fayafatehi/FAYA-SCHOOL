@@ -36,6 +36,7 @@ export default async function AttendancePage() {
       classes={classes}
       canMark={hasPermission(session.perms, "attendance:mark")}
       canApprove={hasPermission(session.perms, "attendance:approve")}
+      canExport={hasPermission(session.perms, "attendance:export")}
     />
   )
 }

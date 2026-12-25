@@ -113,13 +113,13 @@ describe("practice quizzes and exam questions", () => {
     const { quizToken } = await quiz()
     expect((await submit("", [q.practice])).status).toBe(422)
     expect((await submit(`${quizToken}x`, [q.practice])).status).toBe(403)
-    expect((await submit(await signPracticeQuiz("another-student", [q.practice]), [q.practice])).status).toBe(403)
+    expect((await submit(await signPracticeQuiz("another-student", [q.practice], "quiz-x"), [q.practice])).status).toBe(403)
   })
 
   it("never grades a question outside the rules, even with a quiz that names it", async () => {
     await signInAs("STUDENT", studentUser)
     const ids = [q.inExam, q.notAllowed, q.otherSubject, q.otherSchool]
-    const { status, body } = await submit(await signPracticeQuiz(studentId, ids), ids)
+    const { status, body } = await submit(await signPracticeQuiz(studentId, ids, "quiz-y"), ids)
     expect(status).toBe(200)
     expect(body.data).toMatchObject({ earned: 0, total: 0, perQuestion: [] })
     expect(body.data.withdrawn.sort()).toEqual([...ids].sort())
@@ -128,12 +128,19 @@ describe("practice quizzes and exam questions", () => {
 
   it("stops serving and grading a question once an exam uses it", async () => {
     await signInAs("STUDENT", studentUser)
+    // C6: earlier submissions left the questions not due yet — backdate them
+    // past their repeat day (the ladder can be at the 7-day rung) so a quiz
+    // can be generated at all.
+    await db.practiceQuizAttempt.updateMany({ where: { studentId }, data: { submittedAt: new Date(Date.now() - 8 * 24 * 3600_000) } })
     const { quizToken } = await quiz()
     await db.examQuestion.create({ data: { examId, questionBankId: q.later } })
 
     const { body } = await submit(quizToken!, [q.practice, q.later])
     expect(body.data.perQuestion.map((p: { questionId: string }) => p.questionId)).toEqual([q.practice])
     expect(body.data.withdrawn).toEqual([q.later])
+    // The fresh attempts are not due yet (this one was correct — the 7-day
+    // rung) — backdate them again; the exam-using question still never returns.
+    await db.practiceQuizAttempt.updateMany({ where: { studentId }, data: { submittedAt: new Date(Date.now() - 8 * 24 * 3600_000) } })
     expect((await quiz()).questions.map((x) => x.id)).toEqual([q.practice])
   })
 })

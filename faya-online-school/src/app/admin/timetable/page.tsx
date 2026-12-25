@@ -28,7 +28,7 @@ export default async function TimetablePage() {
       select: {
         id: true,
         classRoomId: true,
-        subject: { select: { name: true, nameAr: true } },
+        subject: { select: { name: true, nameAr: true, weeklyHours: true } },
         teacher: { select: { id: true, fullName: true, fullNameAr: true } },
       },
     }),
@@ -46,6 +46,7 @@ export default async function TimetablePage() {
         teacherId: cs.teacher?.id ?? null,
         teacherName: cs.teacher?.fullName ?? null,
         teacherNameAr: cs.teacher?.fullNameAr ?? null,
+        weeklyHours: cs.subject.weeklyHours,
       }))}
       canManage={hasPermission(session.perms, "timetable:manage")}
     />

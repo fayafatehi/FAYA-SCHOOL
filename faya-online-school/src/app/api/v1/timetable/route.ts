@@ -3,7 +3,8 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { findConflict, type ConflictResult } from "@/lib/timetable"
+import { findConflict, type ConflictResult, type SlotLike } from "@/lib/timetable"
+import { nextReference } from "@/lib/seq"
 
 const createSchema = z.object({
   classRoomId: z.string(),
@@ -86,29 +87,49 @@ export async function POST(req: Request) {
       room: body.room || null,
     }
 
-    // Re-check conflicts inside a transaction so concurrent inserts that pass
-    // the check outside a transaction cannot both commit.
+    // Re-check conflicts inside a Serializable transaction (via nextReference,
+    // which retries on serialization conflicts) so concurrent inserts that
+    // pass the check outside a transaction cannot both commit. The existing
+    // rows carry teacherId FROM the class subject — without it a teacher can
+    // be booked in two classes at the same time, because findConflict compares
+    // candidate.teacherId against slot.teacherId at the top level.
     type SlotOutcome = { ok: true; id: string } | { ok: false; conflict: ConflictResult }
-    const outcome = await db.$transaction(async (tx): Promise<SlotOutcome> => {
-      const existing = await tx.timetableSlot.findMany({
-        where: { dayOfWeek: body.dayOfWeek },
-        include: { classSubject: { select: { teacherId: true } } },
-      })
-      const clash = findConflict(candidate, existing)
-      if (clash.conflict) return { ok: false, conflict: clash }
-      const slot = await tx.timetableSlot.create({
-        data: {
-          classRoomId: body.classRoomId,
-          classSubjectId: body.classSubjectId,
-          dayOfWeek: body.dayOfWeek,
-          startTime: body.startTime,
-          endTime: body.endTime,
-          room: body.room || null,
+    const runTx = async () =>
+      db.$transaction(
+        async (tx): Promise<SlotOutcome> => {
+          // Lessons of classes from academic years that are not active are
+          // ignored — they are not part of the running week.
+          const rows = await tx.timetableSlot.findMany({
+            where: { dayOfWeek: body.dayOfWeek, classRoom: { academicYear: { isActive: true } } },
+            include: { classSubject: { select: { teacherId: true } } },
+          })
+          const existing: SlotLike[] = rows.map((s) => ({
+            id: s.id,
+            classRoomId: s.classRoomId,
+            dayOfWeek: s.dayOfWeek,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            room: s.room,
+            teacherId: s.classSubject.teacherId,
+          }))
+          const clash = findConflict(candidate, existing)
+          if (clash.conflict) return { ok: false, conflict: clash }
+          const slot = await tx.timetableSlot.create({
+            data: {
+              classRoomId: body.classRoomId,
+              classSubjectId: body.classSubjectId,
+              dayOfWeek: body.dayOfWeek,
+              startTime: body.startTime,
+              endTime: body.endTime,
+              room: body.room || null,
+            },
+            select: { id: true },
+          })
+          return { ok: true, id: slot.id }
         },
-        select: { id: true },
-      })
-      return { ok: true, id: slot.id }
-    })
+        { isolationLevel: "Serializable", timeout: 30_000, maxWait: 10_000 }
+      )
+    const outcome = await nextReference(runTx)
 
     if (!outcome.ok) {
       const clash = outcome.conflict

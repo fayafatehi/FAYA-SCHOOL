@@ -3,7 +3,7 @@
  * families. Every text that belongs to the second family contains OTHER, so a
  * test can look for that word in any answer. Import "./test-db" first.
  */
-import { readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync, mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 import { db } from "@/lib/prisma"
@@ -13,6 +13,8 @@ export const OTHER = "ZZOTHERFAMILY"
 /** Text of the right answer to the exam question. */
 export const ANSWER = "ZZRIGHTANSWER"
 export const DAY = new Date("2026-12-01T00:00:00")
+
+const UPLOAD_ROOT = path.join(process.cwd(), ".data", "uploads")
 
 async function family(tag: string, base: { schoolId: string; classRoomId: string; yearId: string; termId: string; classSubjectId: string; sessionId: string; assignmentId: string; examId: string }) {
   const studentUserId = await signInAs("STUDENT")
@@ -38,7 +40,29 @@ async function family(tag: string, base: { schoolId: string; classRoomId: string
   const document = await db.studentDocument.create({ data: { studentId: student.id, title: `Passport ${tag}`, fileUrl: ".data/uploads/none.pdf" } })
   await db.disciplineRecord.create({ data: { schoolId: base.schoolId, studentId: student.id, date: DAY, description: `Incident ${tag}` } })
   await db.permissionRequest.create({ data: { schoolId: base.schoolId, studentId: student.id, requestedById: parentUserId, details: `Pickup ${tag}` } })
-  return { studentUserId, parentUserId, studentId: student.id, guardianId: guardian.id, invoiceId: invoice.id, paymentId: payment.id, cardId: card.id, documentId: document.id }
+
+  // C5: every family also has a badge, a portfolio item WITH a real file on
+  // disk, and a comment on that item — so the privacy test can check the
+  // badge, portfolio, comment and file surfaces for real.
+  const badge = await db.badgeDefinition.create({ data: { schoolId: base.schoolId, code: `BADGE_${tag.replace(/[^A-Z]/g, "") || tag}`, name: `Badge ${tag}`, nameAr: `وسام ${tag}` } })
+  await db.studentBadge.create({ data: { studentId: student.id, badgeId: badge.id, note: `Badge note ${tag}` } })
+
+  mkdirSync(UPLOAD_ROOT, { recursive: true })
+  const storedName = `pf-test-${tag.toLowerCase().replace(/[^a-z0-9]/g, "")}.txt`
+  writeFileSync(path.join(UPLOAD_ROOT, storedName), `Portfolio file ${tag}`)
+  const item = await db.portfolioItem.create({
+    data: {
+      studentId: student.id, kind: "PROJECT", title: `Portfolio ${tag}`, titleAr: `ملف ${tag}`,
+      description: `Portfolio note ${tag}`, fileUrl: path.join(UPLOAD_ROOT, storedName), fileName: `${tag}-work.txt`,
+      date: DAY, createdById: parentUserId,
+    },
+  })
+  const comment = await db.portfolioComment.create({ data: { itemId: item.id, authorId: parentUserId, body: `Comment ${tag}` } })
+
+  return {
+    studentUserId, parentUserId, studentId: student.id, guardianId: guardian.id, invoiceId: invoice.id, paymentId: payment.id, cardId: card.id, documentId: document.id,
+    badgeId: badge.id, portfolioItemId: item.id, portfolioCommentId: comment.id, portfolioFile: path.join(UPLOAD_ROOT, storedName),
+  }
 }
 
 export async function createSchool() {
@@ -70,7 +94,7 @@ export async function createSchool() {
   const ids = { schoolId: school.id, classRoomId: classRoom.id, yearId: year.id, termId: term.id, classSubjectId: classSubject.id, sessionId: session.id, assignmentId: assignment.id, examId: exam.id }
   const own = await family("OWN", ids)
   const other = await family(OTHER, ids)
-  return { ...ids, otherClassId: otherClass.id, gradeLevelId: grade.id, subjectId: subject.id, courseId: course.id, questionId: question.id, teacherA, teacherB, own, other }
+  return { ...ids, otherClassId: otherClass.id, gradeLevelId: grade.id, subjectId: subject.id, courseId: course.id, questionId: question.id, teacherA, teacherB, own, other, uploadRoot: UPLOAD_ROOT }
 }
 
 export type TestSchool = Awaited<ReturnType<typeof createSchool>>

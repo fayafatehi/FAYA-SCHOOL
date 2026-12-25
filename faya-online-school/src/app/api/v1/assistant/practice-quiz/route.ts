@@ -8,6 +8,8 @@
 // The response never contains correct answers — grading happens server-side
 // on POST /api/v1/assistant/practice-quiz/submit, which needs the quizToken
 // returned here.
+import { randomUUID } from "crypto"
+
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { db } from "@/lib/prisma"
 import { buildPracticeQuiz } from "@/lib/practice-quiz"
@@ -25,11 +27,14 @@ export async function GET(req: Request) {
 
     const self = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
     if (!self) {
-      return ok({ generatedAt: new Date().toISOString(), quizToken: null, questions: [], weakSubjectNames: [], weakSubjectNamesAr: [], poolSize: 0 })
+      return ok({ generatedAt: new Date().toISOString(), quizToken: null, questions: [], weakSubjectNames: [], weakSubjectNamesAr: [], poolSize: 0, reviewCount: 0 })
     }
 
     const quiz = await buildPracticeQuiz(self.id)
-    const quizToken = quiz.questions.length ? await signPracticeQuiz(self.id, quiz.questions.map((q) => q.id)) : null
-    return ok({ generatedAt: new Date().toISOString(), quizToken, ...quiz })
+    // C6: the quiz id travels inside the signed token and is saved with the
+    // attempts, so the quiz can be handed in again exactly once.
+    const quizId = randomUUID()
+    const quizToken = quiz.questions.length ? await signPracticeQuiz(self.id, quiz.questions.map((q) => q.id), quizId) : null
+    return ok({ generatedAt: new Date().toISOString(), quizToken, quizId, ...quiz })
   })
 }

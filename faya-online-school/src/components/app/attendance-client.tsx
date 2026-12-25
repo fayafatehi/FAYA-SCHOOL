@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PageHeader } from "@/components/app/page-header"
-import { AbsenceApprovalPanel, MonthlySummaryPanel, QrCheckinPanel } from "@/components/app/attendance-panels"
+import { AbsenceApprovalPanel, AttendanceAnalyticsPanel, MonthlySummaryPanel, QrCheckinPanel } from "@/components/app/attendance-panels"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
 import { cn, toDateString } from "@/lib/utils"
@@ -47,11 +47,13 @@ export function AttendanceClient({
   classes,
   canMark,
   canApprove,
+  canExport,
   initialClassId,
 }: {
   classes: ClassOption[]
   canMark: boolean
   canApprove: boolean
+  canExport: boolean
   initialClassId?: string
 }) {
   const t = useT()
@@ -125,6 +127,7 @@ export function AttendanceClient({
           <TabsTrigger value="daily">{a.tabDaily}</TabsTrigger>
           {canApprove && <TabsTrigger value="absences">{a.tabAbsences}</TabsTrigger>}
           <TabsTrigger value="summary">{a.tabSummary}</TabsTrigger>
+          <TabsTrigger value="analytics">{a.tabAnalytics}</TabsTrigger>
           {canMark && <TabsTrigger value="qr">{a.tabQr}</TabsTrigger>}
         </TabsList>
 
@@ -229,6 +232,10 @@ export function AttendanceClient({
             <AbsenceApprovalPanel />
           </TabsContent>
         )}
+
+        <TabsContent value="analytics">
+          <AttendanceAnalyticsPanel classes={classes} canExport={canExport} />
+        </TabsContent>
 
         <TabsContent value="summary">
           <MonthlySummaryPanel classes={classes} />
