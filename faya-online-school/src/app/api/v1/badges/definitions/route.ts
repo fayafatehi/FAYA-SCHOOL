@@ -9,19 +9,26 @@ const createSchema = z.object({
   code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_]+$/, "code must be UPPER_SNAKE_CASE"),
   name: z.string().trim().min(1).max(80),
   nameAr: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(300).optional().or(z.literal("")),
-  descriptionAr: z.string().trim().max(300).optional().or(z.literal("")),
+  // The screen sends null for an empty description — accept null, not 422.
+  description: z.string().trim().max(300).nullable().optional().or(z.literal("")),
+  descriptionAr: z.string().trim().max(300).nullable().optional().or(z.literal("")),
   icon: z.string().trim().min(1).max(8).optional(),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   rule: z.enum(BADGE_RULES).optional().nullable(),
   threshold: z.number().int().positive().max(1_000_000).optional().nullable(),
 })
 
-/** GET /api/v1/badges/definitions — every active session may look at the badge shelf definitions. */
+/** GET /api/v1/badges/definitions — the badge catalog with the number of
+ * holders. STAFF ONLY: families (students and parents) must not see the
+ * definitions or how many students hold each badge; they see their own
+ * student's badges through the family endpoints instead. */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req)
     if (isGuardFailure(g)) return g.response
+    if (g.session.roles.includes("STUDENT") || g.session.roles.includes("PARENT")) {
+      return fail("FORBIDDEN", "Families cannot list badge definitions", 403)
+    }
 
     const definitions = await db.badgeDefinition.findMany({
       orderBy: [{ rule: "asc" }, { code: "asc" }],
