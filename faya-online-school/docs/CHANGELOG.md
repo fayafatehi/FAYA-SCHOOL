@@ -2,6 +2,29 @@
 
 ## [Unreleased] — Fix list
 
+- **C2 — timetable rules (branch `glm/c2-timetable-rules`):** the suggest
+  engine gains a fixed-order repair step and the subject-day rule, and the
+  screen keeps rooms. (1) A solvable full week used to leave lessons out (6
+  classes, 6 teachers, 30 lessons each: 150 of 180 placed) — the repair step
+  walks unplaced lessons in fixed order and frees a slot by displacing the
+  placed lesson that blocks it, which looks for its own home in a bounded
+  chain (at most one displacement per target) until one lands free; the case
+  now places 180/180 deterministically in ~20k of the 100k step budget.
+  (2) A subject is never put twice on one day while another day has a free
+  time for it (days without the subject are tried first; holds for the main
+  pass and the repair). (3) Lesson times that overlap or repeat are refused
+  with 422 by the API and rejected on the spot by the screen; "Add a time"
+  adds the NEXT free time (10-minute break after the latest end, same
+  duration) instead of repeating 11:00. (4) 0 lessons a week means 0 — an
+  empty box means the weeklyHours default (parseInt used to turn 0 into the
+  default). (5) Each subject row has a room box prefilled from the subject's
+  present lessons, so saving keeps rooms instead of erasing them. (6) Lessons
+  of classes from academic years that are not active are ignored in suggest,
+  save-suggestion and the manual add. Tests: 6 new Jest tests (5 failing on
+  the old code) + browser test in English and Arabic (rooms prefilled and
+  surviving the save, 0-means-0, next free time, overlap toast). Gates: tsc
+  clean, lint 0 errors (40 warnings, baseline), jest 653/653 (79 suites),
+  build ✓. No schema change, no database command, no new package.
 - **C1 — timetable save fixes (branch `glm/c1-timetable-save`):** four review
   corrections to the FUT-08 timetable screens. (1) Saving a suggestion never
   worked: suggest answers `room: null` and the screen posts the slots back
