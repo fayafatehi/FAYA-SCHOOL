@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { findConflict, type SlotLike } from "@/lib/timetable"
+import { nextReference } from "@/lib/seq"
 
 const slotSchema = z.object({
   classRoomId: z.string(),
@@ -12,7 +13,10 @@ const slotSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6),
   startTime: z.string().regex(/^\d{2}:\d{2}$/),
   endTime: z.string().regex(/^\d{2}:\d{2}$/),
-  room: z.string().trim().max(40).optional().or(z.literal("")),
+  // The suggest endpoint answers room: null for subjects without a room, and
+  // the screen sends the slots back exactly as it got them — null must be
+  // accepted, not refused with 422.
+  room: z.string().trim().max(40).nullable().optional().or(z.literal("")),
 })
 
 const saveSchema = z.object({
@@ -39,6 +43,15 @@ export async function POST(req: Request) {
 
     const chosenIds = [...new Set(body.classRoomIds)]
     if (chosenIds.length === 0) return fail("VALIDATION_ERROR", "No classes to save", 422)
+    // A suggestion that placed nothing must never wipe the chosen classes'
+    // timetables — refuse instead of answering 200 with an empty replace.
+    if (body.slots.length === 0) {
+      return fail(
+        "VALIDATION_ERROR",
+        "The suggestion has no lessons to save — the timetable is not changed. Check the lessons-per-week requirements and suggest again.",
+        422
+      )
+    }
     for (const s of body.slots) {
       if (!chosenIds.includes(s.classRoomId)) {
         return fail("VALIDATION_ERROR", "A slot's class is not among the suggestion's classes", 422)
@@ -54,8 +67,14 @@ export async function POST(req: Request) {
     }
 
     try {
-      const result = await db.$transaction(
-        async (tx) => {
+      // Serializable + nextReference (retry on P2002/P2034) around the WHOLE
+      // transaction: two saves at the same moment cannot both read the same
+      // pre-state on PostgreSQL — one commits, the loser sees the winner's
+      // slots and answers 409. The whole run reruns on a serialization
+      // conflict, which is safe because every check reads fresh data.
+      const runTx = async () =>
+        db.$transaction(
+          async (tx) => {
           // Everything is checked against the timetable as it is INSIDE the
           // transaction, so two saves (or a save and a manual edit) take
           // turns: the loser sees the winner's slots and refuses.
@@ -130,8 +149,9 @@ export async function POST(req: Request) {
 
           return { changed: false as const, saved: accepted.length, classes: chosenIds.length }
         },
-        { timeout: 30_000, maxWait: 10_000 }
-      )
+        { isolationLevel: "Serializable", timeout: 30_000, maxWait: 10_000 }
+        )
+      const result = await nextReference(runTx)
 
       if ("changed" in result && result.changed) {
         return fail("TIMETABLE_CHANGED", "The timetable changed while you were working. Suggest again to see the current one.", 409)
