@@ -53,6 +53,7 @@ model School {
   exams              Exam[]
   assignments        Assignment[]
   courses            Course[]
+  lessonPlans        LessonPlan[]
   books              Book[]
   vehicles           Vehicle[]
   routes             TransportRoute[]
@@ -344,6 +345,7 @@ model ClassRoom {
   @@index([schoolId])
   @@index([academicYearId])
   @@index([gradeLevelId])
+  lessonPlans        LessonPlan[]
 }
 
 model Subject {
@@ -367,6 +369,7 @@ model Subject {
 
   @@unique([schoolId, code])
   @@index([schoolId])
+  lessonPlans        LessonPlan[]
 }
 
 model ClassSubject {
@@ -560,6 +563,7 @@ appointments       Appointment[]        @relation("AppointmentTeacher")
   classSubjects      ClassSubject[]       @relation("ClassSubjectTeacher")
   attendanceTaken    AttendanceSession[]
   assignments        Assignment[]
+  lessonPlans        LessonPlan[]         @relation("LessonPlanTeacher")
   courses            Course[]
   payslips           Payslip[]
   leaveRequests      LeaveRequest[]
@@ -762,6 +766,35 @@ model Lesson {
   progress LessonProgress[]
 
   @@index([courseId])
+}
+
+/// C8 — a teacher's lesson plan for one class-subject lesson day: goals,
+/// steps, materials, homework and notes, drafted from the timetable and the
+/// class's course lessons. Only the plan's teacher and portal admins may open
+/// it; it is rule-generated scaffolding, not AI.
+model LessonPlan {
+  id          String   @id @default(cuid())
+  schoolId    String
+  classRoomId String
+  subjectId   String
+  teacherId   String
+  /// The lesson day, stored as UTC midnight of the calendar date.
+  date        DateTime
+  goals       String
+  steps       String
+  materials   String?
+  homework    String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school    School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classRoom ClassRoom @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
+  subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher   Employee  @relation("LessonPlanTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([classRoomId, subjectId, date])
+  @@index([teacherId, date])
 }
 
 model LessonProgress {
