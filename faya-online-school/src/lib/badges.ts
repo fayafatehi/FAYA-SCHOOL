@@ -150,16 +150,23 @@ export async function syncSchoolBadges(schoolId: string): Promise<BadgeSyncResul
   })
   if (usable.length === 0) return { evaluated: studentIds.length, created: 0 }
 
-  const sessionWhere = yearId ? { status: "SUBMITTED" as const, classRoom: { academicYearId: yearId } } : { status: "SUBMITTED" as const }
+  // D3 — the school IS the scope: every query filters by the school (through
+  // the active year, the class room, the term, the assignment or the book)
+  // instead of carrying a list of 3,000 student ids, which on SQLite fails
+  // with "Query parameter limit exceeded" once a school grows.
+  const sessionWhere = yearId
+    ? { status: "SUBMITTED" as const, classRoom: { academicYearId: yearId } }
+    : { status: "SUBMITTED" as const, classRoom: { schoolId } }
+  const termWhere = yearId ? { academicYearId: yearId } : { academicYear: { schoolId } }
 
   const [records, grades, homework, loans] = await Promise.all([
-    db.attendanceRecord.groupBy({ by: ["studentId", "status"], where: { studentId: { in: studentIds }, session: sessionWhere }, _count: { _all: true } }),
-    db.gradeRecord.groupBy({ by: ["studentId"], where: { studentId: { in: studentIds }, ...(yearId ? { term: { academicYearId: yearId } } : {}) }, _sum: { score: true, maxScore: true }, _count: { _all: true } }),
+    db.attendanceRecord.groupBy({ by: ["studentId", "status"], where: { session: sessionWhere }, _count: { _all: true } }),
+    db.gradeRecord.groupBy({ by: ["studentId"], where: { term: termWhere }, _sum: { score: true, maxScore: true }, _count: { _all: true } }),
     db.submission.findMany({
-      where: { studentId: { in: studentIds }, status: { in: ["SUBMITTED", "GRADED"] }, submittedAt: { not: null }, assignment: { schoolId, dueDate: { not: null } } },
+      where: { status: { in: ["SUBMITTED", "GRADED"] }, submittedAt: { not: null }, assignment: { schoolId, dueDate: { not: null } } },
       select: { studentId: true, submittedAt: true, assignment: { select: { dueDate: true } } },
     }),
-    db.bookLoan.groupBy({ by: ["studentId"], where: { studentId: { in: studentIds }, book: { schoolId } }, _count: { _all: true } }),
+    db.bookLoan.groupBy({ by: ["studentId"], where: { book: { schoolId } }, _count: { _all: true } }),
   ])
 
   // Shape the aggregates into per-student stats.
@@ -219,10 +226,12 @@ export async function syncSchoolBadges(schoolId: string): Promise<BadgeSyncResul
   // the unique index and the P2002 mapping turns it into a clean 409.
   // A taken-back badge keeps its row (revokedAt set), so it is in `held` too:
   // the sync NEVER gives it again automatically; only a hand award revives it.
+  // The badge ids already scope to THIS school (they came from its own
+  // definitions), so no student-id list is needed here either.
   const held = new Set(
     (
       await db.studentBadge.findMany({
-        where: { studentId: { in: studentIds }, badgeId: { in: usable.map((d) => d.id) } },
+        where: { badgeId: { in: usable.map((d) => d.id) } },
         select: { studentId: true, badgeId: true },
       })
     ).map((h) => `${h.studentId}:${h.badgeId}`),

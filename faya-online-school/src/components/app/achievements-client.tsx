@@ -15,7 +15,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
-import { postForm } from "@/components/app/portal/student-shared"
 import { useConfirm } from "@/components/app/confirm"
 import { toast } from "sonner"
 
@@ -63,9 +62,9 @@ interface PortfolioItem {
   date: string
   createdByName?: string | null
   createdByNameAr?: string | null
+  comments?: { id: string; body: string; createdAt: string; authorName: string; authorNameAr: string | null }[]
 }
 
-const KINDS = ["PROJECT", "ARTWORK", "COMPETITION", "CERTIFICATE", "READING", "OTHER"] as const
 const RULES = ["ATTENDANCE_PCT", "GRADE_AVG", "HOMEWORK_ON_TIME", "LIBRARY_LOANS"] as const
 
 const emptyForm = {
@@ -83,11 +82,22 @@ const emptyForm = {
 
 /**
  * FUT-09 admin screen: badge definitions + manual awards + the auto sync on
- * one tab, the per-student portfolio manager on the other. Write actions are
- * gated by canManageBadges (academic:manage) and canPortfolio
- * (academic:manage) exactly like the APIs behind them.
+ * one tab, the per-student portfolio manager on the other. D3 — every button
+ * matches exactly what the API allows: canAwardBadges (a portal admin — a
+ * principal included) gives and takes back badges by hand, canManageBadges
+ * (academic:manage) defines badges and runs the sync, canDeletePortfolio (a
+ * portal admin) deletes any portfolio item. The add form is GONE: the API
+ * refuses admin additions every time — the tab reads items and comments.
  */
-export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { canManageBadges: boolean; canPortfolio: boolean }) {
+export function AchievementsAdminClient({
+  canAwardBadges,
+  canManageBadges,
+  canDeletePortfolio,
+}: {
+  canAwardBadges: boolean
+  canManageBadges: boolean
+  canDeletePortfolio: boolean
+}) {
   const t = useT()
   const { locale } = useLocale()
   const a = t.adminAchievements
@@ -285,8 +295,7 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
   const [pfStudents, setPfStudents] = useState<{ id: string; fullName: string; fullNameAr: string | null; studentNo: string }[]>([])
   const [items, setItems] = useState<PortfolioItem[]>([])
   const [pfLoading, setPfLoading] = useState(false)
-  const [pfForm, setPfForm] = useState({ kind: "PROJECT", title: "", titleAr: "", description: "", descriptionAr: "", date: "" })
-  const [pfFile, setPfFile] = useState<File | null>(null)
+  const [pfComment, setPfComment] = useState<Record<string, string>>({})
   const [pfClassesLoaded, setPfClassesLoaded] = useState(false)
 
   useEffect(() => {
@@ -334,24 +343,14 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
     [t.common.errorGeneric],
   )
 
-  const addPortfolioItem = async () => {
-    if (pfStudent === "none") return
+  const postPortfolioComment = async (itemId: string) => {
+    const body = (pfComment[itemId] ?? "").trim()
+    if (!body || pfStudent === "none") return
     try {
-      // C5: the item carries an optional FILE (same types and 10 MB limit as
-      // homework) — multipart, server-made stored name, never a free link.
-      const form = new FormData()
-      form.set("kind", pfForm.kind)
-      form.set("title", pfForm.title.trim())
-      if (pfForm.titleAr.trim()) form.set("titleAr", pfForm.titleAr.trim())
-      if (pfForm.description.trim()) form.set("description", pfForm.description.trim())
-      if (pfForm.descriptionAr.trim()) form.set("descriptionAr", pfForm.descriptionAr.trim())
-      form.set("date", pfForm.date)
-      if (pfFile && pfFile.size > 0) form.set("file", pfFile)
-      // apiRequest forces a JSON content-type — multipart goes through postForm.
-      await postForm(`/api/v1/students/${pfStudent}/portfolio`, form)
+      // A portal admin comments (canComment) — students and guardians read.
+      await apiRequest(`/api/v1/students/${pfStudent}/portfolio/${itemId}/comments`, { method: "POST", body: JSON.stringify({ body }) })
       toast.success(t.common.saved)
-      setPfForm({ kind: pfForm.kind, title: "", titleAr: "", description: "", descriptionAr: "", date: pfForm.date })
-      setPfFile(null)
+      setPfComment((prev) => ({ ...prev, [itemId]: "" }))
       loadPortfolio(pfStudent)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
@@ -393,10 +392,12 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
                 <Button onClick={openCreate} data-testid="badge-new">
                   {a.newBadge}
                 </Button>
-                <Button variant="secondary" onClick={() => setAwardOpen(true)} data-testid="badge-award">
-                  {a.awardTitle}
-                </Button>
               </>
+            )}
+            {canAwardBadges && (
+              <Button variant="secondary" onClick={() => setAwardOpen(true)} data-testid="badge-award">
+                {a.awardTitle}
+              </Button>
             )}
           </div>
           {syncResult && (
@@ -507,113 +508,85 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
           {pfStudent === "none" ? (
             <p className="text-muted-foreground text-sm">{a.pickStudentFirst}</p>
           ) : (
-            <>
-              {canPortfolio && (
-                <Card data-testid="portfolio-add">
-                  <CardContent className="grid gap-3 pt-6 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label>{a.kind}</Label>
-                      <Select value={pfForm.kind} onValueChange={(v) => setPfForm({ ...pfForm, kind: v })}>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {KINDS.map((k) => (
-                            <SelectItem key={k} value={k}>
-                              {(ach.kindLabels as Record<string, string>)[k] ?? k}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label>{a.date}</Label>
-                      <Input type="date" value={pfForm.date} onChange={(e) => setPfForm({ ...pfForm, date: e.target.value })} />
-                    </div>
-                    <div className="space-y-1">
-                      <Label>{a.itemTitle}</Label>
-                      <Input value={pfForm.title} onChange={(e) => setPfForm({ ...pfForm, title: e.target.value })} />
-                    </div>
-                    <div className="space-y-1">
-                      <Label>{a.itemTitleAr}</Label>
-                      <Input dir="rtl" value={pfForm.titleAr} onChange={(e) => setPfForm({ ...pfForm, titleAr: e.target.value })} />
-                    </div>
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label>{a.itemDesc}</Label>
-                      <Textarea rows={2} value={pfForm.description} onChange={(e) => setPfForm({ ...pfForm, description: e.target.value })} />
-                    </div>
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label>{a.itemDescAr}</Label>
-                      <Textarea rows={2} dir="rtl" value={pfForm.descriptionAr} onChange={(e) => setPfForm({ ...pfForm, descriptionAr: e.target.value })} />
-                    </div>
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label htmlFor="pf-file">{a.file}</Label>
-                      <Input
-                        id="pf-file"
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt"
-                        onChange={(e) => setPfFile(e.target.files?.[0] ?? null)}
-                        data-testid="portfolio-file-input"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Button onClick={addPortfolioItem} disabled={!pfForm.title.trim() || !pfForm.date} data-testid="portfolio-add-button">
-                        {a.add}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              <Card data-testid="portfolio-items">
-                <CardContent className="pt-6">
-                  {pfLoading ? (
-                    <p className="text-muted-foreground py-6 text-center text-sm">…</p>
-                  ) : items.length === 0 ? (
-                    <p className="text-muted-foreground py-6 text-center text-sm">{a.portfolioEmpty}</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {items.map((item) => (
-                        <div key={item.id} className="border-b pb-3 last:border-0 last:pb-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline" className="text-xs font-normal">
-                              {(ach.kindLabels as Record<string, string>)[item.kind] ?? item.kind}
-                            </Badge>
-                            <span className="text-sm font-medium">{pick(item.title, item.titleAr)}</span>
-                            <span className="text-muted-foreground text-xs" dir="ltr">
-                              {item.date.slice(0, 10)}
-                            </span>
-                            {canPortfolio && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive"
-                                onClick={() => confirm({ title: a.itemDeleteConfirm, onConfirm: () => deletePortfolioItem(item.id) })}
-                              >
-                                {a.delete}
-                              </Button>
-                            )}
-                          </div>
-                          {pick(item.description ?? "", item.descriptionAr) && (
-                            <p className="text-muted-foreground mt-1 text-sm">{pick(item.description ?? "", item.descriptionAr)}</p>
-                          )}
-                          {item.hasFile && (
-                            <a
-                              className="text-primary mt-1 inline-block text-xs underline underline-offset-2"
-                              href={`/api/v1/students/${pfStudent}/portfolio/${item.id}/file`}
-                              target="_blank"
-                              rel="noreferrer"
+            <Card data-testid="portfolio-items">
+              <CardContent className="pt-6">
+                {pfLoading ? (
+                  <p className="text-muted-foreground py-6 text-center text-sm">…</p>
+                ) : items.length === 0 ? (
+                  <p className="text-muted-foreground py-6 text-center text-sm">{a.portfolioEmpty}</p>
+                ) : (
+                  <div className="space-y-3">
+                    {items.map((item) => (
+                      <div key={item.id} className="border-b pb-3 last:border-0 last:pb-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="text-xs font-normal">
+                            {(ach.kindLabels as Record<string, string>)[item.kind] ?? item.kind}
+                          </Badge>
+                          <span className="text-sm font-medium">{pick(item.title, item.titleAr)}</span>
+                          <span className="text-muted-foreground text-xs" dir="ltr">
+                            {item.date.slice(0, 10)}
+                          </span>
+                          {canDeletePortfolio && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive"
+                              onClick={() => confirm({ title: a.itemDeleteConfirm, onConfirm: () => deletePortfolioItem(item.id) })}
                             >
-                              {item.fileName ?? ach.openLink}
-                            </a>
+                              {a.delete}
+                            </Button>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </>
+                        {pick(item.description ?? "", item.descriptionAr) && (
+                          <p className="text-muted-foreground mt-1 text-sm">{pick(item.description ?? "", item.descriptionAr)}</p>
+                        )}
+                        {item.hasFile && (
+                          <a
+                            className="text-primary mt-1 inline-block text-xs underline underline-offset-2"
+                            href={`/api/v1/students/${pfStudent}/portfolio/${item.id}/file`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {item.fileName ?? ach.openLink}
+                          </a>
+                        )}
+
+                        {/* D3 — the comments with who wrote them and when, and a
+                            box to add one (a portal admin may comment). */}
+                        {(item.comments?.length ?? 0) > 0 && (
+                          <div className="mt-2 space-y-1" data-testid={`portfolio-comments-${item.id}`}>
+                            {item.comments!.map((c) => (
+                              <p key={c.id} className="text-muted-foreground text-xs">
+                                <span className="font-medium">{pick(c.authorName, c.authorNameAr)}</span>{" "}
+                                <span dir="ltr">· {c.createdAt.slice(0, 10)}</span> — {c.body}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                        <div className="mt-2 flex items-center gap-2">
+                          <Input
+                            value={pfComment[item.id] ?? ""}
+                            onChange={(e) => setPfComment((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                            placeholder={a.commentPlaceholder}
+                            className="h-8 text-xs"
+                            data-testid={`portfolio-comment-input-${item.id}`}
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!(pfComment[item.id] ?? "").trim()}
+                            onClick={() => postPortfolioComment(item.id)}
+                            data-testid={`portfolio-comment-send-${item.id}`}
+                          >
+                            {a.commentSend}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
         </TabsContent>
       </Tabs>
@@ -772,7 +745,7 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
                   {pick(students.find((s) => s.id === awardStudent)?.fullName ?? "", students.find((s) => s.id === awardStudent)?.fullNameAr)}
                 </p>
                 {held.map((h) => (
-                  <div key={h.id} className="flex items-center gap-2 text-sm">
+                  <div key={h.id} className="flex items-center gap-2 text-sm" data-testid={`badge-held-${h.badge.id}`}>
                     <span aria-hidden>{h.badge.icon}</span>
                     <span className="font-medium">{pick(h.badge.name, h.badge.nameAr)}</span>
                     <span className="text-muted-foreground text-xs" dir="ltr">

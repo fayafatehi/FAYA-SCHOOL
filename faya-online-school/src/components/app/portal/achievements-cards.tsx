@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { PortalSection, PortalEmpty, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
 import { postForm } from "@/components/app/portal/student-shared"
+import { apiRequest } from "@/components/app/api-client"
+import { useConfirm } from "@/components/app/confirm"
 import { Badge } from "@/components/ui/badge"
 
 interface AchievementBadge {
@@ -26,6 +28,14 @@ interface AchievementBadge {
   color: string
 }
 
+interface AchievementComment {
+  id: string
+  body: string
+  createdAt: string
+  authorName: string
+  authorNameAr: string | null
+}
+
 interface AchievementPortfolioItem {
   id: string
   kind: string
@@ -36,6 +46,9 @@ interface AchievementPortfolioItem {
   fileName: string | null
   hasFile: boolean
   date: string
+  // D3 — a student may change/delete what THEY added; a parent never.
+  canModify: boolean
+  comments: AchievementComment[]
 }
 
 interface AchievementsPayload {
@@ -62,7 +75,9 @@ function formatDate(iso: string, locale: string): string {
  * FUT-09: the badge shelf and the digital portfolio for the student and
  * parent portals. One fetch of the role-scoped /api/v1/assistant/achievements
  * feeds both sections; for a parent the two cards repeat per child, exactly
- * like the study coach card does.
+ * like the study coach card does. D3 — both roles see the comments on every
+ * item with who wrote them and when; the student gets Edit and Delete for
+ * what THEY added, and Delete asks first.
  */
 export function AchievementsCards() {
   const resource = usePortalResource<AchievementsPayload>(() => loadJson<AchievementsPayload>("/api/v1/assistant/achievements"))
@@ -98,10 +113,13 @@ function StudentAchievements({
   const t = useT()
   const { locale } = useLocale()
   const a = t.achievements
+  const { confirm, confirmDialog } = useConfirm()
   const [title, setTitle] = useState("")
   const [note, setNote] = useState("")
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState({ title: "", description: "", date: "" })
   const formRef = useRef<HTMLDivElement>(null)
 
   const label = pick(locale, student.fullName, student.fullNameAr)
@@ -130,6 +148,41 @@ function StudentAchievements({
     }
   }
 
+  function startEdit(item: AchievementPortfolioItem) {
+    setEditingId(item.id)
+    setEditForm({ title: item.title, description: item.description ?? "", date: item.date.slice(0, 10) })
+  }
+
+  async function saveEdit() {
+    if (!editingId || !editForm.title.trim()) return
+    setBusy(true)
+    try {
+      await apiRequest(`/api/v1/students/${student.studentId}/portfolio/${editingId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ title: editForm.title.trim(), description: editForm.description.trim() || null, date: editForm.date }),
+      })
+      toast.success(t.common.saved)
+      setEditingId(null)
+      refetch()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteItem(itemId: string) {
+    setBusy(true)
+    try {
+      await apiRequest(`/api/v1/students/${student.studentId}/portfolio/${itemId}`, { method: "DELETE" })
+      toast.success(t.common.saved)
+      refetch()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="space-y-3" data-testid={`achievements-${student.studentId}`}>
@@ -169,24 +222,75 @@ function StudentAchievements({
               ) : (
                 <div className="space-y-3" data-testid="portfolio-list">
                   {student.portfolio.map((item) => (
-                    <div key={item.id} className="border-b pb-3 last:border-0 last:pb-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="text-xs font-normal">{(a.kindLabels as Record<string, string>)[item.kind] ?? item.kind}</Badge>
-                        <span className="text-sm font-medium">{pick(locale, item.title, item.titleAr)}</span>
-                        <span className="text-muted-foreground text-xs" dir="ltr">{formatDate(item.date, locale)}</span>
-                      </div>
-                      {pick(locale, item.description ?? "", item.descriptionAr) && (
-                        <p className="text-muted-foreground mt-1 text-sm">{pick(locale, item.description ?? "", item.descriptionAr)}</p>
-                      )}
-                      {item.hasFile && (
-                        <a
-                          className="text-primary mt-1 inline-block text-xs underline underline-offset-2"
-                          href={`/api/v1/students/${student.studentId}/portfolio/${item.id}/file`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {item.fileName ?? a.openLink}
-                        </a>
+                    <div key={item.id} className="border-b pb-3 last:border-0 last:pb-0" data-testid={`portfolio-item-${item.id}`}>
+                      {editingId === item.id ? (
+                        <div className="space-y-2" data-testid="portfolio-edit-form">
+                          <div className="space-y-1">
+                            <Label htmlFor={`pf-edit-title-${item.id}`}>{a.editTitle}</Label>
+                            <Input id={`pf-edit-title-${item.id}`} value={editForm.title} onChange={(e) => setEditForm({ ...editForm, title: e.target.value })} data-testid="portfolio-edit-title" />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`pf-edit-desc-${item.id}`}>{a.editDescription}</Label>
+                            <Textarea id={`pf-edit-desc-${item.id}`} rows={2} value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} data-testid="portfolio-edit-description" />
+                          </div>
+                          <div className="flex gap-2">
+                            <Button size="sm" onClick={saveEdit} disabled={busy || !editForm.title.trim()} data-testid="portfolio-edit-save">
+                              {a.saveItem}
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setEditingId(null)}>
+                              {a.cancelEdit}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline" className="text-xs font-normal">{(a.kindLabels as Record<string, string>)[item.kind] ?? item.kind}</Badge>
+                            <span className="text-sm font-medium">{pick(locale, item.title, item.titleAr)}</span>
+                            <span className="text-muted-foreground text-xs" dir="ltr">{formatDate(item.date, locale)}</span>
+                            {isStudent && item.canModify && (
+                              <div className="flex items-center gap-1" data-testid="portfolio-item-actions">
+                                <Button variant="ghost" size="sm" onClick={() => startEdit(item)} data-testid="portfolio-edit">
+                                  {a.editItem}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-destructive"
+                                  onClick={() => confirm({ title: a.deleteItemConfirm, onConfirm: () => deleteItem(item.id) })}
+                                  data-testid="portfolio-delete"
+                                >
+                                  {a.deleteItem}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                          {pick(locale, item.description ?? "", item.descriptionAr) && (
+                            <p className="text-muted-foreground mt-1 text-sm">{pick(locale, item.description ?? "", item.descriptionAr)}</p>
+                          )}
+                          {item.hasFile && (
+                            <a
+                              className="text-primary mt-1 inline-block text-xs underline underline-offset-2"
+                              href={`/api/v1/students/${student.studentId}/portfolio/${item.id}/file`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {item.fileName ?? a.openLink}
+                            </a>
+                          )}
+                          {/* D3 — the comments, with who wrote them and when. */}
+                          {item.comments.length > 0 && (
+                            <div className="mt-2 space-y-1" data-testid={`portfolio-comments-${item.id}`}>
+                              <p className="text-muted-foreground text-xs font-medium">{a.commentsTitle}</p>
+                              {item.comments.map((c) => (
+                                <p key={c.id} className="text-muted-foreground text-xs">
+                                  <span className="font-medium">{pick(locale, c.authorName, c.authorNameAr)}</span>{" "}
+                                  <span dir="ltr">· {formatDate(c.createdAt, locale)}</span> — {c.body}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   ))}
@@ -217,6 +321,7 @@ function StudentAchievements({
           </div>
         </PortalSection>
       )}
+      {confirmDialog}
     </div>
   )
 }

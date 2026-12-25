@@ -4,7 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hasPortalAdminRole, getTeacherClassRoomIds } from "@/lib/portal"
-import { canReadStudent, studentAccess } from "@/lib/student-access"
+import { portfolioRights } from "@/lib/portfolio-access"
 
 // C4: a badge given by hand NEEDS a reason.
 const awardSchema = z.object({
@@ -14,8 +14,12 @@ const awardSchema = z.object({
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** GET /api/v1/students/[id]/badges — a student's earned badges (students:read:
- * staff see everyone, students themselves, parents their children). */
+/** GET /api/v1/students/[id]/badges — a student's earned badges. D3: reading
+ * badges follows the SAME rule as reading the portfolio
+ * (src/lib/portfolio-access.ts): the student themselves, approved guardians,
+ * teachers of the student's CURRENT class and portal admins. Staff who merely
+ * hold students:read — an accountant, a librarian, an admissions officer, a
+ * teacher of another class — are refused, exactly like the portfolio. */
 export async function GET(req: Request, ctx: Ctx) {
   return handle(async () => {
     const g = await guard(req)
@@ -24,9 +28,9 @@ export async function GET(req: Request, ctx: Ctx) {
 
     const student = await db.student.findUnique({ where: { id }, select: { id: true } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
-    // studentAccess gives staff with students:read everyone, students
-    // themselves and parents their children — everyone else nothing.
-    if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
+
+    const rights = await portfolioRights(g.session, id)
+    if (!rights.allowed || !rights.canRead) return fail("FORBIDDEN", "Not your portfolio", 403)
 
     const badges = await db.studentBadge.findMany({
       where: { studentId: id, revokedAt: null },

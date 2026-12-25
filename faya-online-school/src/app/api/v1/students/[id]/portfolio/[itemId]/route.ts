@@ -1,3 +1,6 @@
+import { unlink } from "fs/promises"
+import path from "path"
+
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
@@ -15,6 +18,11 @@ const updateSchema = z.object({
   descriptionAr: z.string().trim().max(2000).nullable().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 })
+
+// Same safe-name rule as the file download route: only names THIS upload flow
+// generated (pf-<ts>-<rand>.<ext>) inside .data/uploads may ever be touched.
+const UPLOAD_ROOT = path.join(process.cwd(), ".data", "uploads")
+const SAFE_NAME = /^pf-[0-9a-z-]+\.[a-z0-9]{1,8}$/
 
 type Ctx = { params: Promise<{ id: string; itemId: string }> }
 
@@ -67,7 +75,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
     const student = await db.student.findUnique({ where: { id }, select: { id: true } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
-    const item = await db.portfolioItem.findUnique({ where: { id: itemId }, select: { id: true, studentId: true, createdById: true, title: true } })
+    const item = await db.portfolioItem.findUnique({
+      where: { id: itemId },
+      select: { id: true, studentId: true, createdById: true, title: true, fileUrl: true },
+    })
     if (!item || item.studentId !== id) return fail("NOT_FOUND", "Portfolio item not found", 404)
 
     const rights = await portfolioRights(g.session, id)
@@ -75,6 +86,18 @@ export async function DELETE(req: Request, ctx: Ctx) {
     if (!mayDelete) return fail("FORBIDDEN", "You can only delete items you added yourself", 403)
 
     await db.portfolioItem.delete({ where: { id: itemId } })
+
+    // D3 — the stored file goes with the item, but ONLY when the reference
+    // passes the same safe-name check the download route uses. A file that is
+    // already gone (or a reference that never was a safe pf- name) never
+    // blocks the delete.
+    if (item.fileUrl) {
+      const base = path.basename(item.fileUrl)
+      if (SAFE_NAME.test(base) && path.resolve(item.fileUrl) === path.join(UPLOAD_ROOT, base)) {
+        await unlink(path.join(UPLOAD_ROOT, base)).catch(() => {})
+      }
+    }
+
     await logAudit({ userId: g.session.sub, action: "DELETE", entity: "PortfolioItem", entityId: itemId, meta: { studentId: id, title: item.title }, ip: getClientIp(req) })
     return ok({ deleted: true })
   })

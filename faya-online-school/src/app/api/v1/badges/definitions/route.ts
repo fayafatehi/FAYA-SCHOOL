@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { BADGE_RULES } from "@/lib/badges"
+import { hasPortalAdminRole } from "@/lib/portal"
 
 const createSchema = z.object({
   code: z.string().trim().min(2).max(40).regex(/^[A-Z0-9_]+$/, "code must be UPPER_SNAKE_CASE"),
@@ -19,15 +20,18 @@ const createSchema = z.object({
 })
 
 /** GET /api/v1/badges/definitions — the badge catalog with the number of
- * holders. STAFF ONLY: families (students and parents) must not see the
- * definitions or how many students hold each badge; they see their own
- * student's badges through the family endpoints instead. */
+ * holders. D3: portal admins and TEACHERS may list the definitions — a
+ * teacher gives badges by hand and needs the catalog, and a teacher who is
+ * ALSO a parent used to be refused because the old rule banned everyone with
+ * the PARENT role. Everyone else — families (students, parents) and other
+ * staff — is refused; families see their own student's badges through the
+ * family endpoints instead. */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req)
     if (isGuardFailure(g)) return g.response
-    if (g.session.roles.includes("STUDENT") || g.session.roles.includes("PARENT")) {
-      return fail("FORBIDDEN", "Families cannot list badge definitions", 403)
+    if (!hasPortalAdminRole(g.session.roles) && !g.session.roles.includes("TEACHER")) {
+      return fail("FORBIDDEN", "Only portal admins and teachers can list badge definitions", 403)
     }
 
     const definitions = await db.badgeDefinition.findMany({

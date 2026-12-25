@@ -36,6 +36,7 @@ export async function GET(req: Request) {
     }
 
     const ids = targets.map((t) => t.studentId)
+    const isParent = g.session.roles.includes("PARENT")
     const [badges, portfolio] = await Promise.all([
       db.studentBadge.findMany({
         where: { studentId: { in: ids }, revokedAt: null },
@@ -48,12 +49,19 @@ export async function GET(req: Request) {
       db.portfolioItem.findMany({
         where: { studentId: { in: ids } },
         orderBy: { date: "desc" },
-        select: { studentId: true, id: true, kind: true, title: true, titleAr: true, description: true, descriptionAr: true, fileName: true, fileUrl: true, date: true },
+        select: {
+          studentId: true, id: true, kind: true, title: true, titleAr: true, description: true, descriptionAr: true,
+          fileName: true, fileUrl: true, date: true, createdById: true,
+          // D3 — students and parents see the comments on every item, with
+          // who wrote them and when. The screen renders them; a parent can
+          // never modify an item, a student only what they added themselves.
+          comments: { orderBy: { createdAt: "asc" }, select: { id: true, body: true, createdAt: true, author: { select: { fullName: true, fullNameAr: true } } } },
+        },
       }),
     ])
 
     return ok({
-      role: g.session.roles.includes("PARENT") ? "PARENT" : "STUDENT",
+      role: isParent ? "PARENT" : "STUDENT",
       students: targets.map((t) => ({
         studentId: t.studentId,
         fullName: t.fullName,
@@ -82,6 +90,15 @@ export async function GET(req: Request) {
           fileName: p.fileName,
           hasFile: p.fileUrl !== null,
           date: p.date,
+          // Only what the viewer added themselves — for a parent always false.
+          canModify: !isParent && p.createdById === g.session.sub,
+          comments: p.comments.map((c) => ({
+            id: c.id,
+            body: c.body,
+            createdAt: c.createdAt,
+            authorName: c.author.fullName,
+            authorNameAr: c.author.fullNameAr,
+          })),
         })),
       })),
     })
