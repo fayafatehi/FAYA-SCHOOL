@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
+import { postForm } from "@/components/app/portal/student-shared"
 import { useConfirm } from "@/components/app/confirm"
 import { toast } from "sonner"
 
@@ -56,7 +57,9 @@ interface PortfolioItem {
   titleAr: string | null
   description: string | null
   descriptionAr: string | null
-  url: string | null
+  fileName: string | null
+  hasFile: boolean
+  canModify: boolean
   date: string
   createdByName?: string | null
   createdByNameAr?: string | null
@@ -282,7 +285,8 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
   const [pfStudents, setPfStudents] = useState<{ id: string; fullName: string; fullNameAr: string | null; studentNo: string }[]>([])
   const [items, setItems] = useState<PortfolioItem[]>([])
   const [pfLoading, setPfLoading] = useState(false)
-  const [pfForm, setPfForm] = useState({ kind: "PROJECT", title: "", titleAr: "", description: "", descriptionAr: "", url: "", date: "" })
+  const [pfForm, setPfForm] = useState({ kind: "PROJECT", title: "", titleAr: "", description: "", descriptionAr: "", date: "" })
+  const [pfFile, setPfFile] = useState<File | null>(null)
   const [pfClassesLoaded, setPfClassesLoaded] = useState(false)
 
   useEffect(() => {
@@ -333,20 +337,21 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
   const addPortfolioItem = async () => {
     if (pfStudent === "none") return
     try {
-      await apiRequest(`/api/v1/students/${pfStudent}/portfolio`, {
-        method: "POST",
-        body: JSON.stringify({
-          kind: pfForm.kind,
-          title: pfForm.title.trim(),
-          titleAr: pfForm.titleAr.trim() || undefined,
-          description: pfForm.description.trim() || undefined,
-          descriptionAr: pfForm.descriptionAr.trim() || undefined,
-          url: pfForm.url.trim() || undefined,
-          date: pfForm.date,
-        }),
-      })
+      // C5: the item carries an optional FILE (same types and 10 MB limit as
+      // homework) — multipart, server-made stored name, never a free link.
+      const form = new FormData()
+      form.set("kind", pfForm.kind)
+      form.set("title", pfForm.title.trim())
+      if (pfForm.titleAr.trim()) form.set("titleAr", pfForm.titleAr.trim())
+      if (pfForm.description.trim()) form.set("description", pfForm.description.trim())
+      if (pfForm.descriptionAr.trim()) form.set("descriptionAr", pfForm.descriptionAr.trim())
+      form.set("date", pfForm.date)
+      if (pfFile && pfFile.size > 0) form.set("file", pfFile)
+      // apiRequest forces a JSON content-type — multipart goes through postForm.
+      await postForm(`/api/v1/students/${pfStudent}/portfolio`, form)
       toast.success(t.common.saved)
-      setPfForm({ kind: pfForm.kind, title: "", titleAr: "", description: "", descriptionAr: "", url: "", date: pfForm.date })
+      setPfForm({ kind: pfForm.kind, title: "", titleAr: "", description: "", descriptionAr: "", date: pfForm.date })
+      setPfFile(null)
       loadPortfolio(pfStudent)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
@@ -542,8 +547,14 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
                       <Textarea rows={2} dir="rtl" value={pfForm.descriptionAr} onChange={(e) => setPfForm({ ...pfForm, descriptionAr: e.target.value })} />
                     </div>
                     <div className="space-y-1 sm:col-span-2">
-                      <Label>{a.url}</Label>
-                      <Input dir="ltr" value={pfForm.url} onChange={(e) => setPfForm({ ...pfForm, url: e.target.value })} placeholder="https://" />
+                      <Label htmlFor="pf-file">{a.file}</Label>
+                      <Input
+                        id="pf-file"
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt"
+                        onChange={(e) => setPfFile(e.target.files?.[0] ?? null)}
+                        data-testid="portfolio-file-input"
+                      />
                     </div>
                     <div className="sm:col-span-2">
                       <Button onClick={addPortfolioItem} disabled={!pfForm.title.trim() || !pfForm.date} data-testid="portfolio-add-button">
@@ -586,9 +597,14 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
                           {pick(item.description ?? "", item.descriptionAr) && (
                             <p className="text-muted-foreground mt-1 text-sm">{pick(item.description ?? "", item.descriptionAr)}</p>
                           )}
-                          {item.url && (
-                            <a className="text-primary mt-1 inline-block text-xs underline underline-offset-2" href={item.url} target="_blank" rel="noreferrer">
-                              {ach.openLink}
+                          {item.hasFile && (
+                            <a
+                              className="text-primary mt-1 inline-block text-xs underline underline-offset-2"
+                              href={`/api/v1/students/${pfStudent}/portfolio/${item.id}/file`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {item.fileName ?? ach.openLink}
                             </a>
                           )}
                         </div>
