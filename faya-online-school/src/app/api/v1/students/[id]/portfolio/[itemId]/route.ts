@@ -7,6 +7,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { portfolioRights } from "@/lib/portfolio-access"
+import { dateString } from "@/lib/validation"
 
 const KINDS = ["PROJECT", "ARTWORK", "COMPETITION", "CERTIFICATE", "READING", "OTHER"] as const
 
@@ -16,7 +17,8 @@ const updateSchema = z.object({
   titleAr: z.string().trim().max(120).nullable().optional(),
   description: z.string().trim().max(2000).nullable().optional(),
   descriptionAr: z.string().trim().max(2000).nullable().optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // D4 — only dates that exist (31 February no longer becomes 3 March).
+  date: dateString.optional(),
 })
 
 // Same safe-name rule as the file download route: only names THIS upload flow

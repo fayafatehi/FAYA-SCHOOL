@@ -170,8 +170,20 @@ export async function attendanceAnalytics(period: AttendancePeriod, classRoomIds
   const [sessions, prevSessions, classes] = await Promise.all([
     loadSessions(period, scope),
     loadSessions(prev, scope),
+    // D4 — the table lists the ACTIVE year's classes; an older class appears
+    // only when it actually held a SUBMITTED session inside the chosen days.
     db.classRoom.findMany({
-      where: scope ? { id: { in: scope } } : {},
+      where: {
+        ...(scope ? { id: { in: scope } } : {}),
+        OR: [
+          { academicYear: { isActive: true } },
+          {
+            attendanceSessions: {
+              some: { status: "SUBMITTED", date: { gte: localDay(period.from), lt: localDay(period.to, 1) } },
+            },
+          },
+        ],
+      },
       select: { id: true, name: true, nameAr: true },
     }),
   ])

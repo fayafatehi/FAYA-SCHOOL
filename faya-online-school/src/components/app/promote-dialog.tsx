@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { GraduationCap, Wand2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -98,7 +98,14 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       .catch((err) => toast.error(err instanceof Error ? err.message : t.common.errorGeneric))
   }, [open, years.length, t.common.errorGeneric])
 
+  // D4 — a request token per side: when the year changes while a class list
+  // is still in flight, the OLD answer must be ignored (a stale answer once
+  // filled the list with classes of a year that is no longer chosen).
+  const sourceLoadToken = useRef(0)
+  const targetLoadToken = useRef(0)
+
   const loadClasses = useCallback(async (yearId: string, which: "source" | "target") => {
+    const token = which === "source" ? ++sourceLoadToken.current : ++targetLoadToken.current
     const clear = () => {
       if (which === "source") {
         setSourceClasses([])
@@ -114,6 +121,10 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
     if (!yearId) return
     try {
       const rows = await apiRequest<ClassesResponse[]>(`/api/v1/classes?yearId=${yearId}`)
+      // A newer load superseded this one — the answer is for a year that is
+      // no longer chosen, so drop it entirely.
+      const current = which === "source" ? sourceLoadToken.current : targetLoadToken.current
+      if (token !== current) return
       const mapped = rows.map((c) => ({
         id: c.id,
         name: c.name,
@@ -129,7 +140,8 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
         setTargetClassesYear(yearId)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      const current = which === "source" ? sourceLoadToken.current : targetLoadToken.current
+      if (token === current) toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     }
   }, [t.common.errorGeneric])
 

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PortalSection, PortalEmpty, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
-import { useT } from "@/components/app/locale-provider"
+import { useT, useLocale } from "@/components/app/locale-provider"
+import { useConfirm } from "@/components/app/confirm"
 
 interface ClassSubjectPair {
   id: string
@@ -57,6 +58,9 @@ function today(): string {
 export function TeacherLessonPlansCard() {
   const t = useT()
   const lp = t.teacherLessonPlans
+  const { locale } = useLocale()
+  const { confirm, confirmDialog } = useConfirm()
+  const pickName = (en: string, ar: string | null | undefined) => (locale === "ar" && ar ? ar : en)
 
   const [pairId, setPairId] = useState<string>("")
   const [date, setDate] = useState<string>(today())
@@ -103,24 +107,38 @@ export function TeacherLessonPlansCard() {
   }
 
   async function save() {
-    if (!pair) return
     setBusy(true)
     setError(null)
     setMessage(null)
     try {
       const editing = editingId !== null
+      // D4 — when a plan is being edited, its class and subject come from the
+      // plan itself (editingClassSubject): the picker may be empty, and Edit
+      // followed by Update used to do nothing unless a pair was picked first.
+      const activePair =
+        editing
+          ? editingClassSubject
+          : pair
+            ? { classRoomId: pair.classRoom.id, subjectId: pair.subject.id }
+            : null
+      if (!activePair) return
       const res = await fetch(editing ? `/api/v1/lesson-plans/${editingId}` : "/api/v1/lesson-plans", {
         method: editing ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           editing
             ? { goals: fields.goals, steps: fields.steps, materials: fields.materials || null, homework: fields.homework || null, notes: fields.notes || null }
-            : { classRoomId: pair.classRoom.id, subjectId: pair.subject.id, date, ...fields, materials: fields.materials || undefined, homework: fields.homework || undefined, notes: fields.notes || undefined }
+            : { classRoomId: activePair.classRoomId, subjectId: activePair.subjectId, date, ...fields, materials: fields.materials || undefined, homework: fields.homework || undefined, notes: fields.notes || undefined }
         ),
       })
       const json = await res.json()
       if (json?.error?.code === "NOT_TEACHING") {
         setError(lp.notTeaching)
+        return
+      }
+      // D4 — a plan for that day already exists: say it in plain words.
+      if (json?.error?.code === "PLAN_EXISTS") {
+        setError(lp.planExists)
         return
       }
       if (!res.ok || !json?.ok) throw new Error(json?.error?.message ?? "save failed")
@@ -185,7 +203,7 @@ export function TeacherLessonPlansCard() {
               <SelectContent>
                 {pairs.map((p) => (
                   <SelectItem key={p.id} value={`${p.classRoom.id}/${p.subject.id}`}>
-                    {`${p.classRoom.name} — ${p.subject.name}`}
+                    {`${pickName(p.classRoom.name, p.classRoom.nameAr)} — ${pickName(p.subject.name, p.subject.nameAr)}`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -285,13 +303,19 @@ export function TeacherLessonPlansCard() {
                     <span className="font-medium" dir="ltr">
                       {String(plan.date).slice(0, 10)}
                     </span>{" "}
-                    — {plan.classRoom.name} — {plan.subject.name}: {plan.goals.slice(0, 60)}
+                    — {pickName(plan.classRoom.name, plan.classRoom.nameAr)} — {pickName(plan.subject.name, plan.subject.nameAr)}: {plan.goals.slice(0, 60)}
                   </span>
                   <span className="flex gap-1">
                     <Button size="sm" variant="outline" onClick={() => editPlan(plan)} disabled={busy} data-testid={`lesson-plans-edit-${plan.id}`}>
                       {lp.edit}
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => deletePlan(plan.id)} disabled={busy} data-testid={`lesson-plans-delete-${plan.id}`}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => confirm({ title: lp.deleteConfirm, onConfirm: () => deletePlan(plan.id) })}
+                      disabled={busy}
+                      data-testid={`lesson-plans-delete-${plan.id}`}
+                    >
                       {lp.delete}
                     </Button>
                   </span>
@@ -301,6 +325,7 @@ export function TeacherLessonPlansCard() {
           )}
         </div>
       </div>
+      {confirmDialog}
     </PortalSection>
   )
 }

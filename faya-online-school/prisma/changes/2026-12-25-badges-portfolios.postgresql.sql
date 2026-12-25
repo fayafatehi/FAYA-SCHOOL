@@ -95,4 +95,4 @@ CREATE TABLE "PortfolioComment" (
 
 CREATE INDEX "PortfolioComment_itemId_idx" ON "PortfolioComment"("itemId");
 ALTER TABLE "PortfolioComment" ADD CONSTRAINT "PortfolioComment_itemId_fkey" FOREIGN KEY ("itemId") REFERENCES "PortfolioItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "PortfolioComment" ADD CONSTRAINT "PortfolioComment_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "PortfolioComment" ADD CONSTRAINT "PortfolioComment_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

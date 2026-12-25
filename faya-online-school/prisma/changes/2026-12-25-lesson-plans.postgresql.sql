@@ -21,10 +21,10 @@ CREATE TABLE "LessonPlan" (
     CONSTRAINT "LessonPlan_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "LessonPlan_classRoomId_subjectId_date_key" ON "LessonPlan"("classRoomId", "subjectId", "date");
+CREATE UNIQUE INDEX "LessonPlan_classRoomId_subjectId_date_teacherId_key" ON "LessonPlan"("classRoomId", "subjectId", "date", "teacherId");
 CREATE INDEX "LessonPlan_teacherId_date_idx" ON "LessonPlan"("teacherId", "date");
 
-ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_school_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_classRoom_fkey" FOREIGN KEY ("classRoomId") REFERENCES "ClassRoom"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_subject_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_teacher_fkey" FOREIGN KEY ("teacherId") REFERENCES "Employee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_classRoomId_fkey" FOREIGN KEY ("classRoomId") REFERENCES "ClassRoom"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_subjectId_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LessonPlan" ADD CONSTRAINT "LessonPlan_teacherId_fkey" FOREIGN KEY ("teacherId") REFERENCES "Employee"("id") ON DELETE CASCADE ON UPDATE CASCADE;

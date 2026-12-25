@@ -16,12 +16,13 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { hasPortalAdminRole, getTeacherEmployee } from "@/lib/portal"
 import { logAudit, getClientIp } from "@/lib/audit"
-
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD")
+import { dateString } from "@/lib/validation"
 
 const createSchema = z.object({
   classRoomId: z.string().min(1),
   subjectId: z.string().min(1),
+  // D4 — only dates that exist: 2026-13-45 and 31 February answer 422 instead
+  // of 500 or silently rolling over to the next month.
   date: dateString,
   goals: z.string().min(1).max(20_000),
   steps: z.string().min(1).max(20_000),
@@ -48,7 +49,16 @@ export async function GET(req: Request) {
     }
 
     if (hasPortalAdminRole(g.session.roles)) {
+      // D4 — the admin read list filters by class and day (optional).
+      const url = new URL(req.url)
+      const classRoomId = url.searchParams.get("classRoomId") ?? ""
+      const date = url.searchParams.get("date") ?? ""
+      const where = {
+        ...(classRoomId ? { classRoomId } : {}),
+        ...(date ? { date: lessonDate(date) } : {}),
+      }
       const plans = await db.lessonPlan.findMany({
+        where,
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         select: {
           id: true, date: true, goals: true, steps: true, materials: true, homework: true, notes: true,
@@ -100,29 +110,38 @@ export async function POST(req: Request) {
     const school = await db.classRoom.findUnique({ where: { id: body.classRoomId }, select: { schoolId: true } })
     if (!school) return fail("NOT_FOUND", "Class not found", 404)
 
-    const plan = await db.lessonPlan.create({
-      data: {
-        schoolId: school.schoolId,
-        classRoomId: body.classRoomId,
-        subjectId: body.subjectId,
-        teacherId: employee.id,
-        date: lessonDate(body.date),
-        goals: body.goals,
-        steps: body.steps,
-        materials: body.materials ?? null,
-        homework: body.homework ?? null,
-        notes: body.notes ?? null,
-      },
-    })
+    try {
+      const plan = await db.lessonPlan.create({
+        data: {
+          schoolId: school.schoolId,
+          classRoomId: body.classRoomId,
+          subjectId: body.subjectId,
+          teacherId: employee.id,
+          date: lessonDate(body.date),
+          goals: body.goals,
+          steps: body.steps,
+          materials: body.materials ?? null,
+          homework: body.homework ?? null,
+          notes: body.notes ?? null,
+        },
+      })
 
-    await logAudit({
-      userId: g.session.sub,
-      action: "CREATE",
-      entity: "LessonPlan",
-      entityId: plan.id,
-      meta: { classRoomId: body.classRoomId, subjectId: body.subjectId, date: body.date },
-      ip: getClientIp(req),
-    })
-    return ok({ plan })
+      await logAudit({
+        userId: g.session.sub,
+        action: "CREATE",
+        entity: "LessonPlan",
+        entityId: plan.id,
+        meta: { classRoomId: body.classRoomId, subjectId: body.subjectId, date: body.date },
+        ip: getClientIp(req),
+      })
+      return ok({ plan })
+    } catch (err) {
+      // D4 — a plan for the same class, subject, day and teacher already
+      // exists: say so plainly instead of a generic duplicate error.
+      if ((err as { code?: string } | null)?.code === "P2002") {
+        return fail("PLAN_EXISTS", "A plan for this class, subject and day already exists — open it in the list to edit it.", 409)
+      }
+      throw err
+    }
   })
 }

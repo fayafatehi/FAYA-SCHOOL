@@ -22,5 +22,5 @@ CREATE TABLE "LessonPlan" (
     CONSTRAINT "LessonPlan_subject_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "LessonPlan_teacher_fkey" FOREIGN KEY ("teacherId") REFERENCES "Employee" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
-CREATE UNIQUE INDEX "LessonPlan_classRoomId_subjectId_date_key" ON "LessonPlan"("classRoomId", "subjectId", "date");
+CREATE UNIQUE INDEX "LessonPlan_classRoomId_subjectId_date_teacherId_key" ON "LessonPlan"("classRoomId", "subjectId", "date", "teacherId");
 CREATE INDEX "LessonPlan_teacherId_date_idx" ON "LessonPlan"("teacherId", "date");

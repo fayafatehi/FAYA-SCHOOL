@@ -793,7 +793,10 @@ model LessonPlan {
   subject   Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   teacher   Employee  @relation("LessonPlanTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
 
-  @@unique([classRoomId, subjectId, date])
+  // D4 — the day belongs to the CLASS-SUBJECT-TEACHER pair: a NEW teacher of
+  // the class can plan a day the OLD teacher planned, while the same teacher
+  // still cannot plan the same class-subject-day twice.
+  @@unique([classRoomId, subjectId, date, teacherId])
   @@index([teacherId, date])
 }
 
@@ -1732,7 +1735,7 @@ model PortfolioComment {
   createdAt DateTime @default(now())
 
   item   PortfolioItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  author User          @relation("PortfolioComments", fields: [authorId], references: [id])
+  author User          @relation("PortfolioComments", fields: [authorId], references: [id], onDelete: Restrict)
 
   @@index([itemId])
 }

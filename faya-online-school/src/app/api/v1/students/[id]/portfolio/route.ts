@@ -7,6 +7,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { portfolioRights } from "@/lib/portfolio-access"
+import { dateString } from "@/lib/validation"
 
 const KINDS = ["PROJECT", "ARTWORK", "COMPETITION", "CERTIFICATE", "READING", "OTHER"] as const
 
@@ -93,7 +94,9 @@ export async function POST(req: Request, ctx: Ctx) {
         titleAr: z.string().trim().max(120).optional(),
         description: z.string().trim().max(2000).optional(),
         descriptionAr: z.string().trim().max(2000).optional(),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        // D4 — only dates that exist: 2026-13-45 answers 422 and 31 February
+        // is no longer silently saved as 3 March.
+        date: dateString,
       })
       .safeParse({
         kind: kindRaw,

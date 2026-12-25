@@ -48,3 +48,7 @@ next-env.d.ts
 .zcode-site/
 .env
 !.env.example
+
+# uploaded files never go into git — only the seed's demo documents are tracked
+.data/uploads/*
+!.data/uploads/seed-doc-*.txt

@@ -8,6 +8,7 @@
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { hasPortalAdminRole, getTeacherEmployee } from "@/lib/portal"
 import { db } from "@/lib/prisma"
+import { dateString } from "@/lib/validation"
 
 export async function GET(req: Request) {
   return handle(async () => {
@@ -21,8 +22,10 @@ export async function GET(req: Request) {
     const classRoomId = url.searchParams.get("classRoomId") ?? ""
     const subjectId = url.searchParams.get("subjectId") ?? ""
     const date = url.searchParams.get("date") ?? ""
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !classRoomId || !subjectId) {
-      return fail("VALIDATION_ERROR", "classRoomId, subjectId and a YYYY-MM-DD date are required", 422)
+    // D4 — only dates that exist: 2026-13-45 answers 422, not a broken draft.
+    const parsedDate = dateString.safeParse(date)
+    if (!parsedDate.success || !classRoomId || !subjectId) {
+      return fail("VALIDATION_ERROR", "classRoomId, subjectId and a real YYYY-MM-DD date are required", 422)
     }
 
     const employee = await getTeacherEmployee(g.session.sub)
