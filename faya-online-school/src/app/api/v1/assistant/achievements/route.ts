@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     const ids = targets.map((t) => t.studentId)
     const [badges, portfolio] = await Promise.all([
       db.studentBadge.findMany({
-        where: { studentId: { in: ids } },
+        where: { studentId: { in: ids }, revokedAt: null },
         orderBy: { awardedAt: "desc" },
         select: {
           studentId: true, id: true, awardedAt: true, note: true, awardedById: true,
