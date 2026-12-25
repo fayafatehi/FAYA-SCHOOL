@@ -280,6 +280,7 @@ const en = {
     periods: "Lesson times",
     periodsHint: "earliest first",
     addPeriod: "Add a time",
+    timesOverlap: "Lesson times overlap or repeat — each time must start after the previous one ends",
     lessonsPerWeek: "Lessons a week",
     suggest: "Suggest",
     current: "Present timetable",

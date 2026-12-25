@@ -282,6 +282,7 @@ const ar: typeof en = {
     periods: "أوقات الحصص",
     periodsHint: "من الأبكر",
     addPeriod: "إضافة وقت",
+    timesOverlap: "أوقات الحصص تتداخل أو تتكرر — يجب أن يبدأ كل وقت بعد نهاية ما قبله",
     lessonsPerWeek: "حصص في الأسبوع",
     suggest: "اقترح",
     current: "الجدول الحالي",

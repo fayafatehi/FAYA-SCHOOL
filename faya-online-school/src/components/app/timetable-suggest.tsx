@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Wand2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -36,7 +36,17 @@ interface SlotRow {
   room: string | null
   subject: string
   subjectAr: string
+  classSubjectId: string
 }
+
+const hhmmToMinutes = (v: string): number => {
+  const [h, m] = v.split(":").map((x) => parseInt(x, 10))
+  if (Number.isNaN(h) || Number.isNaN(m)) return -1
+  return h * 60 + m
+}
+
+const minutesToHHmm = (v: number): string =>
+  `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`
 
 /**
  * FUT-08 part 1 — suggest a timetable by fixed rules for one or more
@@ -66,6 +76,31 @@ export function TimetableSuggest({
     { startTime: "09:50", endTime: "10:35" },
   ])
   const [lessons, setLessons] = useState<Record<string, string>>({})
+  // Room per subject, prefilled from the subject's present lessons so saving
+  // a suggestion keeps the rooms instead of erasing them.
+  const [rooms, setRooms] = useState<Record<string, string>>({})
+  const prefetchedClasses = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    for (const classRoomId of chosen) {
+      if (prefetchedClasses.current.has(classRoomId)) continue
+      prefetchedClasses.current.add(classRoomId)
+      apiRequest<{ items: SlotRow[] }>(`/api/v1/timetable?classRoomId=${classRoomId}`)
+        .then((data) => {
+          setRooms((prev) => {
+            const next = { ...prev }
+            for (const row of data.items) {
+              if (row.classSubjectId && row.room && next[row.classSubjectId] === undefined) {
+                next[row.classSubjectId] = row.room
+              }
+            }
+            return next
+          })
+        })
+        .catch(() => {
+          // Prefill is best-effort; the box stays editable.
+        })
+    }
+  }, [chosen])
   const [suggesting, setSuggesting] = useState(false)
   const [saving, setSaving] = useState(false)
   const { confirm, confirmDialog } = useConfirm()
@@ -94,6 +129,18 @@ export function TimetableSuggest({
 
   async function suggest() {
     if (chosen.size === 0) return
+    // Refuse overlapping or repeated lesson times before calling the API —
+    // sorted by start, every time must start at or after the latest end.
+    const sorted = [...periods].sort((a, b) => hhmmToMinutes(a.startTime) - hhmmToMinutes(b.startTime))
+    let latestEnd = -1
+    for (const p of sorted) {
+      const end = hhmmToMinutes(p.endTime)
+      if (end <= hhmmToMinutes(p.startTime) || (latestEnd >= 0 && hhmmToMinutes(p.startTime) < latestEnd)) {
+        toast.error(s.timesOverlap)
+        return
+      }
+      if (end > latestEnd) latestEnd = end
+    }
     setSuggesting(true)
     try {
       const data = await apiRequest<{
@@ -106,11 +153,17 @@ export function TimetableSuggest({
           classRoomIds: [...chosen],
           days: [...days],
           periods,
-          requirements: chosenSubjects.map((cs) => ({
-            classSubjectId: cs.id,
-            lessonsPerWeek: parseInt(lessons[cs.id] ?? "", 10) || cs.weeklyHours || 1,
-            room: "",
-          })),
+          requirements: chosenSubjects.map((cs) => {
+            // An empty box means the subject's default; 0 means 0 lessons.
+            const raw = lessons[cs.id] ?? ""
+            const parsed = parseInt(raw, 10)
+            const lessonsPerWeek = raw === "" || Number.isNaN(parsed) ? cs.weeklyHours || 1 : Math.max(0, parsed)
+            return {
+              classSubjectId: cs.id,
+              lessonsPerWeek,
+              room: rooms[cs.id]?.trim() || "",
+            }
+          }),
         }),
       })
       // The present timetable of every chosen class, for the side-by-side view.
@@ -168,11 +221,24 @@ export function TimetableSuggest({
     saveNow()
   }
 
+  // "Add a time" adds the NEXT free time: a 10-minute break after the latest
+  // end, lasting as long as that latest period — never a time that overlaps
+  // or repeats an existing one.
+  function addNextTime() {
+    setPeriods((ps) => {
+      if (ps.length === 0) return [{ startTime: "08:00", endTime: "08:45" }]
+      const last = ps.reduce((a, b) => (hhmmToMinutes(b.endTime) > hhmmToMinutes(a.endTime) ? b : a))
+      const duration = Math.max(15, hhmmToMinutes(last.endTime) - hhmmToMinutes(last.startTime))
+      const start = hhmmToMinutes(last.endTime) + 10
+      return [...ps, { startTime: minutesToHHmm(start), endTime: minutesToHHmm(start + duration) }]
+    })
+  }
+
   const unplacedReason = (r: SuggestUnplaced) =>
     r.reason === "TOO_FEW_PERIODS" ? s.reasonTooFew : r.reason === "TIME_LIMIT" ? s.reasonTime : s.reasonNoSlot
 
-  const slotCard = (key: string, subject: string, start: string, end: string, room: string | null) => (
-    <div key={key} className="rounded-md border px-2.5 py-2">
+  const slotCard = (key: string, subject: string, start: string, end: string, room: string | null, suggested = false) => (
+    <div key={key} className="rounded-md border px-2.5 py-2" {...(suggested ? { "data-testid": "suggested-slot" } : {})}>
       <div className="flex items-baseline justify-between gap-2" dir="ltr">
         <span className="font-mono text-xs font-semibold">
           {start}–{end}
@@ -264,7 +330,7 @@ export function TimetableSuggest({
                     )}
                   </div>
                 ))}
-                <Button type="button" variant="outline" size="sm" onClick={() => setPeriods((ps) => [...ps, { startTime: "11:00", endTime: "11:45" }])}>
+                <Button type="button" variant="outline" size="sm" onClick={addNextTime}>
                   <Plus className="size-3.5" /> {s.addPeriod}
                 </Button>
               </div>
@@ -284,16 +350,28 @@ export function TimetableSuggest({
                         {cs.teacherName ? ` · ${cs.teacherName}` : ""}
                       </div>
                     </div>
-                    <Input
-                      type="number"
-                      dir="ltr"
-                      min={0}
-                      max={30}
-                      className="w-20"
-                      aria-label={`${s.lessonsPerWeek}: ${locale === "ar" ? cs.subjectNameAr : cs.subjectName}`}
-                      value={lessons[cs.id] ?? String(cs.weeklyHours || 1)}
-                      onChange={(e) => setLessons((l) => ({ ...l, [cs.id]: e.target.value }))}
-                    />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Input
+                        type="text"
+                        dir="ltr"
+                        maxLength={40}
+                        className="w-24"
+                        placeholder={tt.room}
+                        aria-label={`${tt.room}: ${locale === "ar" ? cs.subjectNameAr : cs.subjectName}`}
+                        value={rooms[cs.id] ?? ""}
+                        onChange={(e) => setRooms((r) => ({ ...r, [cs.id]: e.target.value }))}
+                      />
+                      <Input
+                        type="number"
+                        dir="ltr"
+                        min={0}
+                        max={30}
+                        className="w-20"
+                        aria-label={`${s.lessonsPerWeek}: ${locale === "ar" ? cs.subjectNameAr : cs.subjectName}`}
+                        value={lessons[cs.id] ?? String(cs.weeklyHours || 1)}
+                        onChange={(e) => setLessons((l) => ({ ...l, [cs.id]: e.target.value }))}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -352,7 +430,7 @@ export function TimetableSuggest({
                                   .filter((x) => x.dayOfWeek === day)
                                   .map((x, i) => {
                                     const cs = chosenSubjects.find((c) => c.id === x.classSubjectId)
-                                    return slotCard(`${x.classSubjectId}-${i}`, cs ? (locale === "ar" ? cs.subjectNameAr : cs.subjectName) : x.classSubjectId, x.startTime, x.endTime, x.room)
+                                    return slotCard(`${x.classSubjectId}-${i}`, cs ? (locale === "ar" ? cs.subjectNameAr : cs.subjectName) : x.classSubjectId, x.startTime, x.endTime, x.room, true)
                                   })}
                                 {suggested.filter((x) => x.dayOfWeek === day).length === 0 && <div className="text-muted-foreground text-xs">—</div>}
                               </div>
