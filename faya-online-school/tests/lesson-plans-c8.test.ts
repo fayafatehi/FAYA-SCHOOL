@@ -108,7 +108,8 @@ describe("C8 — lesson plans", () => {
     // One plan per class-subject-day.
     const dup = await createPlan({ classRoomId: classC, subjectId: mathId, date: DATE, goals: "again", steps: "again" })
     expect(dup.status).toBe(409)
-    expect(dup.error?.code).toBe("DUPLICATE")
+    // D4 — the answer says so in plain words, not the general duplicate error.
+    expect(dup.error?.code).toBe("PLAN_EXISTS")
   })
 
   it("only the plan's teacher and portal admins may open it", async () => {
