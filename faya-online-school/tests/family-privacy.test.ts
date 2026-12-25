@@ -2,6 +2,9 @@ import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from ".
 jest.mock("next/headers", () => headersMock)
 
 import { call, createSchool, getRoutes, OTHER, type TestSchool } from "./helpers/school"
+import { POST as portfolioPOST, } from "@/app/api/v1/students/[id]/portfolio/route"
+import { PATCH as portfolioPATCH, DELETE as portfolioDELETE } from "@/app/api/v1/students/[id]/portfolio/[itemId]/route"
+import { POST as portfolioCommentsPOST } from "@/app/api/v1/students/[id]/portfolio/[itemId]/comments/route"
 import { db } from "@/lib/prisma"
 import { canReadStudent, staffHasPermission, studentAccess } from "@/lib/student-access"
 
@@ -29,7 +32,10 @@ afterAll(async () => {
 
 /** The other family's id for each kind of [id] route. A new one must be added here. */
 function idFor(name: string): Record<string, string> {
-  if (name.startsWith("students/")) return { id: s.other.studentId }
+  if (name.startsWith("students/")) {
+    // The portfolio item surfaces need the item id of the OTHER family.
+    return name.includes("[itemId]") ? { id: s.other.studentId, itemId: s.other.portfolioItemId } : { id: s.other.studentId }
+  }
   if (name.startsWith("documents/")) return { id: s.other.documentId }
   if (name.startsWith("report-cards/")) return { id: s.other.cardId }
   if (name.startsWith("print/receipt")) return { id: s.other.paymentId }
@@ -95,6 +101,85 @@ describe("a parent", () => {
     for (const [name, id] of [["students/[id]", s.own.studentId], ["students/[id]/documents", s.own.studentId], ["report-cards/[id]", s.own.cardId], ["print/receipt/[id]", s.own.paymentId]]) {
       expect([name, (await call(route(name), "/x", { params: { id } })).status]).toEqual([name, 200])
     }
+  })
+})
+
+describe("C5 — the portfolio surfaces follow the same privacy rule", () => {
+  const list = (studentId: string) => call(route("students/[id]/portfolio"), `/x/${studentId}`, { params: { id: studentId } })
+  const comments = (studentId: string, itemId: string) =>
+    call(route("students/[id]/portfolio/[itemId]/comments"), `/x/${studentId}/${itemId}/comments`, { params: { id: studentId, itemId } })
+  const file = (studentId: string, itemId: string) =>
+    call(route("students/[id]/portfolio/[itemId]/file"), `/x/${studentId}/${itemId}/file`, { params: { id: studentId, itemId } })
+  const patchItem = (studentId: string, itemId: string) =>
+    call(portfolioPATCH, `/x/${studentId}/${itemId}`, { method: "PATCH", params: { id: studentId, itemId }, body: { title: "Hijack" } })
+  const deleteItem = (studentId: string, itemId: string) =>
+    call(portfolioDELETE, `/x/${studentId}/${itemId}`, { method: "DELETE", params: { id: studentId, itemId } })
+  const postComment = (studentId: string, itemId: string) =>
+    call(portfolioCommentsPOST, `/x/${studentId}/${itemId}/comments`, { method: "POST", params: { id: studentId, itemId }, body: { body: "Nope" } })
+
+  it.each([
+    ["the other family's parent", () => signInAs("PARENT", s.other.parentUserId)],
+    ["the other family's student", () => signInAs("STUDENT", s.other.studentUserId)],
+    ["a teacher of another class", () => signInAs("TEACHER", s.teacherB.userId)],
+    ["an accountant", () => signInAs("ACCOUNTANT")],
+    ["a librarian", () => signInAs("LIBRARIAN")],
+    ["an admissions officer", () => signInAs("ADMISSION_OFFICER")],
+  ])("%s is refused the list, the item, a comment and the file of another family", async (_who, signIn) => {
+    await signIn()
+    for (const [surface, res] of [
+      ["list", await list(s.own.studentId)],
+      ["item patch", await patchItem(s.own.studentId, s.own.portfolioItemId)],
+      ["item delete", await deleteItem(s.own.studentId, s.own.portfolioItemId)],
+      ["comments", await comments(s.own.studentId, s.own.portfolioItemId)],
+      ["comment post", await postComment(s.own.studentId, s.own.portfolioItemId)],
+      ["file", await file(s.own.studentId, s.own.portfolioItemId)],
+    ] as const) {
+      expect([surface, res.status]).toEqual([surface, 403])
+    }
+  })
+
+  it("the own family reads their own list, comments and file; a stranger's badge stays hidden", async () => {
+    await signInAs("PARENT", s.own.parentUserId)
+    const ownList = await list(s.own.studentId)
+    expect(ownList.status).toBe(200)
+    expect(ownList.text).toContain("OWN")
+    expect((await comments(s.own.studentId, s.own.portfolioItemId)).status).toBe(200)
+    const ownFile = await file(s.own.studentId, s.own.portfolioItemId)
+    expect(ownFile.status).toBe(200)
+    expect(ownFile.text).toContain("Portfolio file OWN")
+    // The other family's badge and portfolio never appear in any own answer.
+    const achievements = await call(route("assistant/achievements"), "/x")
+    expect(achievements.status).toBe(200)
+    expect(achievements.text).not.toContain(OTHER)
+  })
+
+  it("a teacher of the student's current class reads, adds, comments — and changes/deletes only their own item", async () => {
+    await signInAs("TEACHER", s.teacherA.userId)
+    expect((await list(s.own.studentId)).status).toBe(200)
+    // A comment lands.
+    const comment = await postComment(s.own.studentId, s.own.portfolioItemId)
+    expect(comment.status).toBe(201)
+    // The teacher did NOT add the family's item — no change, no delete.
+    expect((await patchItem(s.own.studentId, s.own.portfolioItemId)).status).toBe(403)
+    expect((await deleteItem(s.own.studentId, s.own.portfolioItemId)).status).toBe(403)
+
+    // The teacher adds their OWN item (multipart, with a file) — then can
+    // change and delete exactly that one.
+    const form = new FormData()
+    form.set("kind", "PROJECT")
+    form.set("title", "Teacher's own note")
+    form.set("description", "From the homeroom teacher")
+    form.set("date", "2026-12-01")
+    const add = await portfolioPOST(
+      new Request(new URL(`/api/v1/students/${s.own.studentId}/portfolio`, "http://localhost:3000"), { method: "POST", body: form }),
+      { params: Promise.resolve({ id: s.own.studentId }) as never }
+    )
+    expect(add.status).toBe(201)
+    const addedId = (JSON.parse(await add.text()).data as { id: string }).id
+    const patched = await patchItem(s.own.studentId, addedId)
+    expect(patched.status).toBe(200)
+    const deleted = await deleteItem(s.own.studentId, addedId)
+    expect(deleted.status).toBe(200)
   })
 })
 

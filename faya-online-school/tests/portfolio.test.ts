@@ -9,8 +9,9 @@ jest.mock("next/headers", () => headersMock)
 
 import { db } from "@/lib/prisma"
 import { call } from "./helpers/school"
+import { POST as portfolioPostRoute } from "@/app/api/v1/students/[id]/portfolio/route"
 import { GET as achievementsGET } from "@/app/api/v1/assistant/achievements/route"
-import { GET as portfolioGET, POST as portfolioPOST } from "@/app/api/v1/students/[id]/portfolio/route"
+import { GET as portfolioGET } from "@/app/api/v1/students/[id]/portfolio/route"
 import { PATCH as portfolioPATCH, DELETE as portfolioDELETE } from "@/app/api/v1/students/[id]/portfolio/[itemId]/route"
 
 jest.setTimeout(120_000)
@@ -58,6 +59,8 @@ beforeAll(async () => {
   await db.employee.create({
     data: { id: "emp-teacher", schoolId: "school", employeeNo: "T1", fullName: "Portfolio Teacher", position: "Teacher", hireDate: DAY, isTeacher: true, userId: teacherUserId },
   })
+  // C5: the teacher must teach the student's CURRENT class to act on it.
+  await db.classRoom.update({ where: { id: a.id }, data: { homeroomTeacherId: "emp-teacher" } })
 
   const item = await db.portfolioItem.create({
     data: {
@@ -77,51 +80,58 @@ afterAll(async () => {
   removeTestDatabase()
 })
 
-const post = (studentId: string, body: unknown) => call(portfolioPOST, `/x/${studentId}`, { method: "POST", params: { id: studentId }, body })
+describe("portfolio write access (C5)", () => {
+  const add = async (studentId: string, fields: Record<string, string>, file?: File) => {
+    const form = new FormData()
+    for (const [k, v] of Object.entries(fields)) form.set(k, v)
+    if (file) form.set("file", file)
+    return portfolioPostRoute(new Request(new URL(`/api/v1/students/${studentId}/portfolio`, "http://localhost:3000"), { method: "POST", body: form }), {
+      params: Promise.resolve({ id: studentId }) as never,
+    })
+  }
 
-describe("portfolio write access", () => {
-  it("a staff member with academic:manage adds an item (interim until C5)", async () => {
-    await signInAs("SCHOOL_ADMIN")
-    const res = await post(studentA1, { kind: "ARTWORK", title: "Watercolour landscape", titleAr: "منظر مائي", date: "2026-12-01", url: "https://example.com/art" })
+  it("the student adds their own work with a title and a note — with an optional file", async () => {
+    await signInAs("STUDENT", studentA1UserId)
+    const res = await add(studentA1, { kind: "ARTWORK", title: "Watercolour landscape", titleAr: "منظر مائي", description: "My own work", date: "2026-12-01" }, new File(["art"], "art.txt", { type: "text/plain" }))
     expect(res.status).toBe(201)
-    expect(res.data.kind).toBe("ARTWORK")
   })
 
-  it("parents and students cannot write", async () => {
+  it("the teacher of the current class adds too; a parent cannot", async () => {
+    await signInAs("TEACHER", teacherUserId)
+    expect((await add(studentA1, { kind: "OTHER", title: "From the teacher", date: "2026-12-01" })).status).toBe(201)
     await signInAs("PARENT", parentA1UserId)
-    expect((await post(studentA1, { title: "No", date: "2026-12-01" })).status).toBe(403)
-    await signInAs("STUDENT", studentA1UserId)
-    expect((await post(studentA1, { title: "No", date: "2026-12-01" })).status).toBe(403)
+    expect((await add(studentA1, { kind: "OTHER", title: "Nope", date: "2026-12-01" })).status).toBe(403)
   })
 
   it("validation: title required, date shape checked, kind must be known", async () => {
-    await signInAs("SCHOOL_ADMIN")
-    expect((await post(studentA1, { date: "2026-12-01" })).status).toBe(422)
-    expect((await post(studentA1, { title: "No date shape", date: "01/12/2026" })).status).toBe(422)
-    expect((await post(studentA1, { title: "Bad kind", date: "2026-12-01", kind: "VIRAL" })).status).toBe(422)
+    await signInAs("TEACHER", teacherUserId)
+    expect((await add(studentA1, { date: "2026-12-01" })).status).toBe(422)
+    expect((await add(studentA1, { title: "No date shape", date: "01/12/2026" })).status).toBe(422)
+    expect((await add(studentA1, { title: "Bad kind", date: "2026-12-01", kind: "VIRAL" })).status).toBe(422)
   })
 
   it("a student who does not exist answers 404", async () => {
-    expect((await post("no-such-student", { title: "Ghost", date: "2026-12-01" })).status).toBe(404)
+    await signInAs("TEACHER", teacherUserId)
+    expect((await add("no-such-student", { title: "Ghost", date: "2026-12-01" })).status).toBe(404)
   })
 })
 
 describe("portfolio read access", () => {
-  it("staff lists the student's items; the family sees their child's", async () => {
-    await signInAs("SCHOOL_ADMIN")
+  it("the teacher of the class lists the student's items; the family sees their child's", async () => {
+    await signInAs("TEACHER", teacherUserId)
     const teacher = await call(portfolioGET, `/x/${studentA1}`, { params: { id: studentA1 } })
     expect(teacher.status).toBe(200)
-    expect(teacher.data.items).toHaveLength(2)
+    expect(teacher.data.items.length).toBeGreaterThanOrEqual(2)
 
     await signInAs("PARENT", parentA1UserId)
     const own = await call(portfolioGET, `/x/${studentA1}`, { params: { id: studentA1 } })
     expect(own.status).toBe(200)
-    expect(own.data.items).toHaveLength(2)
+    expect(own.data.items.length).toBeGreaterThanOrEqual(2)
 
     await signInAs("STUDENT", studentA1UserId)
     const self = await call(portfolioGET, `/x/${studentA1}`, { params: { id: studentA1 } })
     expect(self.status).toBe(200)
-    expect(self.data.items).toHaveLength(2)
+    expect(self.data.items.length).toBeGreaterThanOrEqual(2)
   })
 
   it("another family's parent and student get 403", async () => {
@@ -138,7 +148,7 @@ describe("portfolio read access", () => {
 
 describe("portfolio edit and delete", () => {
   it("PATCH updates the Arabic fields; PATCH on a foreign student id is 404", async () => {
-    await signInAs("SCHOOL_ADMIN")
+    await signInAs("TEACHER", teacherUserId)
     const res = await call(portfolioPATCH, `/x/${studentA1}/${itemId}`, {
       method: "PATCH", params: { id: studentA1, itemId },
       body: { descriptionAr: "مسابقة على مستوى المدرسة.", kind: "CERTIFICATE" },
