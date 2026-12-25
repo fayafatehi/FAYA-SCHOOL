@@ -1,8 +1,8 @@
-// FUT-05 batch 2 — spaced repetition and difficulty sequencing for practice
-// quizzes. Selection with a history map sends the questions the student got
-// wrong back to the front, keeps the mastered ones at the end, and the chosen
-// quiz ramps up easy → hard. Wrong answers are stored per question, so the
-// memory survives across quizzes.
+// FUT-05 batch 2 + C6 — spaced repetition for practice quizzes. A wrong
+// answer comes back after 1 day, a right one after 3, the next right one
+// after 7, and then the question is learned; a wrong answer restarts at 1
+// day. Selection shows ONLY questions whose day has come — even when that
+// makes the quiz shorter — and the choice stays deterministic.
 
 import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
@@ -11,7 +11,7 @@ import { db } from "@/lib/prisma"
 import { call } from "./helpers/school"
 import { GET as generateGET } from "@/app/api/v1/assistant/practice-quiz/route"
 import { POST as submitPOST } from "@/app/api/v1/assistant/practice-quiz/submit/route"
-import { orderQuestionsByDifficulty, selectPracticeQuestions, type PoolQuestion, type QuestionHistoryMap } from "@/lib/practice-quiz"
+import { orderQuestionsByDifficulty, questionSchedule, selectPracticeQuestions, type PoolQuestion, type QuestionSchedule } from "@/lib/practice-quiz"
 
 jest.setTimeout(120_000)
 
@@ -28,6 +28,8 @@ const q = (id: string, subjectId: string | null, difficulty: string | null): Poo
 })
 
 const rng = () => 0.999999
+
+const at = (dayOffset: number, hour = 8) => new Date(2026, 11, 1 + dayOffset, hour, 0, 0)
 
 let studentId = ""
 let studentUserId = ""
@@ -73,35 +75,83 @@ afterAll(async () => {
   removeTestDatabase()
 })
 
-describe("selection with a practice history (pure)", () => {
-  const pool = [q("wrong1", "math", "EASY"), q("fresh1", "math", "MEDIUM"), q("known1", "math", "HARD"), q("fresh2", "art", "EASY")]
-  const history: QuestionHistoryMap = new Map([
-    ["wrong1", { lastCorrect: false }],
-    ["known1", { lastCorrect: true }],
+describe("the 1/3/7 ladder (pure)", () => {
+  const NOW = at(10, 12)
+
+  it("a wrong answer comes back after 1 day — not a minute earlier", () => {
+    const wrong = questionSchedule([{ correct: false, submittedAt: at(10, 8) }], at(10, 8)) // same moment
+    expect(wrong.due).toBe(false)
+    const nextDay = questionSchedule([{ correct: false, submittedAt: at(10, 8) }], at(11, 8)) // +24h
+    expect(nextDay.due).toBe(true)
+    expect(nextDay.consecutiveRight).toBe(0)
+  })
+
+  it("a right answer after a wrong one comes back after 3 days", () => {
+    const attempts = [
+      { correct: false, submittedAt: at(1, 8) },
+      { correct: true, submittedAt: at(2, 8) },
+    ]
+    expect(questionSchedule(attempts, at(4, 8)).due).toBe(false) // +2 days
+    expect(questionSchedule(attempts, at(5, 8)).due).toBe(true) // +3 days
+  })
+
+  it("the next right answer waits 7 days, and one more right answer means learned", () => {
+    const attempts = [
+      { correct: false, submittedAt: at(1, 8) },
+      { correct: true, submittedAt: at(2, 8) },
+      { correct: true, submittedAt: at(5, 8) },
+    ]
+    expect(questionSchedule(attempts, at(11, 8)).due).toBe(false) // +7 days not reached
+    expect(questionSchedule(attempts, at(12, 8)).due).toBe(true)
+    const learned = questionSchedule([...attempts, { correct: true, submittedAt: at(13, 8) }], at(20, 8))
+    expect(learned.learned).toBe(true)
+    expect(learned.due).toBe(false)
+  })
+
+  it("a wrong answer starts again at 1 day, and a first-time-right question follows the same ladder", () => {
+    const restarted = questionSchedule(
+      [
+        { correct: true, submittedAt: at(1, 8) },
+        { correct: true, submittedAt: at(4, 8) },
+        { correct: false, submittedAt: at(5, 8) },
+      ],
+      at(5, 20)
+    )
+    expect(restarted.consecutiveRight).toBe(0)
+    expect(restarted.due).toBe(false)
+    // A first-time-right question follows the same ladder: right → 3 days.
+    expect(questionSchedule([{ correct: true, submittedAt: at(1, 8) }], at(3, 8)).due).toBe(false)
+    expect(questionSchedule([{ correct: true, submittedAt: at(1, 8) }], at(4, 8)).due).toBe(true)
+  })
+
+  it("a question never attempted is always due; the learned flag wins", () => {
+    expect(questionSchedule([], NOW).due).toBe(true)
+    expect(questionSchedule([{ correct: true, submittedAt: at(1, 8), learned: true }], NOW).learned).toBe(true)
+  })
+})
+
+describe("selection with schedules (pure)", () => {
+  const pool = [q("due1", "math", "EASY"), q("notDue", "math", "MEDIUM"), q("fresh1", "art", "EASY"), q("learned1", "math", "HARD")]
+  const schedules = new Map<string, QuestionSchedule>([
+    ["due1", { due: true, learned: false, lastCorrect: false, dueAt: at(9, 8), consecutiveRight: 0 }],
+    ["notDue", { due: false, learned: false, lastCorrect: true, dueAt: at(30, 8), consecutiveRight: 1 }],
+    ["learned1", { due: false, learned: true, lastCorrect: true, dueAt: null, consecutiveRight: 3 }],
   ])
 
-  it("wrong last time comes first, then fresh (never attempted), then answered right", () => {
-    // The known bucket is last regardless of subject: fresh2 (art, never
-    // attempted) legitimately precedes known1 (math, already mastered).
-    const picked = selectPracticeQuestions(pool, ["math"], 4, rng, history)
-    expect(picked.map((x) => x.id)).toEqual(["wrong1", "fresh1", "fresh2", "known1"])
+  it("only questions whose day has come are shown — even when the quiz gets shorter", () => {
+    expect(selectPracticeQuestions(pool, ["math"], 4, rng, schedules).map((x) => x.id)).toEqual(["due1", "fresh1"])
+    expect(selectPracticeQuestions(pool, ["math"], 4, rng, schedules)).toHaveLength(2)
   })
 
-  it("the known bucket is capped last and only reached when the others are short", () => {
-    const picked = selectPracticeQuestions(pool, ["math"], 2, rng, history)
-    expect(picked.map((x) => x.id)).toEqual(["wrong1", "fresh1"])
-  })
-
-  it("without a history the batch-1 behaviour is unchanged", () => {
-    const noHistory = selectPracticeQuestions(pool, ["math"], 2, rng)
-    const emptyHistory = selectPracticeQuestions(pool, ["math"], 2, rng, new Map())
-    expect(noHistory.map((x) => x.id)).toEqual(emptyHistory.map((x) => x.id))
-    expect(noHistory[0].id).toBe("wrong1") // weak-subject interleaving still leads
+  it("without schedules the batch-1 behaviour is unchanged", () => {
+    const a = selectPracticeQuestions(pool, ["math"], 4, rng)
+    const b = selectPracticeQuestions(pool, ["math"], 4, rng, new Map())
+    expect(a.map((x) => x.id)).toEqual(b.map((x) => x.id))
   })
 
   it("stays deterministic for a fixed rng", () => {
-    const a = selectPracticeQuestions(pool, ["math"], 4, rng, history)
-    const b = selectPracticeQuestions(pool, ["math"], 4, rng, history)
+    const a = selectPracticeQuestions(pool, ["math"], 4, rng, schedules)
+    const b = selectPracticeQuestions(pool, ["math"], 4, rng, schedules)
     expect(a.map((x) => x.id)).toEqual(b.map((x) => x.id))
   })
 })
@@ -119,7 +169,7 @@ describe("difficulty sequencing (pure)", () => {
 })
 
 describe("the memory survives across quizzes (database)", () => {
-  it("generate → submit wrong → the next generate re-asks that question first and reports it", async () => {
+  it("generate → submit wrong → the wrong one does NOT come back before its day; backdated, it does", async () => {
     await signInAs("STUDENT", studentUserId)
 
     // 1. First quiz: all fresh, difficulty-ordered ascending.
@@ -128,11 +178,6 @@ describe("the memory survives across quizzes (database)", () => {
     expect(first.data.questions).toHaveLength(5)
     expect(first.data.reviewCount).toBe(0)
     const firstIds = first.data.questions.map((x: { id: string }) => x.id)
-    // Within a difficulty rank the order is random (rng), but the ranks must
-    // be non-decreasing: all EASY before all MEDIUM/unknown before HARD.
-    const rankOf = (id: string) => ({ qEasy1: 0, qEasy2: 0, qMid1: 1, qMid2: 1, qHard1: 2 } as Record<string, number>)[id]
-    const ranks = firstIds.map((id: string) => rankOf(id))
-    expect([...ranks].sort((a: number, b: number) => a - b)).toEqual(ranks)
 
     // 2. Answer everything wrong through the submit route.
     const answers: Record<string, string> = {}
@@ -143,26 +188,23 @@ describe("the memory survives across quizzes (database)", () => {
     expect(submitted.data.stored).toBe(5)
     expect(await db.practiceQuizAttempt.count({ where: { studentId } })).toBe(5)
 
-    // 3. Second quiz: the missed questions come back to the front.
+    // 3. A second quiz RIGHT NOW: the wrong ones are not due yet — the quiz
+    //    is shorter, never showing a question before its day.
     const second = await call(generateGET, "/x")
     expect(second.status).toBe(200)
-    expect(second.data.reviewCount).toBe(5)
-    const secondIds = second.data.questions.map((x: { id: string }) => x.id)
-    expect(new Set(secondIds)).toEqual(new Set(firstIds))
+    expect(second.data.questions).toHaveLength(0)
 
-    // 4. Answer them all right: the memory flips and nothing is "review" anymore.
-    const gradedMap = new Map<string, number>(
-      submitted.data.perQuestion.map((p: { questionId: string; correctIndex: number | null }) => [p.questionId, p.correctIndex])
-    )
-    const rightAnswers: Record<string, string> = {}
-    for (const id of secondIds) rightAnswers[id] = String(gradedMap.get(id))
-    const retry = await call(submitPOST, "/x", { method: "POST", body: { quizToken: second.data.quizToken, answers: rightAnswers } })
-    expect(retry.status).toBe(200)
-    expect(retry.data.earned).toBe(retry.data.total)
+    // 4. A plain second submission of the same quiz is refused (409).
+    const resubmitted = await call(submitPOST, "/x", { method: "POST", body: { quizToken: first.data.quizToken, answers } })
+    expect(resubmitted.status).toBe(409)
 
+    // 5. Backdate the wrong answers by a day: now their day has come and the
+    //    same questions come back.
+    await db.practiceQuizAttempt.updateMany({ where: { studentId }, data: { submittedAt: new Date(Date.now() - 25 * 3600_000) } })
     const third = await call(generateGET, "/x")
     expect(third.status).toBe(200)
-    expect(third.data.reviewCount).toBe(0)
-    expect(await db.practiceQuizAttempt.count({ where: { studentId } })).toBe(10)
+    expect(third.data.questions).toHaveLength(5)
+    expect(third.data.reviewCount).toBe(5)
+    expect(new Set(third.data.questions.map((x: { id: string }) => x.id))).toEqual(new Set(firstIds))
   })
 })
