@@ -7,8 +7,8 @@ import { authSecretKey } from "@/lib/auth/secret"
 
 export const PRACTICE_QUIZ_HOURS = 24
 
-export async function signPracticeQuiz(studentId: string, questionIds: string[]): Promise<string> {
-  return new SignJWT({ typ: "practice-quiz", questionIds })
+export async function signPracticeQuiz(studentId: string, questionIds: string[], quizId: string): Promise<string> {
+  return new SignJWT({ typ: "practice-quiz", questionIds, quizId })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(studentId)
     .setIssuedAt()
@@ -16,12 +16,15 @@ export async function signPracticeQuiz(studentId: string, questionIds: string[])
     .sign(authSecretKey())
 }
 
-/** Question ids of a quiz given to this student, or null for anything else. */
-export async function verifyPracticeQuiz(token: string, studentId: string): Promise<string[] | null> {
+/** Question ids and the quiz id of a quiz given to this student, or null for
+ * anything else. The quiz id travels inside the signed token and is saved
+ * with the attempts, so a quiz can be handed in again exactly once. */
+export async function verifyPracticeQuiz(token: string, studentId: string): Promise<{ questionIds: string[]; quizId: string } | null> {
   try {
     const { payload } = await jwtVerify(token, authSecretKey(), { subject: studentId })
     if (payload.typ !== "practice-quiz" || !Array.isArray(payload.questionIds)) return null
-    return payload.questionIds.map(String)
+    if (typeof payload.quizId !== "string" || payload.quizId.length === 0) return null
+    return { questionIds: payload.questionIds.map(String), quizId: payload.quizId }
   } catch {
     return null
   }
