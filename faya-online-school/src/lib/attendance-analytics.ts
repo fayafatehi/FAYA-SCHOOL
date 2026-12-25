@@ -9,18 +9,19 @@
 //    pct = attended / (records - excused). A class or student with no
 //    effective records shows "no data" (null), never 0% or 100%.
 //
-// Everything is aggregated with SQL GROUP BY / COUNT — no record rows are
-// loaded into the application. The date expressions differ between SQLite
-// (epoch-millisecond integers, Prisma's storage) and PostgreSQL
-// (timestamp columns), so both dialects are covered.
-
-import { Prisma } from "@prisma/client"
+// Everything is aggregated with Prisma groupBy — NO raw SQL, so the same
+// code runs on SQLite and PostgreSQL. Dates are handled in the SERVER's
+// LOCAL time: attendance/sessions saves a session's date as local midnight
+// (`new Date("YYYY-MM-DDT00:00:00")`), so the period limits are built with
+// `new Date(year, month - 1, day)` and weekdays/months are read with
+// getDay()/getMonth() — a Sunday 1 November session stays Sunday 1 November
+// no matter which timezone the server runs in.
 
 import { db } from "@/lib/prisma"
 
 export interface AttendancePeriod {
-  from: string // "YYYY-MM-DD" (inclusive, UTC day)
-  to: string // "YYYY-MM-DD" (inclusive, UTC day)
+  from: string // "YYYY-MM-DD" (inclusive, server-local day)
+  to: string // "YYYY-MM-DD" (inclusive, server-local day)
 }
 
 export interface AttendanceCounts {
@@ -40,13 +41,13 @@ export interface AttendanceClassRow {
 }
 
 export interface AttendanceWeekdayRow {
-  dayOfWeek: number // 0 = Sunday
+  dayOfWeek: number // 0 = Sunday (getDay())
   counts: AttendanceCounts
   pct: number | null
 }
 
 export interface AttendanceMonthRow {
-  month: string // "YYYY-MM"
+  month: string // "YYYY-MM" (getMonth())
   counts: AttendanceCounts
   pct: number | null
 }
@@ -67,6 +68,9 @@ export interface AttendanceAnalyticsResult {
   period: AttendancePeriod
   previousPeriod: AttendancePeriod
   countedSessions: number
+  /** SUBMITTED sessions inside the PREVIOUS period — when 0 there is nothing
+   * to compare with, and the rising-absences watchlist is empty on purpose. */
+  previousSessions: number
   current: { counts: AttendanceCounts; pct: number | null }
   previous: { counts: AttendanceCounts; pct: number | null }
   deltaPct: number | null
@@ -80,27 +84,28 @@ export interface AttendanceAnalyticsResult {
 const MIN_LATE_FOR_FREQUENT = 3
 const MIN_ABSENT_FOR_RISING = 2
 
-function epochMs(day: string, offsetDays = 0): number {
+/** Server-local midnight of a "YYYY-MM-DD" day. */
+function localDay(day: string, offsetDays = 0): Date {
   const [y, m, d] = day.split("-").map(Number)
-  return Date.UTC(y, m - 1, d + offsetDays)
+  return new Date(y, m - 1, d + offsetDays)
+}
+
+/** "YYYY-MM-DD" from a date, in the server's LOCAL time. */
+function fmtLocal(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
 }
 
 /** The window of the same length immediately before the given period. Both
  * endpoints are inclusive: for 2026-12-01..2026-12-07 (7 days) it returns
  * 2026-11-24..2026-11-30 — never touching the current window. */
 export function previousPeriod(period: AttendancePeriod): AttendancePeriod {
-  const lenMs = epochMs(period.to) - epochMs(period.from) + 86_400_000 // inclusive length
-  const prevToMs = epochMs(period.from) - 86_400_000 // the day right before the current window
-  const prevFromMs = prevToMs + 86_400_000 - lenMs // walk back the same length
-  return {
-    from: new Date(prevFromMs).toISOString().slice(0, 10),
-    to: new Date(prevToMs).toISOString().slice(0, 10),
-  }
-}
-
-function dialect(): "sqlite" | "postgres" {
-  const url = process.env.DATABASE_URL ?? ""
-  return url.startsWith("file:") || url.startsWith("mongodb:") ? "sqlite" : "postgres"
+  const lenDays = Math.round((localDay(period.to, 1).getTime() - localDay(period.from).getTime()) / 86_400_000)
+  const prevTo = localDay(period.from, -1) // the day right before the current window
+  const prevFrom = localDay(period.from, -lenDays) // walk back the same length
+  return { from: fmtLocal(prevFrom), to: fmtLocal(prevTo) }
 }
 
 function countsOf(rows: { status: string; n: number }[]): AttendanceCounts {
@@ -120,205 +125,199 @@ export function attendancePct(c: { present: number; late: number; excused: numbe
   return Math.round(((c.present + c.late) / effective) * 1000) / 10
 }
 
-/** One grouped aggregate over the period: class × weekday × month × status. */
-async function loadCube(period: AttendancePeriod, classRoomIds: string[] | null) {
-  const isSqlite = dialect() === "sqlite"
-  const dowExpr = isSqlite
-    ? Prisma.sql`CAST(strftime('%w', s.date / 1000, 'unixepoch') AS INTEGER)`
-    : Prisma.sql`CAST(EXTRACT(DOW FROM s.date) AS INTEGER)`
-  const monthExpr = isSqlite ? Prisma.sql`strftime('%Y-%m', s.date / 1000, 'unixepoch')` : Prisma.sql`to_char(s.date, 'YYYY-MM')`
-  const fromMs = epochMs(period.from)
-  const toMs = epochMs(period.to, 1)
-  const rangeCond = isSqlite
-    ? Prisma.sql`s.date >= ${fromMs} AND s.date < ${toMs}`
-    : Prisma.sql`s.date >= ${period.from}::date AND s.date < (${period.to}::date + INTERVAL '1 day')`
-  const classFilter =
-    classRoomIds && classRoomIds.length > 0
-      ? Prisma.sql`AND s.classRoomId IN (${Prisma.join(classRoomIds)})`
-      : Prisma.empty
-
-  return db.$queryRaw<{ classRoomId: string; dow: number; month: string; status: string; n: bigint }[]>`
-    SELECT s.classRoomId AS classRoomId,
-           ${dowExpr} AS dow,
-           ${monthExpr} AS month,
-           r.status AS status,
-           COUNT(*) AS n
-    FROM AttendanceRecord r
-    JOIN AttendanceSession s ON s.id = r.sessionId
-    WHERE s.status = 'SUBMITTED'
-      AND ${rangeCond}
-      ${classFilter}
-    GROUP BY 1, 2, 3, 4
-  `
+/** SUBMITTED sessions inside the period, optionally limited to classes. */
+async function loadSessions(period: AttendancePeriod, classRoomIds: string[] | null) {
+  return db.attendanceSession.findMany({
+    where: {
+      status: "SUBMITTED",
+      date: { gte: localDay(period.from), lt: localDay(period.to, 1) },
+      ...(classRoomIds && classRoomIds.length > 0 ? { classRoomId: { in: classRoomIds } } : {}),
+    },
+    select: { id: true, classRoomId: true, date: true },
+  })
 }
 
-async function loadStudentCube(period: AttendancePeriod, classRoomIds: string[] | null) {
-  const isSqlite = dialect() === "sqlite"
-  const fromMs = epochMs(period.from)
-  const toMs = epochMs(period.to, 1)
-  const rangeCond = isSqlite
-    ? Prisma.sql`s.date >= ${fromMs} AND s.date < ${toMs}`
-    : Prisma.sql`s.date >= ${period.from}::date AND s.date < (${period.to}::date + INTERVAL '1 day')`
-  const classFilter =
-    classRoomIds && classRoomIds.length > 0
-      ? Prisma.sql`AND s.classRoomId IN (${Prisma.join(classRoomIds)})`
-      : Prisma.empty
+/** One grouped aggregate: sessionId × status. */
+async function recordCountsBySession(sessionIds: string[]) {
+  if (sessionIds.length === 0) return []
+  return db.attendanceRecord.groupBy({
+    by: ["sessionId", "status"],
+    where: { sessionId: { in: sessionIds } },
+    _count: { _all: true },
+  })
+}
 
-  return db.$queryRaw<{
-    studentId: string
-    fullName: string
-    fullNameAr: string | null
-    studentNo: string
-    classRoomId: string
-    status: string
-    n: bigint
-  }[]>`
-    SELECT r.studentId AS studentId,
-           st.fullName AS fullName,
-           st.fullNameAr AS fullNameAr,
-           st.studentNo AS studentNo,
-           s.classRoomId AS classRoomId,
-           r.status AS status,
-           COUNT(*) AS n
-    FROM AttendanceRecord r
-    JOIN AttendanceSession s ON s.id = r.sessionId
-    JOIN Student st ON st.id = r.studentId
-    WHERE s.status = 'SUBMITTED'
-      AND ${rangeCond}
-      ${classFilter}
-    GROUP BY 1, 2, 3, 4, 5, 6
-  `
+/** The second grouped aggregate: studentId × status. */
+async function recordCountsByStudent(sessionIds: string[]) {
+  if (sessionIds.length === 0) return []
+  return db.attendanceRecord.groupBy({
+    by: ["studentId", "status"],
+    where: { sessionId: { in: sessionIds } },
+    _count: { _all: true },
+  })
 }
 
 /**
  * The full analytics payload for one period. All counting happens in the
- * database (two GROUP BY queries); the application only shapes rows.
+ * database (two groupBy queries over the period's sessions); the application
+ * only shapes rows. Weekday and month come from the session date in the
+ * server's LOCAL time — the same convention attendance/sessions saves with.
  */
 export async function attendanceAnalytics(period: AttendancePeriod, classRoomIds: string[] | null): Promise<AttendanceAnalyticsResult> {
   const prev = previousPeriod(period)
+  const scope = classRoomIds && classRoomIds.length > 0 ? classRoomIds : null
 
-  const [cube, prevCube, studentCube, prevStudentCube, sessionCount, classes] = await Promise.all([
-    loadCube(period, classRoomIds),
-    loadCube(prev, classRoomIds),
-    loadStudentCube(period, classRoomIds),
-    loadStudentCube(prev, classRoomIds),
-    db.attendanceSession.count({
-      where: {
-        status: "SUBMITTED",
-        date: { gte: new Date(epochMs(period.from)), lt: new Date(epochMs(period.to, 1)) },
-        ...(classRoomIds && classRoomIds.length > 0 ? { classRoomId: { in: classRoomIds } } : {}),
-      },
+  const [sessions, prevSessions, classes] = await Promise.all([
+    loadSessions(period, scope),
+    loadSessions(prev, scope),
+    db.classRoom.findMany({
+      where: scope ? { id: { in: scope } } : {},
+      select: { id: true, name: true, nameAr: true },
     }),
-    db.classRoom.findMany({ select: { id: true, name: true, nameAr: true } }),
   ])
 
+  const recordCounts = await recordCountsBySession(sessions.map((s) => s.id))
+  const prevStudentCounts = await recordCountsByStudent(prevSessions.map((s) => s.id))
+  const studentCounts = await recordCountsByStudent(sessions.map((s) => s.id))
+
   const n = (v: bigint | number) => Number(v)
-  const classNameById = new Map(classes.map((c) => [c.id, c]))
+  const sessionById = new Map(sessions.map((s) => [s.id, s]))
 
-  // Overall
-  const currentCounts = countsOf(cube.map((r) => ({ status: r.status, n: n(r.n) })))
-  const previousCounts = countsOf(prevCube.map((r) => ({ status: r.status, n: n(r.n) })))
-  const currentPct = attendancePct(currentCounts)
-  const previousPct = attendancePct(previousCounts)
-
-  // By class (name labels live in ClassRoom)
-  const byClassKey = new Map<string, { status: string; n: number }[]>()
-  for (const r of cube) {
-    const arr = byClassKey.get(r.classRoomId) ?? []
-    arr.push({ status: r.status, n: n(r.n) })
-    byClassKey.set(r.classRoomId, arr)
+  // Overall + per class + per weekday + per month, shaped from the per-session
+  // counts and the sessions' LOCAL date parts.
+  const overallRows: { status: string; n: number }[] = []
+  const byClass = new Map<string, { status: string; n: number }[]>()
+  const byDow = new Map<number, { status: string; n: number }[]>()
+  const byMonth = new Map<string, { status: string; n: number }[]>()
+  for (const r of recordCounts) {
+    const session = sessionById.get(r.sessionId)
+    if (!session) continue
+    const row = { status: r.status, n: n(r._count._all) }
+    overallRows.push(row)
+    const cls = byClass.get(session.classRoomId) ?? []
+    cls.push(row)
+    byClass.set(session.classRoomId, cls)
+    const dow = session.date.getDay() // local weekday, 0 = Sunday
+    const dowRows = byDow.get(dow) ?? []
+    dowRows.push(row)
+    byDow.set(dow, dowRows)
+    const month = `${session.date.getFullYear()}-${String(session.date.getMonth() + 1).padStart(2, "0")}`
+    const monthRows = byMonth.get(month) ?? []
+    monthRows.push(row)
+    byMonth.set(month, monthRows)
   }
-  const classRows: AttendanceClassRow[] = [...byClassKey.entries()]
-    .map(([classRoomId, rows]) => {
-      const counts = countsOf(rows)
+
+  const currentCounts = countsOf(overallRows)
+  const currentPct = attendancePct(currentCounts)
+
+  // Per class — EVERY class in scope gets a row, even one with no records
+  // ("no data", null), so the table never silently hides a class.
+  const classRows: AttendanceClassRow[] = classes
+    .map((c) => {
+      const counts = countsOf(byClass.get(c.id) ?? [])
       return {
-        classRoomId,
-        className: classNameById.get(classRoomId)?.name ?? classRoomId,
-        classNameAr: classNameById.get(classRoomId)?.nameAr ?? classRoomId,
+        classRoomId: c.id,
+        className: c.name,
+        classNameAr: c.nameAr,
         counts,
         pct: attendancePct(counts),
       }
     })
     .sort((a, b) => (a.className < b.className ? -1 : a.className > b.className ? 1 : 0))
 
-  // By weekday and by month
-  const groupBy = (key: "dow" | "month") => {
-    const map = new Map<string, { status: string; n: number }[]>()
-    for (const r of cube) {
-      const k = String(r[key])
-      const arr = map.get(k) ?? []
-      arr.push({ status: r.status, n: n(r.n) })
-      map.set(k, arr)
-    }
-    return map
-  }
-  const weekdays: AttendanceWeekdayRow[] = [...groupBy("dow").entries()]
-    .map(([k, rows]) => {
+  const weekdays: AttendanceWeekdayRow[] = [...byDow.entries()]
+    .map(([dayOfWeek, rows]) => {
       const counts = countsOf(rows)
-      return { dayOfWeek: Number(k), counts, pct: attendancePct(counts) }
+      return { dayOfWeek, counts, pct: attendancePct(counts) }
     })
     .sort((a, b) => a.dayOfWeek - b.dayOfWeek)
-  const months: AttendanceMonthRow[] = [...groupBy("month").entries()]
-    .map(([k, rows]) => {
+  const months: AttendanceMonthRow[] = [...byMonth.entries()]
+    .map(([month, rows]) => {
       const counts = countsOf(rows)
-      return { month: k, counts, pct: attendancePct(counts) }
+      return { month, counts, pct: attendancePct(counts) }
     })
     .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0))
 
-  // Per student: frequent lateness and rising absences.
-  const studentKey = (r: { studentId: string }) => r.studentId
-  const studentRows = new Map<string, { info: (typeof studentCube)[number]; rows: { status: string; n: number }[] }>()
-  for (const r of studentCube) {
-    const entry = studentRows.get(studentKey(r)) ?? { info: r, rows: [] }
-    entry.rows.push({ status: r.status, n: n(r.n) })
-    studentRows.set(studentKey(r), entry)
-  }
-  const prevStudentRows = new Map<string, Map<string, number>>()
-  for (const r of prevStudentCube) {
-    const m = prevStudentRows.get(studentKey(r)) ?? new Map<string, number>()
-    m.set(r.status, (m.get(r.status) ?? 0) + n(r.n))
-    prevStudentRows.set(studentKey(r), m)
+  const previousCounts = countsOf(
+    (await recordCountsBySession(prevSessions.map((s) => s.id))).map((r) => ({ status: r.status, n: n(r._count._all) }))
+  )
+  const previousPct = attendancePct(previousCounts)
+
+  // Per student: names + the student's current class, frequent lateness and
+  // rising absences. With NO sessions in the previous period there is nothing
+  // to compare with — the rising-absences list stays empty on purpose.
+  const studentInfos = await db.student.findMany({
+    where: { id: { in: studentCounts.map((r) => r.studentId) } },
+    select: {
+      id: true,
+      fullName: true,
+      fullNameAr: true,
+      studentNo: true,
+      currentClass: { select: { id: true, name: true, nameAr: true } },
+    },
+  })
+  const infoById = new Map(studentInfos.map((s) => [s.id, s]))
+  const classLabelOf = (studentId: string) => {
+    const cls = infoById.get(studentId)?.currentClass
+    return {
+      classRoomId: cls?.id ?? "",
+      className: cls?.name ?? "—",
+      classNameAr: cls?.nameAr ?? "—",
+    }
   }
 
-  const classLabel = (classRoomId: string) => {
-    const c = classNameById.get(classRoomId)
-    return { className: c?.name ?? classRoomId, classNameAr: c?.nameAr ?? classRoomId }
+  const currentByStudent = new Map<string, Map<string, number>>()
+  for (const r of studentCounts) {
+    const m = currentByStudent.get(r.studentId) ?? new Map<string, number>()
+    m.set(r.status, (m.get(r.status) ?? 0) + n(r._count._all))
+    currentByStudent.set(r.studentId, m)
+  }
+  const prevByStudent = new Map<string, Map<string, number>>()
+  for (const r of prevStudentCounts) {
+    const m = prevByStudent.get(r.studentId) ?? new Map<string, number>()
+    m.set(r.status, (m.get(r.status) ?? 0) + n(r._count._all))
+    prevByStudent.set(r.studentId, m)
   }
 
-  const frequentLateness = [...studentRows.values()]
-    .map((entry) => ({
-      studentId: entry.info.studentId,
-      fullName: entry.info.fullName,
-      fullNameAr: entry.info.fullNameAr,
-      ...classLabel(entry.info.classRoomId),
-      late: entry.rows.filter((r) => r.status === "LATE").reduce((sum, r) => sum + r.n, 0),
+  const frequentLateness = [...currentByStudent.entries()]
+    .map(([studentId, m]) => ({
+      studentId,
+      fullName: infoById.get(studentId)?.fullName ?? studentId,
+      fullNameAr: infoById.get(studentId)?.fullNameAr ?? null,
+      ...classLabelOf(studentId),
+      late: m.get("LATE") ?? 0,
     }))
     .filter((row) => row.late >= MIN_LATE_FOR_FREQUENT)
     .sort((a, b) => b.late - a.late || a.fullName.localeCompare(b.fullName))
     .slice(0, 10)
 
-  const risingAbsences = [...studentRows.values()]
-    .map((entry) => {
-      const currentAbsences = entry.rows.filter((r) => r.status === "ABSENT").reduce((sum, r) => sum + r.n, 0)
-      const previousAbsences = prevStudentRows.get(studentKey(entry.info))?.get("ABSENT") ?? 0
-      return {
-        studentId: entry.info.studentId,
-        fullName: entry.info.fullName,
-        fullNameAr: entry.info.fullNameAr,
-        ...classLabel(entry.info.classRoomId),
-        currentAbsences,
-        previousAbsences,
-        delta: currentAbsences - previousAbsences,
-      }
-    })
-    .filter((row) => row.currentAbsences >= MIN_ABSENT_FOR_RISING && row.delta > 0)
-    .sort((a, b) => b.delta - a.delta || b.currentAbsences - a.currentAbsences || a.fullName.localeCompare(b.fullName))
-    .slice(0, 10)
+  const previousSessionsCount = prevSessions.length
+  const risingAbsences =
+    previousSessionsCount === 0
+      ? []
+      : [...currentByStudent.entries()]
+          .map(([studentId, m]) => {
+            const currentAbsences = m.get("ABSENT") ?? 0
+            const previousAbsences = prevByStudent.get(studentId)?.get("ABSENT") ?? 0
+            return {
+              studentId,
+              fullName: infoById.get(studentId)?.fullName ?? studentId,
+              fullNameAr: infoById.get(studentId)?.fullNameAr ?? null,
+              ...classLabelOf(studentId),
+              currentAbsences,
+              previousAbsences,
+              delta: currentAbsences - previousAbsences,
+            }
+          })
+          .filter((row) => row.currentAbsences >= MIN_ABSENT_FOR_RISING && row.delta > 0)
+          .sort((a, b) => b.delta - a.delta || b.currentAbsences - a.currentAbsences || a.fullName.localeCompare(b.fullName))
+          .slice(0, 10)
 
   return {
     period,
     previousPeriod: prev,
-    countedSessions: sessionCount,
+    countedSessions: sessions.length,
+    previousSessions: previousSessionsCount,
     current: { counts: currentCounts, pct: currentPct },
     previous: { counts: previousCounts, pct: previousPct },
     deltaPct: currentPct !== null && previousPct !== null ? Math.round((currentPct - previousPct) * 10) / 10 : null,
@@ -338,6 +337,7 @@ export function emptyAnalytics(period: AttendancePeriod): AttendanceAnalyticsRes
     period,
     previousPeriod: previousPeriod(period),
     countedSessions: 0,
+    previousSessions: 0,
     current: { counts: zero, pct: null },
     previous: { counts: zero, pct: null },
     deltaPct: null,
@@ -351,32 +351,46 @@ export function emptyAnalytics(period: AttendancePeriod): AttendanceAnalyticsRes
 
 /** Per-student rows for the CSV export (attendance:export). */
 export async function attendanceStudentSummary(period: AttendancePeriod, classRoomIds: string[] | null): Promise<AttendanceStudentRow[]> {
-  const cube = await loadStudentCube(period, classRoomIds)
-  const classes = await db.classRoom.findMany({ select: { id: true, name: true, nameAr: true } })
-  const classNameById = new Map(classes.map((c) => [c.id, c]))
+  const scope = classRoomIds && classRoomIds.length > 0 ? classRoomIds : null
+  const sessions = await loadSessions(period, scope)
+  const counts = await recordCountsByStudent(sessions.map((s) => s.id))
+
+  const students = await db.student.findMany({
+    where: { id: { in: counts.map((r) => r.studentId) } },
+    select: {
+      id: true,
+      fullName: true,
+      fullNameAr: true,
+      studentNo: true,
+      currentClass: { select: { id: true, name: true, nameAr: true } },
+    },
+  })
+  const infoById = new Map(students.map((s) => [s.id, s]))
   const n = (v: bigint | number) => Number(v)
 
-  const byStudent = new Map<string, { info: (typeof cube)[number]; rows: { status: string; n: number }[] }>()
-  for (const r of cube) {
-    const entry = byStudent.get(r.studentId) ?? { info: r, rows: [] }
-    entry.rows.push({ status: r.status, n: n(r.n) })
-    byStudent.set(r.studentId, entry)
+  const byStudent = new Map<string, Map<string, number>>()
+  for (const r of counts) {
+    const m = byStudent.get(r.studentId) ?? new Map<string, number>()
+    m.set(r.status, (m.get(r.status) ?? 0) + n(r._count._all))
+    byStudent.set(r.studentId, m)
   }
 
-  return [...byStudent.values()]
-    .map(({ info, rows }) => {
-      const counts = countsOf(rows)
-      const c = classNameById.get(info.classRoomId)
+  return [...byStudent.entries()]
+    .map(([studentId, m]) => {
+      const rows = [...m.entries()].map(([status, count]) => ({ status, n: count }))
+      const countsOfStudent = countsOf(rows)
+      const info = infoById.get(studentId)
+      const cls = info?.currentClass
       return {
-        studentId: info.studentId,
-        fullName: info.fullName,
-        fullNameAr: info.fullNameAr,
-        studentNo: info.studentNo,
-        classRoomId: info.classRoomId,
-        className: c?.name ?? info.classRoomId,
-        classNameAr: c?.nameAr ?? info.classRoomId,
-        counts,
-        pct: attendancePct(counts),
+        studentId,
+        fullName: info?.fullName ?? studentId,
+        fullNameAr: info?.fullNameAr ?? null,
+        studentNo: info?.studentNo ?? "",
+        classRoomId: cls?.id ?? "",
+        className: cls?.name ?? "—",
+        classNameAr: cls?.nameAr ?? "—",
+        counts: countsOfStudent,
+        pct: attendancePct(countsOfStudent),
       }
     })
     .sort((a, b) => a.className.localeCompare(b.className) || a.fullName.localeCompare(b.fullName))
