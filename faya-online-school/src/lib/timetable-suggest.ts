@@ -96,15 +96,25 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
   let steps = 0
   const limited = () => steps >= maxSteps
 
-  const slots: SuggestSlot[] = []
-  const unplaced: SuggestUnplaced[] = []
-
   // Occupancy maps. The chosen classes' slots are replaced, so only the
-  // other classes' slots seed them.
+  // other classes' slots seed them. Placed (new) slots are additionally
+  // indexed so the repair step can find and move them.
   const chosen = new Set(input.classRoomIds)
   const classBusy = new Set<string>() // `${classRoomId}|${day}|${period}` — new placements only
   const teacherBusy = new Set<string>() // `${teacherId}|${day}|${period}`
   const roomBusy = new Set<string>() // `${room}|${day}|${period}`
+  interface Placed extends SuggestSlot {
+    teacherId: string | null
+    pi: number
+  }
+  const unplaced: SuggestUnplaced[] = []
+  const placed: Placed[] = []
+  const teacherSlotIdx = new Map<string, Placed>() // movable placed slots only
+  const roomSlotIdx = new Map<string, Placed>()
+  const classSlotIdx = new Map<string, Placed>()
+  // Lessons per subject per day — the no-twice rule prefers a day where the
+  // subject has no lesson yet while another day still has a free slot for it.
+  const subjectDayCount = new Map<string, Map<number, number>>()
 
   for (const s of input.existingSlots) {
     if (chosen.has(s.classRoomId)) continue
@@ -134,6 +144,7 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
   }
 
   // Requirements ordered by class, subject name, id — stable, deterministic.
+  // 0 lessons a week means 0: the requirement is simply dropped.
   const requirements = [...input.requirements]
     .filter((r) => r.lessonsPerWeek > 0)
     .sort((a, b) =>
@@ -149,6 +160,7 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
                 ? -1
                 : 1
     )
+  const reqByCs = new Map(requirements.map((r) => [r.classSubjectId, r]))
 
   const roomOf = (r: SuggestRequirement) => r.room?.trim().toLowerCase() || null
 
@@ -160,13 +172,99 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
     return true
   }
 
-  const occupy = (slot: SuggestSlot, teacherId: string | null): void => {
-    const period = periods.findIndex((p) => p.startTime === slot.startTime)
-    if (period < 0) return
-    classBusy.add(`${slot.classRoomId}|${slot.dayOfWeek}|${period}`)
-    if (teacherId) teacherBusy.add(`${teacherId}|${slot.dayOfWeek}|${period}`)
+  const occupy = (slot: Placed): void => {
+    const key = `${slot.classRoomId}|${slot.dayOfWeek}|${slot.pi}`
+    classBusy.add(key)
+    classSlotIdx.set(key, slot)
+    if (slot.teacherId) {
+      const tkey = `${slot.teacherId}|${slot.dayOfWeek}|${slot.pi}`
+      teacherBusy.add(tkey)
+      teacherSlotIdx.set(tkey, slot)
+    }
     const room = slot.room?.trim().toLowerCase()
-    if (room) roomBusy.add(`${room}|${slot.dayOfWeek}|${period}`)
+    if (room) {
+      const rkey = `${room}|${slot.dayOfWeek}|${slot.pi}`
+      roomBusy.add(rkey)
+      roomSlotIdx.set(rkey, slot)
+    }
+    const perDay = subjectDayCount.get(slot.classSubjectId) ?? new Map<number, number>()
+    perDay.set(slot.dayOfWeek, (perDay.get(slot.dayOfWeek) ?? 0) + 1)
+    subjectDayCount.set(slot.classSubjectId, perDay)
+  }
+
+  const unoccupy = (slot: Placed): void => {
+    const key = `${slot.classRoomId}|${slot.dayOfWeek}|${slot.pi}`
+    classBusy.delete(key)
+    classSlotIdx.delete(key)
+    if (slot.teacherId) {
+      const tkey = `${slot.teacherId}|${slot.dayOfWeek}|${slot.pi}`
+      teacherBusy.delete(tkey)
+      teacherSlotIdx.delete(tkey)
+    }
+    const room = slot.room?.trim().toLowerCase()
+    if (room) {
+      const rkey = `${room}|${slot.dayOfWeek}|${slot.pi}`
+      roomBusy.delete(rkey)
+      roomSlotIdx.delete(rkey)
+    }
+    const perDay = subjectDayCount.get(slot.classSubjectId)
+    if (perDay) {
+      const left = (perDay.get(slot.dayOfWeek) ?? 1) - 1
+      if (left <= 0) perDay.delete(slot.dayOfWeek)
+      else perDay.set(slot.dayOfWeek, left)
+    }
+  }
+
+  const place = (r: SuggestRequirement, day: number, pi: number): void => {
+    const slot: Placed = {
+      classSubjectId: r.classSubjectId,
+      classRoomId: r.classRoomId,
+      dayOfWeek: day,
+      startTime: periods[pi].startTime,
+      endTime: periods[pi].endTime,
+      room: r.room?.trim() || null,
+      teacherId: r.teacherId,
+      pi,
+    }
+    placed.push(slot)
+    occupy(slot)
+  }
+
+  // Earliest free period on a day, preferring a period next to one the
+  // teacher already has that day (few gaps).
+  const freePeriodOn = (r: SuggestRequirement, day: number): number | null => {
+    let firstFree: number | null = null
+    let adjacentFree: number | null = null
+    for (let pi = 0; pi < periods.length; pi++) {
+      steps++
+      if (!isFree(r, day, pi)) continue
+      if (firstFree === null) firstFree = pi
+      if (r.teacherId && adjacentFree === null) {
+        const neighbour =
+          teacherBusy.has(`${r.teacherId}|${day}|${pi - 1}`) || teacherBusy.has(`${r.teacherId}|${day}|${pi + 1}`)
+        if (neighbour) adjacentFree = pi
+      }
+    }
+    return adjacentFree ?? firstFree
+  }
+
+  // The rule: never put a subject twice on one day while another day has a
+  // free time for it. Days without the subject come first; a day that
+  // already holds the subject is only used when no other day could take it.
+  const pickSlot = (r: SuggestRequirement, dayOrder: number[]): { day: number; pi: number } | null => {
+    const held = subjectDayCount.get(r.classSubjectId)
+    for (const day of dayOrder) {
+      if (limited()) break
+      if (held?.get(day)) continue
+      const pi = freePeriodOn(r, day)
+      if (pi !== null) return { day, pi }
+    }
+    for (const day of dayOrder) {
+      if (limited()) break
+      const pi = freePeriodOn(r, day)
+      if (pi !== null) return { day, pi }
+    }
+    return null
   }
 
   let reqIndex = 0
@@ -186,60 +284,24 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
       continue
     }
 
-    let placed = 0
+    let placedCount = 0
     let failed: SuggestUnplacedReason | null = null
     for (let k = 0; k < r.lessonsPerWeek; k++) {
       // Spread over the week: rotate the day order per requirement + lesson.
       const rotation = (reqIndex + k) % days.length
       const dayOrder = [...days.slice(rotation), ...days.slice(0, rotation)]
 
-      let chosenDay: number | null = null
-      let chosenPeriod: number | null = null
-
-      for (const day of dayOrder) {
-        if (limited()) break
-        let firstFree: number | null = null
-        let adjacentFree: number | null = null
-        for (let pi = 0; pi < periods.length; pi++) {
-          steps++
-          if (!isFree(r, day, pi)) continue
-          if (firstFree === null) firstFree = pi
-          // Few gaps for teachers: prefer a free period next to one the
-          // teacher already has that day.
-          if (r.teacherId && adjacentFree === null) {
-            const neighbour =
-              teacherBusy.has(`${r.teacherId}|${day}|${pi - 1}`) || teacherBusy.has(`${r.teacherId}|${day}|${pi + 1}`)
-            if (neighbour) adjacentFree = pi
-          }
-        }
-        if (firstFree !== null) {
-          chosenDay = day
-          chosenPeriod = adjacentFree ?? firstFree
-          break
-        }
-        if (limited()) break
-      }
-
-      if (limited() && chosenDay === null) {
+      const picked = pickSlot(r, dayOrder)
+      if (limited() && !picked) {
         failed = "TIME_LIMIT"
         break
       }
-      if (chosenDay === null || chosenPeriod === null) {
+      if (!picked) {
         failed = "NO_FREE_SLOT"
         break
       }
-
-      const slot: SuggestSlot = {
-        classSubjectId: r.classSubjectId,
-        classRoomId: r.classRoomId,
-        dayOfWeek: chosenDay,
-        startTime: periods[chosenPeriod].startTime,
-        endTime: periods[chosenPeriod].endTime,
-        room: r.room?.trim() || null,
-      }
-      slots.push(slot)
-      occupy(slot, r.teacherId)
-      placed++
+      place(r, picked.day, picked.pi)
+      placedCount++
     }
 
     if (failed) {
@@ -249,11 +311,180 @@ export function suggestTimetable(input: SuggestInput): SuggestResult {
         subjectName: r.subjectName,
         teacherId: r.teacherId,
         wanted: r.lessonsPerWeek,
-        placed,
+        placed: placedCount,
         reason: failed,
       })
     }
   }
 
-  return { slots, unplaced, stepsUsed: steps }
+  // ---- Fixed-order repair step -------------------------------------------------
+  // A greedy pass can leave lessons out even though a full week exists: the
+  // first classes grab slots their teachers need later, and the last classes'
+  // holes are all held by fully-booked classes. The repair step walks the
+  // unplaced lessons in the same fixed order and frees a slot by DISPLACING
+  // the placed lesson that blocks it (same teacher or same room); that
+  // lesson looks for its own new home, displacing further lessons in a
+  // bounded chain until one lands in a slot that is free for it. Every step
+  // shares the same deterministic work limit, so the result stays
+  // deterministic.
+  const MAX_REPAIR_DEPTH = 40
+  const inFlight = new Set<Placed>() // lessons currently lifted out during a search
+
+  const placedCountOf = (classSubjectId: string): number =>
+    placed.reduce((n, s) => (s.classSubjectId === classSubjectId ? n + 1 : n), 0)
+
+  const hasFreeSlotOnAnotherDay = (r: SuggestRequirement, exceptDay: number): boolean => {
+    for (const day of days) {
+      if (day === exceptDay) continue
+      for (let pi = 0; pi < periods.length; pi++) {
+        steps++
+        if (isFree(r, day, pi)) return true
+      }
+    }
+    return false
+  }
+
+  // The subject-day rule: never put a subject twice on one day while another
+  // day has a free time for it.
+  const respectsSubjectDayRule = (r: SuggestRequirement, day: number): boolean => {
+    const held = subjectDayCount.get(r.classSubjectId)?.get(day) ?? 0
+    if (held === 0) return true
+    return !hasFreeSlotOnAnotherDay(r, day)
+  }
+
+  const moveTo = (slot: Placed, day: number, pi: number): void => {
+    slot.dayOfWeek = day
+    slot.startTime = periods[pi].startTime
+    slot.endTime = periods[pi].endTime
+    slot.pi = pi
+  }
+
+  // A lifted lesson looks for a new home: the earliest slot (fixed day, then
+  // period order) where its class, teacher and room are free — displacing at
+  // most one other placed lesson per target, which then looks for its own
+  // home. `reserved` is a slot the caller wants to keep for itself.
+  const findHome = (lesson: Placed, depth: number, reserved: { day: number; pi: number } | null): boolean => {
+    if (limited() || depth > MAX_REPAIR_DEPTH) return false
+    const lr = reqByCs.get(lesson.classSubjectId)
+    if (!lr) return false
+    for (const day of days) {
+      if (limited()) break
+      for (let pi = 0; pi < periods.length; pi++) {
+        steps++
+        if (day === lesson.dayOfWeek && pi === lesson.pi) continue // its old spot
+        if (reserved && day === reserved.day && pi === reserved.pi) continue
+        if (!respectsSubjectDayRule(lr, day)) continue
+        const classBlocker = classSlotIdx.get(`${lesson.classRoomId}|${day}|${pi}`) ?? null
+        const teacherBlocker = lesson.teacherId ? (teacherSlotIdx.get(`${lesson.teacherId}|${day}|${pi}`) ?? null) : null
+        const roomLower = lesson.room?.trim().toLowerCase()
+        const roomBlocker = roomLower ? (roomSlotIdx.get(`${roomLower}|${day}|${pi}`) ?? null) : null
+        const blockers = [...new Set([classBlocker, teacherBlocker, roomBlocker].filter((b) => b !== null))] as Placed[]
+        if (blockers.length === 0) {
+          moveTo(lesson, day, pi)
+          occupy(lesson)
+          return true
+        }
+        if (blockers.length > 1) continue // keep the chain one displacement per target
+        const m = blockers[0]
+        unoccupy(m)
+        inFlight.add(m)
+        if (findHome(m, depth + 1, reserved)) {
+          inFlight.delete(m)
+          moveTo(lesson, day, pi)
+          occupy(lesson)
+          return true
+        }
+        inFlight.delete(m)
+        occupy(m) // undo: m goes back to its original spot untouched
+      }
+    }
+    return false
+  }
+
+  for (const u of [...unplaced]) {
+    if (u.reason === "TOO_FEW_PERIODS") continue // can never fit — not repairable
+    const r = reqByCs.get(u.classSubjectId)
+    if (!r) continue
+    let missing = u.wanted - u.placed
+    while (missing > 0 && !limited()) {
+      let done = false
+
+      // (a) a slot may have freed up during this repair round — try a direct
+      // placement first, subject-free days first (the rule).
+      const heldRef = subjectDayCount.get(r.classSubjectId)
+      const directPasses: ((day: number) => boolean)[] = [(day) => !(heldRef?.get(day) ?? 0), () => true]
+      for (const wantDay of directPasses) {
+        if (done || limited()) break
+        for (const day of days) {
+          if (done || limited()) break
+          if (!wantDay(day)) continue
+          for (let pi = 0; pi < periods.length; pi++) {
+            steps++
+            if (!isFree(r, day, pi)) continue
+            place(r, day, pi)
+            done = true
+            break
+          }
+        }
+      }
+      if (done) {
+        missing--
+        continue
+      }
+
+      // (b) displace one movable placed lesson that blocks a usable slot.
+      for (const day of days) {
+        if (done || limited()) break
+        for (let pi = 0; pi < periods.length; pi++) {
+          steps++
+          if (classBusy.has(`${r.classRoomId}|${day}|${pi}`)) continue // own class busy
+          if (!respectsSubjectDayRule(r, day)) continue // the subject rule
+          const tkey = r.teacherId ? `${r.teacherId}|${day}|${pi}` : null
+          const roomLower = roomOf(r)
+          const rkey = roomLower ? `${roomLower}|${day}|${pi}` : null
+          const teacherBlocked = tkey !== null && teacherBusy.has(tkey)
+          const roomBlocked = rkey !== null && roomBusy.has(rkey)
+          if (!teacherBlocked && !roomBlocked) continue // direct pass would have placed
+          const bTeacher = teacherBlocked ? (teacherSlotIdx.get(tkey!) ?? null) : null
+          const bRoom = roomBlocked ? (roomSlotIdx.get(rkey!) ?? null) : null
+          const blockers = [...new Set([bTeacher, bRoom].filter((b) => b !== null))] as Placed[]
+          if (blockers.length !== 1) continue // blocked by an unchosen class or by two lessons
+          const blocker = blockers[0]
+          unoccupy(blocker)
+          inFlight.add(blocker)
+          if (findHome(blocker, 1, { day, pi })) {
+            inFlight.delete(blocker)
+            if (isFree(r, day, pi)) {
+              place(r, day, pi)
+              done = true
+            }
+            // The chain may have consumed this slot — the state is still
+            // valid (every lesson placed exactly once); the loop retries.
+          } else {
+            inFlight.delete(blocker)
+            occupy(blocker) // undo: the blocker goes back where it was
+          }
+          if (done) break
+        }
+      }
+      if (!done) break // this requirement cannot be repaired further
+      missing--
+    }
+    // Refresh the entry: fully-repaired requirements leave the list.
+    const nowPlaced = placedCountOf(u.classSubjectId)
+    u.placed = nowPlaced
+    if (nowPlaced >= u.wanted) {
+      unplaced.splice(unplaced.indexOf(u), 1)
+    }
+  }
+
+  const out: SuggestSlot[] = placed.map((s) => ({
+    classSubjectId: s.classSubjectId,
+    classRoomId: s.classRoomId,
+    dayOfWeek: s.dayOfWeek,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    room: s.room,
+  }))
+  return { slots: out, unplaced, stepsUsed: steps }
 }
