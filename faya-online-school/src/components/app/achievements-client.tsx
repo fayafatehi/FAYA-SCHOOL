@@ -82,7 +82,7 @@ const emptyForm = {
  * FUT-09 admin screen: badge definitions + manual awards + the auto sync on
  * one tab, the per-student portfolio manager on the other. Write actions are
  * gated by canManageBadges (academic:manage) and canPortfolio
- * (portfolio:manage) exactly like the APIs behind them.
+ * (academic:manage) exactly like the APIs behind them.
  */
 export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { canManageBadges: boolean; canPortfolio: boolean }) {
   const t = useT()
@@ -248,8 +248,13 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
 
   const award = async () => {
     if (awardStudent === "none" || awardBadge === "none") return
+    // C4: a badge given by hand NEEDS a reason — the API refuses without one.
+    if (!awardNote.trim()) {
+      toast.error(a.reasonRequired)
+      return
+    }
     try {
-      await apiRequest(`/api/v1/students/${awardStudent}/badges`, { method: "POST", body: JSON.stringify({ badgeId: awardBadge, note: awardNote.trim() || undefined }) })
+      await apiRequest(`/api/v1/students/${awardStudent}/badges`, { method: "POST", body: JSON.stringify({ badgeId: awardBadge, note: awardNote.trim() }) })
       toast.success(t.common.saved)
       setAwardNote("")
       loadHeld(awardStudent)
@@ -739,9 +744,9 @@ export function AchievementsAdminClient({ canManageBadges, canPortfolio }: { can
             </div>
             <div className="space-y-1">
               <Label>{a.note}</Label>
-              <Input value={awardNote} onChange={(e) => setAwardNote(e.target.value)} placeholder={a.notePlaceholder} />
+              <Input required value={awardNote} onChange={(e) => setAwardNote(e.target.value)} placeholder={a.notePlaceholder} data-testid="badge-award-reason" />
             </div>
-            <Button onClick={award} disabled={awardStudent === "none" || awardBadge === "none"} data-testid="badge-award-confirm">
+            <Button onClick={award} disabled={awardStudent === "none" || awardBadge === "none" || !awardNote.trim()} data-testid="badge-award-confirm">
               {a.award}
             </Button>
 

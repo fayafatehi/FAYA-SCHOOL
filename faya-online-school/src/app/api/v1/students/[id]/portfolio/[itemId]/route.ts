@@ -18,10 +18,10 @@ const updateSchema = z.object({
 
 type Ctx = { params: Promise<{ id: string; itemId: string }> }
 
-/** PATCH /api/v1/students/[id]/portfolio/[itemId] — edit a portfolio item (portfolio:manage). */
+/** PATCH /api/v1/students/[id]/portfolio/[itemId] — edit a portfolio item (academic:manage). */
 export async function PATCH(req: Request, ctx: Ctx) {
   return handle(async () => {
-    const g = await guard(req, "portfolio:manage")
+    const g = await guard(req, "academic:manage")
     if (isGuardFailure(g)) return g.response
     const { id, itemId } = await ctx.params
     const body = updateSchema.parse(await req.json())
@@ -47,10 +47,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
   })
 }
 
-/** DELETE /api/v1/students/[id]/portfolio/[itemId] — remove a portfolio item (portfolio:manage). */
+/** DELETE /api/v1/students/[id]/portfolio/[itemId] — remove a portfolio item (academic:manage). */
 export async function DELETE(req: Request, ctx: Ctx) {
   return handle(async () => {
-    const g = await guard(req, "portfolio:manage")
+    const g = await guard(req, "academic:manage")
     if (isGuardFailure(g)) return g.response
     const { id, itemId } = await ctx.params
 

@@ -59,11 +59,11 @@ export async function GET(req: Request, ctx: Ctx) {
   })
 }
 
-/** POST /api/v1/students/[id]/portfolio — add a portfolio item (portfolio:manage:
+/** POST /api/v1/students/[id]/portfolio — add a portfolio item (academic:manage:
  * teachers and school management document achievements). */
 export async function POST(req: Request, ctx: Ctx) {
   return handle(async () => {
-    const g = await guard(req, "portfolio:manage")
+    const g = await guard(req, "academic:manage")
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
     const body = createSchema.parse(await req.json())

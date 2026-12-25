@@ -62,7 +62,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/academics", labelKey: "academics", icon: NAV_ICONS.courses, permission: "academic:read" },
       { href: "/admin/timetable", labelKey: "timetable", icon: CalendarClock, permission: "timetable:read" },
       { href: "/admin/attendance", labelKey: "attendance", icon: NAV_ICONS.attendance, permission: "attendance:read" },
-      { href: "/admin/achievements", labelKey: "achievements", icon: NAV_ICONS.homework, permission: ["academic:read", "portfolio:manage"] },
+      { href: "/admin/achievements", labelKey: "achievements", icon: NAV_ICONS.homework, permission: "academic:read" },
       { href: "/admin/lms", labelKey: "lms", icon: NAV_ICONS.homework, permission: ["lms:read", "exams:manage", "grades:manage"] },
     ],
   },
