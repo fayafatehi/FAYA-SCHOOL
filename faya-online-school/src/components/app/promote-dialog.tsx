@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { GraduationCap, Wand2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -70,7 +70,16 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   const [threshold, setThreshold] = useState("75")
   const [sourceClasses, setSourceClasses] = useState<ClassLite[]>([])
   const [targetClasses, setTargetClasses] = useState<ClassLite[]>([])
+  // C9 — which year each class list was loaded FOR. The lists are cleared the
+  // moment a year changes, so a stale list can never render or feed the
+  // suggestion, and the suggestion only runs when both lists genuinely belong
+  // to the selected years.
+  const [sourceClassesYear, setSourceClassesYear] = useState<string | null>(null)
+  const [targetClassesYear, setTargetClassesYear] = useState<string | null>(null)
   const [mappings, setMappings] = useState<Mapping[]>([])
+  // The year pair the current mappings were suggested FOR (state, not a ref:
+  // the year-change effects reset it, and state keeps the hooks lint happy).
+  const [suggestedPair, setSuggestedPair] = useState<string | null>(null)
   const [decisions, setDecisions] = useState<Decision[] | null>(null)
   const [counts, setCounts] = useState<Counts | null>(null)
   // Staff's choice for each student in manual review. No entry = not decided.
@@ -89,22 +98,36 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       .catch((err) => toast.error(err instanceof Error ? err.message : t.common.errorGeneric))
   }, [open, years.length, t.common.errorGeneric])
 
-  const loadClasses = useCallback(async (yearId: string, setFn: (c: ClassLite[]) => void) => {
-    if (!yearId) {
-      setFn([])
-      return
+  const loadClasses = useCallback(async (yearId: string, which: "source" | "target") => {
+    const clear = () => {
+      if (which === "source") {
+        setSourceClasses([])
+        setSourceClassesYear(null)
+      } else {
+        setTargetClasses([])
+        setTargetClassesYear(null)
+      }
     }
+    // Changing the year empties the list at once — the old year's classes are
+    // gone for good, even while the new year's classes are still loading.
+    clear()
+    if (!yearId) return
     try {
       const rows = await apiRequest<ClassesResponse[]>(`/api/v1/classes?yearId=${yearId}`)
-      setFn(
-        rows.map((c) => ({
-          id: c.id,
-          name: c.name,
-          nameAr: c.nameAr,
-          gradeLevelId: c.gradeLevelId,
-          gradeLevel: c.gradeLevel,
-        }))
-      )
+      const mapped = rows.map((c) => ({
+        id: c.id,
+        name: c.name,
+        nameAr: c.nameAr,
+        gradeLevelId: c.gradeLevelId,
+        gradeLevel: c.gradeLevel,
+      }))
+      if (which === "source") {
+        setSourceClasses(mapped)
+        setSourceClassesYear(yearId)
+      } else {
+        setTargetClasses(mapped)
+        setTargetClassesYear(yearId)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     }
@@ -114,14 +137,20 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
     if (!open) return
     setDecisions(null)
     setCounts(null)
-    loadClasses(sourceYearId, setSourceClasses)
+    // The mappings name classes of the old year pair — they die with it, and
+    // the suggestion must run again for the pair the staff selects next.
+    setMappings([])
+    setSuggestedPair(null)
+    loadClasses(sourceYearId, "source")
   }, [open, sourceYearId, loadClasses])
 
   useEffect(() => {
     if (!open) return
     setDecisions(null)
     setCounts(null)
-    loadClasses(targetYearId, setTargetClasses)
+    setMappings([])
+    setSuggestedPair(null)
+    loadClasses(targetYearId, "target")
   }, [open, targetYearId, loadClasses])
 
   // Auto-suggest mappings when both class sets are loaded. Suggest ONCE per
@@ -129,17 +158,20 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   // dev, and the class lists settle late), and re-suggesting must never
   // overwrite mappings the staff has already changed by hand. Changing the
   // year pair suggests again for the new pair.
-  const suggestedPair = useRef<string | null>(null)
   useEffect(() => {
-    if (!sourceYearId || !targetYearId || sourceClasses.length === 0 || targetClasses.length === 0) return
+    if (!sourceYearId || !targetYearId) return
+    // C9 — suggest only when both lists genuinely belong to the selected
+    // years; a cleared or still-loading list never suggests.
+    if (sourceClassesYear !== sourceYearId || targetClassesYear !== targetYearId) return
+    if (sourceClasses.length === 0 || targetClasses.length === 0) return
     const pair = `${sourceYearId}->${targetYearId}`
-    if (suggestedPair.current === pair) return
-    suggestedPair.current = pair
+    if (suggestedPair === pair) return
+    setSuggestedPair(pair)
     // Union of source-year and target-year grade levels (deduplicated by id) so
     // grades that exist only in the target year are still matched by level.
     const gradeLevels = [...new Map([...sourceClasses, ...targetClasses].map((c) => [c.gradeLevel.id, c.gradeLevel])).values()]
     setMappings(suggestMappings(sourceClasses, gradeLevels, targetClasses))
-  }, [sourceYearId, targetYearId, sourceClasses, targetClasses])
+  }, [sourceYearId, targetYearId, sourceClasses, targetClasses, sourceClassesYear, targetClassesYear, suggestedPair])
 
   function className(id: string | null | undefined, list: ClassLite[]): string {
     const c = list.find((x) => x.id === id)
