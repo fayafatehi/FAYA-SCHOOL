@@ -37,16 +37,34 @@ export interface TeacherCoaching {
  * then detail the highest-risk ones with their weakest subjects and the
  * study-coach actions. Deterministic: computeEarlyWarningRows sorts by score,
  * so the detail cap keeps the worst first.
+ *
+ * C7 — allowedSubjectIdsByClass narrows what the VIEWER may coach per class:
+ * the subjects they teach there, or every subject of a class they are the
+ * homeroom teacher of. A missing entry means no subject at all (strict).
  */
-export async function buildTeacherCoaching(students: EarlyWarningStudentRef[], limit = 10): Promise<TeacherCoaching> {
+export async function buildTeacherCoaching(
+  students: EarlyWarningStudentRef[],
+  limit = 10,
+  opts?: { allowedSubjectIdsByClass?: Map<string, Set<string>> }
+): Promise<TeacherCoaching> {
   const { rows } = await computeEarlyWarningRows(students)
   const focus = rows.filter((r) => r.level !== "LOW").slice(0, limit)
   if (focus.length === 0) {
     return { generatedAt: new Date().toISOString(), evaluated: rows.length, students: [] }
   }
 
+  const allowedSubjectIdsByStudent = opts?.allowedSubjectIdsByClass
+    ? new Map(
+        focus.map((r) => {
+          const allowed = opts.allowedSubjectIdsByClass?.get(r.classRoom?.id ?? "")
+          return [r.studentId, allowed ? new Set(allowed) : new Set<string>()]
+        })
+      )
+    : undefined
+
   const cards = await buildStudyCoachCards(
-    focus.map((r) => ({ id: r.studentId, studentNo: r.studentNo, fullName: r.fullName, fullNameAr: r.fullNameAr, currentClass: r.classRoom }))
+    focus.map((r) => ({ id: r.studentId, studentNo: r.studentNo, fullName: r.fullName, fullNameAr: r.fullNameAr, currentClass: r.classRoom })),
+    allowedSubjectIdsByStudent ? { allowedSubjectIdsByStudent } : undefined
   )
   const cardByStudent = new Map(cards.map((c) => [c.studentId, c]))
 

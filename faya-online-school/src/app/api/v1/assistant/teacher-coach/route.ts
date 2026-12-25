@@ -25,12 +25,31 @@ export async function GET(req: Request) {
       return ok({ generatedAt: new Date().toISOString(), evaluated: 0, students: [] })
     }
 
+    // C7 — what may this teacher coach per class: their OWN subjects in the
+    // class, or EVERY subject of a class they are the homeroom teacher of.
+    const homeroomIds = (
+      await db.classRoom.findMany({
+        where: { homeroomTeacherId: employee.id, id: { in: classIds } },
+        select: { id: true },
+      })
+    ).map((c) => c.id)
+    const classSubjectRows = await db.classSubject.findMany({
+      where: { OR: [{ teacherId: employee.id }, { classRoomId: { in: homeroomIds } }] },
+      select: { classRoomId: true, subjectId: true },
+    })
+    const allowedSubjectIdsByClass = new Map<string, Set<string>>(
+      classIds.map((id) => [id, new Set<string>()])
+    )
+    for (const row of classSubjectRows) {
+      allowedSubjectIdsByClass.get(row.classRoomId)?.add(row.subjectId)
+    }
+
     const students = await db.student.findMany({
       where: { status: "ACTIVE", currentClassRoomId: { in: classIds } },
       select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
       orderBy: { studentNo: "asc" },
     })
 
-    return ok(await buildTeacherCoaching(students))
+    return ok(await buildTeacherCoaching(students, 10, { allowedSubjectIdsByClass }))
   })
 }
