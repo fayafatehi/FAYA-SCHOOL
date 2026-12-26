@@ -2,6 +2,19 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile N2 — every screen ends the session cleanly (branch `app/n2-screens`,
+  2026-12-26):** the three crashing parent screens (Meetings, New message,
+  Message detail) had their sign-in redirects standing ABOVE other hooks —
+  when the session ended they threw "Rendered fewer hooks than expected";
+  the guards now sit below the last hook of each screen, as the student app
+  does. The every-screen audit (drawn with react-test-renderer) found five
+  more screens with NO redirect of their own — the four parent tab screens
+  and five student tab screens — they carry the guards too. useResource
+  (both apps) now derives the view at render time: the old child's/person's
+  figures can no longer flash for one frame under the new name when the
+  child, the person or the page changes. 27 drawn-screen tests + 2
+  stale-data probes that fail on 6771398. Missing: nothing has run on a
+  real phone.
 - **Mobile N1 — exam answers repair (branch `app/n1-exam-answers`,
   2026-12-26):** the on-phone exam copy was written one change behind
   (answersRef updated on the next render) and always won over the server, so
