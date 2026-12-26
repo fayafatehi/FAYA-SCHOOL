@@ -82,7 +82,10 @@ export const SUBMISSION_ERROR_KEYS = {
  * content trimmed 0..5000 · optional file with allowed extension · file ≤ 10 MB ·
  * at least one of content/file. All messages are TranslationKeys.
  */
-export function validateSubmissionDraft(draft: SubmissionDraft): SubmissionFormErrors {
+export function validateSubmissionDraft(
+  draft: SubmissionDraft,
+  options: { keptFile?: boolean } = {},
+): SubmissionFormErrors {
   const errors: SubmissionFormErrors = {};
   const content = (draft?.content ?? '').trim();
   if (content.length > SUBMISSION_CONTENT_MAX) {
@@ -95,7 +98,9 @@ export function validateSubmissionDraft(draft: SubmissionDraft): SubmissionFormE
       errors.file = SUBMISSION_ERROR_KEYS.fileSize;
     }
   }
-  if (content.length === 0 && !draft?.file) {
+  // M5: a kept server-side file counts — empty text with a kept file is fine.
+  const keptFile = options.keptFile === true && draft?.removeFile !== true;
+  if (content.length === 0 && !draft?.file && !keptFile) {
     errors.form = SUBMISSION_ERROR_KEYS.required;
   }
   return errors;
@@ -160,6 +165,7 @@ export async function buildSubmissionFormData(
   const form = options.factory ? options.factory() : new FormData();
   const content = (draft?.content ?? '').trim();
   if (content.length > 0) form.append('content', content);
+  if (draft?.removeFile === true) form.append('removeFile', '1');
   if (draft?.file) {
     const bytes = await (options.readFile ?? defaultReadFile)(draft.file.uri);
     const part: UploadFilePart = {

@@ -209,6 +209,8 @@ export type PickedFile = {
 export type SubmissionDraft = {
   content: string;
   file: PickedFile | null;
+  /** M5: remove the previously handed-in file with this submission. */
+  removeFile?: boolean;
 };
 
 // ----------------------------------------------------------- Courses 2a

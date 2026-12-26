@@ -17,6 +17,7 @@ import {
   SUBMISSION_ALLOWED_EXTENSIONS,
   SUBMISSION_CONTENT_MAX,
   SUBMISSION_FILE_MAX_BYTES,
+  SUBMISSION_ERROR_KEYS,
   buildSubmissionFormData,
   fileExtension,
   fileTooLarge,
@@ -203,6 +204,20 @@ describe('buildSubmissionFormData (multipart builder)', () => {
     const whitespace = recorder();
     await buildSubmissionFormData({ content: '   ', file: null }, { factory: () => whitespace });
     expect(whitespace.calls).toEqual([]);
+  });
+
+  it('a kept server-side file counts: empty text with a kept file is valid (M5)', () => {
+    const withKept = validateSubmissionDraft(
+      { content: '', file: null },
+      { keptFile: true },
+    );
+    expect(withKept.form).toBeUndefined();
+
+    const keptButRemoved = validateSubmissionDraft(
+      { content: '', file: null, removeFile: true },
+      { keptFile: true },
+    );
+    expect(keptButRemoved.form).toBe(SUBMISSION_ERROR_KEYS.required);
   });
 
   it('builds a real global FormData when no factory is injected', async () => {

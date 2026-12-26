@@ -32,7 +32,7 @@ import type {
 } from './types';
 
 export async function fetchSummary(): Promise<ParentSummary> {
-  return normalizeSummary(await apiFetch<unknown>('/api/v1/portal/summary'));
+  return normalizeSummary(await apiFetch<unknown>('/api/v1/portal/summary?as=parent'));
 }
 
 export async function fetchNotifications(): Promise<NotificationsPage> {
@@ -66,7 +66,7 @@ export async function markMessageRead(id: string): Promise<{ readAt: string | nu
 }
 
 export async function fetchContacts(): Promise<MessageContact[]> {
-  const data = await apiFetch<unknown>('/api/v1/messages/contacts');
+  const data = await apiFetch<unknown>('/api/v1/messages/contacts?as=parent');
   return extractList(asRecord(data) ?? data, ['items']).map(normalizeContact);
 }
 

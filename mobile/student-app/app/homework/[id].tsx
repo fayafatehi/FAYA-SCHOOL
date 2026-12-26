@@ -40,7 +40,9 @@ import {
   isLateSubmissionView,
   submissionViewStatus,
 } from '@/lib/homework-utils';
-import type { HomeworkItem, PickedFile } from '@/lib/types';
+import type { SubmissionDraft,
+  HomeworkItem,
+  PickedFile } from '@/lib/types';
 import {
   BackHeader,
   Card,
@@ -246,7 +248,10 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
   // exactly this); state is initialized once so a post-submit refetch never
   // clobbers in-progress edits.
   const [content, setContent] = useState<string>(() => item.mySubmission?.content ?? '');
+  const currentFileName = storedFileName(item.mySubmission?.fileUrl);
   const [file, setFile] = useState<PickedFile | null>(null);
+  /** M5: the student asked to remove the previously handed-in file. */
+  const [removeCurrentFile, setRemoveCurrentFile] = useState(false);
   const [errors, setErrors] = useState<SubmissionFormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -273,6 +278,7 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
         size: asset.size ?? 0,
         mimeType: asset.mimeType ?? null,
       });
+      setRemoveCurrentFile(false);
       setErrors((prev) => ({ ...prev, file: undefined, form: undefined }));
       resetFeedback();
     } catch {
@@ -287,8 +293,13 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
   }, [resetFeedback]);
 
   const submit = useCallback(async () => {
-    const draft = { content, file };
-    const validation = validateSubmissionDraft(draft);
+    const draft: SubmissionDraft = {
+      content,
+      file,
+      removeFile: removeCurrentFile && Boolean(currentFileName),
+    };
+    const keptFile = Boolean(currentFileName) && !draft.removeFile;
+    const validation = validateSubmissionDraft(draft, { keptFile });
     setErrors(validation);
     resetFeedback();
     if (!submissionFormValid(validation)) return;
@@ -298,6 +309,7 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
       await submitHomework(item.id, draft);
       setSuccess(t(existing ? 'homework.form.successUpdate' : 'homework.form.success'));
       setFile(null);
+      setRemoveCurrentFile(false);
       onSubmitted();
     } catch (error) {
       setServerError(
@@ -306,7 +318,7 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
     } finally {
       setSubmitting(false);
     }
-  }, [content, existing, file, item.id, onSubmitted, resetFeedback, t]);
+  }, [content, currentFileName, existing, file, item.id, onSubmitted, removeCurrentFile, resetFeedback, t]);
 
   const sizeLabel = file ? formatFileSize(file.size) : '';
   const counter = t('common.charCount', {
@@ -381,6 +393,42 @@ function SubmissionForm({ item, onSubmitted }: { item: HomeworkItem; onSubmitted
             </View>
           ) : errors.file ? (
             <Text style={styles.fileError}>{t(errors.file)}</Text>
+          ) : null}
+          {file === null && currentFileName && !removeCurrentFile ? (
+            <View style={styles.pickedFileCard}>
+              <View style={[rowDir(isRTL), styles.pickedFileRow]}>
+                <Feather name="file-text" size={16} color={theme.colors.muted} />
+                <View style={styles.pickedFileBody}>
+                  <Text numberOfLines={1} style={styles.pickedFileName}>
+                    {t('homework.form.currentFile')}: {currentFileName}
+                  </Text>
+                </View>
+                <PrimaryButton
+                  title={t('homework.form.removeFile')}
+                  onPress={() => setRemoveCurrentFile(true)}
+                  variant="outline"
+                  accessibilityLabel={t('homework.form.removeFile')}
+                />
+              </View>
+            </View>
+          ) : null}
+          {file === null && currentFileName && removeCurrentFile ? (
+            <View style={styles.pickedFileCard}>
+              <View style={[rowDir(isRTL), styles.pickedFileRow]}>
+                <Feather name="alert-triangle" size={16} color={theme.colors.accent} />
+                <View style={styles.pickedFileBody}>
+                  <Text numberOfLines={2} style={styles.pickedFileName}>
+                    {t('homework.form.fileWillBeRemoved')}
+                  </Text>
+                </View>
+                <PrimaryButton
+                  title={t('homework.form.keepFile')}
+                  onPress={() => setRemoveCurrentFile(false)}
+                  variant="outline"
+                  accessibilityLabel={t('homework.form.keepFile')}
+                />
+              </View>
+            </View>
           ) : null}
         </View>
 
