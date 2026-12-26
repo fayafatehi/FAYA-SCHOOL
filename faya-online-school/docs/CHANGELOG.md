@@ -2,6 +2,21 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M5 — server gaps closed (branch `app/m5-server-gaps`,
+  2026-12-26):** (1) a teacher who is also a parent got the teacher view in
+  the parent app and saw no children: `GET /portal/summary` and
+  `GET /messages/contacts` now take `?as=parent` / `?as=student`, allowed
+  only when the session really has that role (403 otherwise, 422 for unknown
+  values); without the parameter every answer is unchanged; both apps always
+  send their own. (2) Homework: changing only the text wiped the handed-in
+  file — the submission now keeps the file unless a new one is sent or the
+  student removes it with `removeFile=1`; empty text with a kept file is
+  valid; old files are never deleted from the disk; the website dialog and
+  the student app show the current file with Remove / Keep buttons.
+  Tests: 13 new server tests (teacher-parent views, file preservation —
+  9 of them fail on the old code) + `e2e/homework-file-keep.spec.ts`
+  (chromium, EN + AR): hand in text and a file, change the text, the file is
+  still there. Missing: nothing run on a phone; canMessage untouched.
 - **Mobile M4 — phone-network repairs (branch `app/m4-phone-network`,
   2026-12-26):** (1) homework file upload: Expo 58's global fetch converts
   FormData in JS and refused the RN `{ uri, name, type }` part with
