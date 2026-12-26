@@ -2,6 +2,23 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M3 — exam-taking engine repair (branch `app/m3-exams`,
+  2026-12-26):** take.tsx marked the exam handed in before the last save (the
+  save early-returned, so the last typed answer never reached the server) and
+  the hand-in POST carried no answers. Now `POST /attempt/submit` carries
+  `{ answers }` (the server already accepted it), a failed hand-in keeps the
+  answers and retries, and a repeat hand-in answering 404 shows handed-in;
+  the autosave moved into pure `src/lib/exam-autosave.ts` whose save consumes
+  the dirty flag (the old persistAnswers never effectively cleared it — it
+  re-saved about every second until the end); `buildSavePayload` includes
+  empty answers so erasing reaches the server; unconfirmed answers persist
+  on the phone under `examId:attemptNo` (`src/lib/exam-draft.ts` +
+  AsyncStorage), restored after restart, deleted after hand-in and at
+  sign-out; foreground re-reads the server clock; the exam detail shows
+  closesAt and "attempt N of max" and hides Start with dedicated
+  EXAM_CLOSED / NO_ATTEMPTS_LEFT words (EN+AR). Tests: 13 new
+  (exam-submit, exam-autosave with fake timers, exam-draft) that fail on the
+  old code. Missing: nothing has run on a real phone.
 - **Mobile M2 — shared-phone data leak closed (branch `app/m2-clear-data`,
   2026-12-26):** `useResource` keeps its old data and the hoisted providers
   survived sign-out, so the next person on a shared phone saw the previous
