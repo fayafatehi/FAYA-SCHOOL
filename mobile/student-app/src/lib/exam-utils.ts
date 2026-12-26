@@ -165,12 +165,27 @@ export type SubmitOutcome = {
 /**
  * Hand-in failure contract: the server answers 404 NOT_FOUND when there is no
  * IN_PROGRESS attempt any more — on a retry that means the first hand-in did
- * arrive, so the screen shows the attempt as handed in. Every other failure
- * keeps the answers and lets the student try again.
+ * arrive, so the screen shows the attempt as handed in. On a FIRST try the
+ * screen must ask GET attempt whether one is still active before claiming
+ * anything (N1d). Every other failure keeps the answers and lets the student
+ * try again.
  */
 export function resolveSubmitOutcome(status: number | null | undefined): SubmitOutcome {
   if (status === 404) return { handedIn: true, retryable: false };
   return { handedIn: false, retryable: true };
+}
+
+/**
+ * Which hand-in failures the screen must retry BY ITSELF every few seconds
+ * until the hand-in arrives (N1c): a lost connection (no answer / status 0,
+ * ApiError NETWORK_ERROR and TIMEOUT both carry status 0) and a server error
+ * (5xx). The time being over retries the same way. Any other refusal (4xx)
+ * is shown and stops — the student decides what to do next.
+ */
+export function isAutoRetrySubmitStatus(status: number | null | undefined): boolean {
+  if (status === null || status === undefined) return true; // no HTTP answer: connection
+  if (status === 0) return true; // network error / timeout
+  return status >= 500;
 }
 
 export type SubmitSummary = {

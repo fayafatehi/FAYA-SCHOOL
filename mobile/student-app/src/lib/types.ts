@@ -352,9 +352,13 @@ export type ExamQuestion = {
  * GET/POST /api/v1/exams/{id}/attempt payload (POST success = same shape with
  * active:true). remainingSeconds/serverTime are the server's clock — the only
  * trusted source for the countdown. answers maps questionId → saved value.
+ * attemptId is the server's primary key of the IN_PROGRESS attempt row (N1):
+ * the on-phone copy of unconfirmed answers is filed under it, so two students
+ * on one shared phone can never read each other's answers.
  */
 export type ExamAttempt = {
   active: boolean;
+  attemptId?: string | null;
   attemptNo: number;
   startedAt: string | null;
   remainingSeconds: number;

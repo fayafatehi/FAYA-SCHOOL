@@ -481,12 +481,14 @@ function normalizeAnswerMap(value: unknown): Record<string, string> {
 /**
  * GET/POST /api/v1/exams/{id}/attempt payload ({ active:false } normalizes to
  * an inactive attempt with an empty question list). The server strips
- * correctAnswer — nothing to remove here.
+ * correctAnswer — nothing to remove here. attemptId is kept (N1): the on-phone
+ * copy of unconfirmed answers is filed under it; without it no copy is kept.
  */
 export function normalizeExamAttempt(value: unknown): ExamAttempt {
   const rec = asRecord(value) ?? {};
   return {
     active: rec.active === true,
+    attemptId: asString(rec.attemptId),
     attemptNo: asNumber(rec.attemptNo) ?? 0,
     startedAt: asString(rec.startedAt),
     remainingSeconds: Math.max(0, asNumber(rec.remainingSeconds) ?? 0),
