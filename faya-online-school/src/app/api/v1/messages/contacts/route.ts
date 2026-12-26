@@ -3,7 +3,7 @@
 // their classes; admin-family roles -> all profiled users (cap 200); other
 // staff roles get an empty list.
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import {
   hasPortalAdminRole,
   getTeacherEmployee,
@@ -25,6 +25,28 @@ export async function GET(req: Request) {
     if (isGuardFailure(g)) return g.response
 
     const roles = g.session.roles
+
+    // M5: ?as=parent / ?as=student pick the contacts view explicitly —
+    // allowed only with that role, else 403. Without it: exactly as before.
+    const asParam = (new URL(req.url).searchParams.get("as") ?? "").trim().toLowerCase()
+    if (asParam && asParam !== "parent" && asParam !== "student") {
+      return fail("VALIDATION_ERROR", "Unsupported as parameter", 422)
+    }
+    if (asParam === "parent" && !roles.includes("PARENT")) {
+      return fail("FORBIDDEN", "This account has no parent role", 403)
+    }
+    if (asParam === "student" && !roles.includes("STUDENT")) {
+      return fail("FORBIDDEN", "This account has no student role", 403)
+    }
+    const view = asParam
+      ? asParam
+      : roles.includes("TEACHER")
+        ? "teacher"
+        : roles.includes("PARENT")
+          ? "parent"
+          : roles.includes("STUDENT")
+            ? "student"
+            : "admin"
     const contacts: Contact[] = []
     const seen = new Set<string>()
     const push = (id: string, name: string, role: Contact["role"]) => {
@@ -35,7 +57,7 @@ export async function GET(req: Request) {
       }
     }
 
-    if (roles.includes("TEACHER")) {
+    if (view === "teacher") {
       const employee = await getTeacherEmployee(g.session.sub)
       if (employee) {
         const classIds = await getTeacherClassRoomIds(employee.id)
@@ -66,7 +88,7 @@ export async function GET(req: Request) {
           }
         }
       }
-    } else if (roles.includes("PARENT")) {
+    } else if (view === "parent") {
       const children = await getParentChildren(g.session.sub)
       const classIds = [...new Set(children.map((c) => c.classRoomId).filter((id): id is string => Boolean(id)))]
       if (classIds.length > 0) {
@@ -86,7 +108,7 @@ export async function GET(req: Request) {
           if (t.userId) push(t.userId, t.fullName, "TEACHER")
         }
       }
-    } else if (roles.includes("STUDENT")) {
+    } else if (view === "student") {
       const scope = await getStudentScope(g.session.sub)
       if (scope?.classRoomId) {
         const teachers = await db.employee.findMany({
@@ -104,7 +126,7 @@ export async function GET(req: Request) {
           if (t.userId) push(t.userId, t.fullName, "TEACHER")
         }
       }
-    } else if (hasPortalAdminRole(roles)) {
+    } else if (view === "admin" && hasPortalAdminRole(roles)) {
       // Admin-family only: all profiled active users. Other staff roles
       // (LIBRARIAN, IT_SUPPORT, ACCOUNTANT, HR_MANAGER, …) get no contacts.
       const [teachers, parents, students] = await Promise.all([
