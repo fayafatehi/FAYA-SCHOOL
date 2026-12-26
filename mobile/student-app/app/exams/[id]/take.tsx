@@ -30,7 +30,10 @@ import {
   resumeExamAttempt,
 } from '@/lib/use-summary';
 import { fetchExamDetail } from '@/lib/portal';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError } from '@/lib/api-client';
+import { createExamAutosave } from '@/lib/exam-autosave';
+import { clearDraft, loadDraft, mergeDraft, saveDraft, type DraftStore } from '@/lib/exam-draft';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, localizedText } from '@/lib/summary-utils';
 import {
@@ -41,6 +44,7 @@ import {
   isTextAnswerQuestion,
   questionText,
   questionTypeKey,
+  resolveSubmitOutcome,
   summarizeSubmitResult,
 } from '@/lib/exam-utils';
 import type { ExamAttempt, ExamDetail, ExamQuestion, ExamSubmitResult } from '@/lib/types';
@@ -57,6 +61,13 @@ import {
 import { theme } from '@/theme';
 
 const SAVE_DEBOUNCE_MS = 800;
+
+/** AsyncStorage-backed draft store (M3: unconfirmed answers survive a restart). */
+const draftStore: DraftStore = {
+  get: (key) => AsyncStorage.getItem(key),
+  set: (key, value) => AsyncStorage.setItem(key, value),
+  remove: (key) => AsyncStorage.removeItem(key),
+};
 
 type TakePhase = 'starting' | 'active' | 'error' | 'success';
 type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -86,11 +97,16 @@ export default function ExamTakeScreen() {
   tRef.current = t;
   const answersRef = useRef(answers);
   answersRef.current = answers;
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const savingRef = useRef(false);
-  const dirtyRef = useRef(false);
   const submittedRef = useRef(false);
   const autoSubmittedRef = useRef(false);
+  const submitInFlightRef = useRef(false);
+  const handedInRef = useRef(false);
+  /** Draft identity "<examId>:<attemptNo>" (one active attempt per exam). */
+  const attemptIdRef = useRef<string | null>(null);
+  const idRef = useRef(id);
+  idRef.current = id;
+  const phaseRef = useRef<TakePhase>(phase);
+  phaseRef.current = phase;
 
   const questions = attempt?.questions ?? [];
   const validIds = useMemo(() => questions.map((question) => question.id), [questions]);
@@ -98,18 +114,52 @@ export default function ExamTakeScreen() {
   validIdsRef.current = validIds;
   const progress = answerProgress(answers, questions);
 
-  const adoptAttempt = useCallback((data: ExamAttempt) => {
-    setAttempt(data);
-    setAnswers(data.answers ?? {});
-    setRemaining(data.remainingSeconds);
-    setIndex(0);
-    dirtyRef.current = false;
-    submittedRef.current = false;
-    autoSubmittedRef.current = false;
-    setTimeExpired(false);
-    setSaveState('idle');
-    setPhase('active');
-  }, []);
+  const autosave = useMemo(
+    () =>
+      createExamAutosave({
+        debounceMs: SAVE_DEBOUNCE_MS,
+        getAnswers: () => answersRef.current,
+        validIds: () => validIdsRef.current,
+        isSubmitted: () => submittedRef.current,
+        save: async (payload) => {
+          await patchExamAttempt(idRef.current, payload);
+        },
+        onStatus: (status) => setSaveState(status),
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === 'EXAM_TIME_EXPIRED') {
+            setTimeExpired(true);
+            setRemaining(0);
+          }
+        },
+      }),
+    [],
+  );
+  useEffect(() => () => autosave.dispose(), [autosave]);
+
+  // Delete the local draft when the session ends (sign-out / 401 self-heal).
+  useEffect(() => {
+    if (status !== 'authed' && attemptIdRef.current) {
+      void clearDraft(draftStore, attemptIdRef.current);
+    }
+  }, [status]);
+
+  const adoptAttempt = useCallback(
+    (data: ExamAttempt, draft: Record<string, string> | null = null) => {
+      setAttempt(data);
+      attemptIdRef.current = `${idRef.current}:${data.attemptNo}`;
+      // Answers the server never confirmed come back from the phone draft.
+      setAnswers(mergeDraft(data.answers ?? {}, draft));
+      setRemaining(data.remainingSeconds);
+      setIndex(0);
+      submittedRef.current = false;
+      autoSubmittedRef.current = false;
+      handedInRef.current = false;
+      setTimeExpired(false);
+      setSaveState('idle');
+      setPhase('active');
+    },
+    [],
+  );
 
   // -------------------------------------------------------- entry flow
   // Runs once per exam id (and on explicit retry); `t` is read through a ref
@@ -138,7 +188,9 @@ export default function ExamTakeScreen() {
       }
       try {
         const data = await beginExamAttempt(id);
-        if (!cancelled) adoptAttempt(data);
+        if (cancelled) return;
+        const draft = await loadDraft(draftStore, `${id}:${data.attemptNo}`);
+        if (!cancelled) adoptAttempt(data, draft);
       } catch (error) {
         if (cancelled) return;
         if (error instanceof ApiError && error.code === 'ATTEMPT_ACTIVE') {
@@ -146,7 +198,8 @@ export default function ExamTakeScreen() {
             const resumed = await resumeExamAttempt(id);
             if (cancelled) return;
             if (resumed.active) {
-              adoptAttempt(resumed);
+              const draft = await loadDraft(draftStore, `${id}:${resumed.attemptNo}`);
+              if (!cancelled) adoptAttempt(resumed, draft);
               return;
             }
             setStartError(tRef.current('examTake.error.generic'));
@@ -157,6 +210,16 @@ export default function ExamTakeScreen() {
               setPhase('error');
             }
           }
+          return;
+        }
+        if (error instanceof ApiError && error.code === 'EXAM_CLOSED') {
+          setStartError(tRef.current('examTake.error.examClosed'));
+          setPhase('error');
+          return;
+        }
+        if (error instanceof ApiError && error.code === 'NO_ATTEMPTS_LEFT') {
+          setStartError(tRef.current('examTake.error.noAttempts'));
+          setPhase('error');
           return;
         }
         if (error instanceof ApiError && error.code === 'EXAM_NOT_OPEN') {
@@ -187,102 +250,103 @@ export default function ExamTakeScreen() {
   }, [id, startNonce, adoptAttempt]);
 
   // --------------------------------------------------------- autosave
-  const persistAnswers = useCallback(async (): Promise<boolean> => {
-    if (!id || submittedRef.current) return true;
-    if (!dirtyRef.current || savingRef.current) return false;
-    savingRef.current = true;
-    setSaveState('saving');
-    try {
-      await patchExamAttempt(id, buildSavePayload(answersRef.current, validIdsRef.current));
-      if (dirtyRef.current) {
-        // Edits landed while the save was in flight — keep the pending state
-        // and chain the next debounced save so nothing is lost.
-        setSaveState('dirty');
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => {
-          void persistAnswers();
-        }, SAVE_DEBOUNCE_MS);
-      } else {
-        dirtyRef.current = false;
-        setSaveState('saved');
-      }
-      return true;
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'EXAM_TIME_EXPIRED') {
-        setTimeExpired(true);
-        setRemaining(0);
-      }
-      setSaveState('error');
-      return false;
-    } finally {
-      savingRef.current = false;
-    }
-  }, [id]);
+  // The controller consumes the dirty flag when a save starts, so a save
+  // never repeats without a new edit; a failed save restores the flag (M3).
 
-  const scheduleSave = useCallback(() => {
-    dirtyRef.current = true;
-    setSaveState('dirty');
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => {
-      void persistAnswers();
-    }, SAVE_DEBOUNCE_MS);
-  }, [persistAnswers]);
-
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
+  const persistDraft = useCallback(async () => {
+    const attemptId = attemptIdRef.current;
+    if (!attemptId || submittedRef.current) return;
+    await saveDraft(draftStore, attemptId, answersRef.current);
   }, []);
 
-  // Flush pending edits when the app leaves the foreground.
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'background' || nextState === 'inactive') void persistAnswers();
-    });
-    return () => subscription.remove();
-  }, [persistAnswers]);
+  // When the app comes back to the front, ask the server for the time left
+  // instead of trusting a clock that stopped in the background.
+  const resyncTime = useCallback(async () => {
+    if (!idRef.current || submittedRef.current) return;
+    try {
+      const resumed = await resumeExamAttempt(idRef.current);
+      if (resumed.active && !submittedRef.current) {
+        setRemaining(resumed.remainingSeconds);
+      }
+    } catch {
+      // Offline — keep the local tick; the next foreground tries again.
+    }
+  }, []);
 
   const setAnswer = useCallback(
     (questionId: string, value: string) => {
       setAnswers((prev) => (prev[questionId] === value ? prev : { ...prev, [questionId]: value }));
-      scheduleSave();
+      autosave.edit();
+      void persistDraft();
     },
-    [scheduleSave],
+    [autosave, persistDraft],
   );
 
   const goTo = useCallback(
     (next: number) => {
-      void persistAnswers(); // always save on navigation (no-op when clean)
+      void autosave.flush(); // always save on navigation (no-op when clean)
       setIndex((prev) => Math.max(0, Math.min(next, questions.length - 1)));
     },
-    [persistAnswers, questions.length],
+    [autosave, questions.length],
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        void autosave.flush();
+        void persistDraft();
+      }
+      if (nextState === 'active' && phaseRef.current === 'active' && !submittedRef.current) {
+        void resyncTime();
+      }
+    });
+    return () => subscription.remove();
+  }, [autosave, persistDraft, resyncTime]);
 
   // ---------------------------------------------------------- submit
   const performSubmit = useCallback(async () => {
-    if (submittedRef.current || !id) return;
-    submittedRef.current = true;
+    if (submitInFlightRef.current || submittedRef.current || !idRef.current) return;
+    submitInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    // Flush the last typed answer; a failed final save never blocks the
+    // hand-in because the payload below carries every answer (M3).
+    let payload: Record<string, string>;
     try {
-      await persistAnswers(); // best-effort final save
+      payload = await autosave.submitPayload();
     } catch {
-      // a failed final save never blocks the submission
+      payload = buildSavePayload(answersRef.current, validIdsRef.current);
     }
+    // Only NOW is the attempt marked as handing in — everything typed so far
+    // is already inside the payload.
+    submittedRef.current = true;
     try {
-      const summary = await finalizeExamAttempt(id);
+      const summary = await finalizeExamAttempt(idRef.current, payload);
+      if (attemptIdRef.current) void clearDraft(draftStore, attemptIdRef.current);
+      handedInRef.current = true;
       setResult(summary);
       setPhase('success');
-    } catch {
-      submittedRef.current = false;
-      setSubmitError(tRef.current('examTake.submitError'));
+    } catch (error) {
+      const outcome = resolveSubmitOutcome(error instanceof ApiError ? error.status : null);
+      if (outcome.handedIn) {
+        // A repeat hand-in answering 404: the first try DID arrive.
+        if (attemptIdRef.current) void clearDraft(draftStore, attemptIdRef.current);
+        handedInRef.current = true;
+        setResult(null);
+        setPhase('success');
+      } else {
+        // Keep the answers and let the student try again until it arrives.
+        submittedRef.current = false;
+        setSubmitError(tRef.current('examTake.submitError'));
+      }
     } finally {
       setSubmitting(false);
+      submitInFlightRef.current = false;
     }
-  }, [id, persistAnswers]);
+  }, [autosave]);
 
   const confirmSubmit = useCallback(() => {
-    if (submittedRef.current) return;
+    if (submitInFlightRef.current || submittedRef.current) return;
     const current = answerProgress(answersRef.current, questions);
     Alert.alert(
       tRef.current('examTake.confirmTitle'),
@@ -373,7 +437,7 @@ export default function ExamTakeScreen() {
     );
   }
 
-  if (phase === 'success' && result) {
+  if (phase === 'success' && (result || handedInRef.current)) {
     const summary = summarizeSubmitResult(result);
     return (
       <Screen>
@@ -401,7 +465,7 @@ export default function ExamTakeScreen() {
                   </View>
                 ) : null}
               </React.Fragment>
-            ) : result.objectiveScore !== null || result.objectiveMax !== null ? (
+            ) : result && (result.objectiveScore !== null || result.objectiveMax !== null) ? (
               <Text style={[styles.successMeta, textDir(isRTL)]}>
                 {t('examTake.objectiveScore')}: {result.objectiveScore ?? 0}/{result.objectiveMax ?? 0}
               </Text>
@@ -447,7 +511,7 @@ export default function ExamTakeScreen() {
             </Text>
           </View>
         </View>
-        <SaveIndicator state={saveState} onRetry={() => void persistAnswers()} />
+        <SaveIndicator state={saveState} onRetry={() => void autosave.flush()} />
       </View>
 
       {timeExpired ? (

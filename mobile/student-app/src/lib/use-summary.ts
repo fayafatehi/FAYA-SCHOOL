@@ -453,9 +453,12 @@ export async function patchExamAttempt(
   return saveExamAttempt(id, answers);
 }
 
-/** POST /api/v1/exams/{id}/attempt/submit — throws ApiError for the take screen. */
-export async function finalizeExamAttempt(id: string): Promise<ExamSubmitResult> {
-  return submitExamAttempt(id);
+/** POST /api/v1/exams/{id}/attempt/submit with ALL answers — throws ApiError. */
+export async function finalizeExamAttempt(
+  id: string,
+  answers: Record<string, string>,
+): Promise<ExamSubmitResult> {
+  return submitExamAttempt(id, answers);
 }
 
 // --------------------------------------------------------- report cards (2b)

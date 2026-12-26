@@ -136,10 +136,10 @@ describe('answerProgress', () => {
 });
 
 describe('buildSavePayload', () => {
-  it('keeps only valid question ids, trims and drops empties', () => {
+  it('keeps only valid question ids, trims values and keeps empties (M3: erasing must reach the server)', () => {
     expect(
       buildSavePayload({ q1: '  hello  ', q2: '', q3: 'dropped', orphan: 'x' }, ['q1', 'q2']),
-    ).toEqual({ q1: 'hello' });
+    ).toEqual({ q1: 'hello', q2: '' });
   });
 
   it('caps values at the backend 5000-char limit', () => {
@@ -150,7 +150,7 @@ describe('buildSavePayload', () => {
 
   it('accepts a Set of valid ids and a null-ish book', () => {
     expect(buildSavePayload({ q1: 'a', q2: 'b' }, new Set(['q1']))).toEqual({ q1: 'a' });
-    expect(buildSavePayload(null as never, ['q1'])).toEqual({});
+    expect(buildSavePayload(null as never, ['q1'])).toEqual({ q1: '' });
   });
 });
 

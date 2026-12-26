@@ -312,6 +312,12 @@ export type ExamDetail = {
   titleAr: string | null;
   type: string;
   examDate: string | null;
+  /** When new attempts stop being accepted (null = no closing time set). */
+  closesAt: string | null;
+  /** Attempt cap from the server (null = unknown — never gate on it). */
+  maxAttempts: number | null;
+  /** Attempts already used (server-side count, includes the active one). */
+  attemptsUsed: number | null;
   durationMin: number | null;
   totalScore: number | null;
   status: string;

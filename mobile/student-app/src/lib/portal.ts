@@ -236,10 +236,14 @@ export async function saveExamAttempt(
  * POST /api/v1/exams/{id}/attempt/submit — late submissions are accepted
  * (server clamps submittedAt to the deadline); GRADED = auto-graded.
  */
-export async function submitExamAttempt(id: string): Promise<ExamSubmitResult> {
+export async function submitExamAttempt(
+  id: string,
+  answers: Record<string, string>,
+): Promise<ExamSubmitResult> {
   return normalizeExamSubmitResult(
     await apiFetch<unknown>(`/api/v1/exams/${encodeURIComponent(id)}/attempt/submit`, {
       method: 'POST',
+      body: { answers },
     }),
   );
 }

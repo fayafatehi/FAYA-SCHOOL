@@ -3,12 +3,12 @@
  * card (subject, type, date, duration, total score, question count, term,
  * class, shuffle flags), best-score highlight, the own results list
  * (attempt number, status chip, score/grade when published) and the attempt
- * CTA: activeAttempt → "Resume attempt"; PUBLISHED → "Start attempt" (the
- * server stays the authority — EXAM_NOT_OPEN from POST /attempt surfaces in
- * the take screen with opensAt); SCHEDULED → "Not open yet" hint with the
- * mirrored opensAt (examDate−15min); CLOSED → no CTA. 403/404 render as
- * error/not-found states. Refreshes on focus so returning from a submitted
- * attempt updates results immediately.
+ * CTA: activeAttempt → "Resume attempt"; PUBLISHED → "Start attempt" unless
+ * the closing time has passed or the attempts are used up (each shows its
+ * own hint words — EXAM_CLOSED / NO_ATTEMPTS_LEFT); SCHEDULED → "Not open
+ * yet" hint with the mirrored opensAt (examDate−15min); CLOSED → hint only.
+ * 403/404 render as error/not-found states. Refreshes on focus so returning
+ * from a submitted attempt updates results immediately.
  */
 import React, { useCallback, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -115,6 +115,20 @@ export default function ExamDetailScreen() {
                 label={t('exams.duration', { count: exam.durationMin })}
               />
             ) : null}
+            {exam.closesAt ? (
+              <MetaRow
+                isRTL={isRTL}
+                icon="clock"
+                label={`${t('exams.closesAt')}: ${formatDateTime(exam.closesAt, locale)}`}
+              />
+            ) : null}
+            {exam.maxAttempts !== null ? (
+              <MetaRow
+                isRTL={isRTL}
+                icon="repeat"
+                label={t('exams.attemptsUsed', { used: exam.attemptsUsed ?? 0, max: exam.maxAttempts })}
+              />
+            ) : null}
             {exam.totalScore !== null ? (
               <MetaRow isRTL={isRTL} icon="award" label={`${t('exams.totalScore')}: ${exam.totalScore}`} />
             ) : null}
@@ -187,7 +201,7 @@ function MetaRow({
   label,
   isRTL,
 }: {
-  icon: 'calendar' | 'clock' | 'award' | 'help-circle' | 'layers' | 'users';
+  icon: 'calendar' | 'clock' | 'award' | 'help-circle' | 'layers' | 'users' | 'repeat';
   label: string;
   isRTL: boolean;
 }) {
@@ -279,6 +293,14 @@ function AttemptAction({
 }) {
   const { t, locale, isRTL } = useT();
   const status = String(exam.status ?? '').trim().toUpperCase();
+
+  const hint = (text: string) => (
+    <View style={[rowDir(isRTL), styles.hintBanner]}>
+      <Feather name="clock" size={16} color={theme.colors.accent} />
+      <Text style={[styles.hintText, textDir(isRTL)]}>{text}</Text>
+    </View>
+  );
+
   if (exam.activeAttempt) {
     return (
       <PrimaryButton
@@ -288,7 +310,21 @@ function AttemptAction({
       />
     );
   }
+  if (status === 'CLOSED') {
+    return hint(t('exams.closedHint'));
+  }
   if (status === 'PUBLISHED') {
+    const closedByTime = exam.closesAt
+      ? new Date(exam.closesAt).getTime() <= now.getTime()
+      : false;
+    const attemptsLeft =
+      exam.maxAttempts !== null && exam.attemptsUsed !== null
+        ? exam.attemptsUsed < exam.maxAttempts
+        : true;
+    // No Start button when the exam is closed or the attempts are used up —
+    // each with its own words (the server stays the final authority).
+    if (closedByTime) return hint(t('exams.closedHint'));
+    if (!attemptsLeft) return hint(t('exams.noAttemptsHint', { max: exam.maxAttempts ?? 0 }));
     return (
       <PrimaryButton
         title={t('exams.startAttempt')}
@@ -302,14 +338,7 @@ function AttemptAction({
     const opensLabel = window.opensAt
       ? t('exams.opensOn', { datetime: formatDateTime(window.opensAt.toISOString(), locale) })
       : t('exams.notOpenYet');
-    return (
-      <View style={[rowDir(isRTL), styles.hintBanner]}>
-        <Feather name="clock" size={16} color={theme.colors.accent} />
-        <Text style={[styles.hintText, textDir(isRTL)]}>
-          {t('exams.notOpenYet')} · {opensLabel}
-        </Text>
-      </View>
-    );
+    return hint(`${t('exams.notOpenYet')} · ${opensLabel}`);
   }
   return null;
 }

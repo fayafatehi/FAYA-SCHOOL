@@ -136,9 +136,10 @@ export function answerProgress(
 }
 
 /**
- * Shapes the PATCH /attempt body: keeps only answers whose id belongs to the
- * attempt's questions (ExamQuestion ids), trims values, drops empties and
- * caps each value at the backend 5000-char limit.
+ * Shapes the PATCH /attempt body AND the POST /attempt/submit hand-in body:
+ * every valid question id is present (answered or not) so an erased answer is
+ * erased on the server too, values are trimmed and capped at the backend
+ * 5000-char limit, and ids outside the attempt's questions are dropped.
  */
 export function buildSavePayload(
   answers: Record<string, string>,
@@ -146,13 +147,30 @@ export function buildSavePayload(
 ): Record<string, string> {
   const allowed = validIds instanceof Set ? validIds : new Set(validIds);
   const payload: Record<string, string> = {};
-  for (const [id, raw] of Object.entries(answers ?? {})) {
-    if (!allowed.has(id)) continue;
+  for (const id of allowed) {
+    const raw = answers?.[id];
     const trimmed = String(raw ?? '').trim();
-    if (trimmed.length === 0) continue;
     payload[id] = trimmed.slice(0, ANSWER_MAX_CHARS);
   }
   return payload;
+}
+
+export type SubmitOutcome = {
+  /** The hand-in arrived (404 on a repeat means the first try did land). */
+  handedIn: boolean;
+  /** The student should be able to try again with the answers kept. */
+  retryable: boolean;
+};
+
+/**
+ * Hand-in failure contract: the server answers 404 NOT_FOUND when there is no
+ * IN_PROGRESS attempt any more — on a retry that means the first hand-in did
+ * arrive, so the screen shows the attempt as handed in. Every other failure
+ * keeps the answers and lets the student try again.
+ */
+export function resolveSubmitOutcome(status: number | null | undefined): SubmitOutcome {
+  if (status === 404) return { handedIn: true, retryable: false };
+  return { handedIn: false, retryable: true };
 }
 
 export type SubmitSummary = {
