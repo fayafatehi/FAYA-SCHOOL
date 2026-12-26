@@ -1,0 +1,158 @@
+/**
+ * Pure logic for the homework submission form (batch 2a).
+ * Bounds mirror the backend route `assignments/[id]/submissions` exactly:
+ *   content: trimmed ≤ 5000 chars · file: ≤ 10 MB · extensions
+ *   pdf/png/jpg/jpeg/webp/doc/docx/txt
+ * The backend answers 422 VALIDATION_ERROR on violations — every rule is
+ * pre-validated here so the request only fires when it can succeed.
+ * No react-native imports — this module is unit-tested with ts-jest.
+ */
+import type { TranslationKey } from '@/i18n/en';
+import type { PickedFile, SubmissionDraft } from './types';
+
+/** Backend MAX_CONTENT (see assignments/[id]/submissions/route.ts). */
+export const SUBMISSION_CONTENT_MAX = 5000;
+/** Backend MAX_SIZE: 10 MB in bytes. */
+export const SUBMISSION_FILE_MAX_BYTES = 10 * 1024 * 1024;
+/** Backend ALLOWED_EXTS (lowercase, no dots). */
+export const SUBMISSION_ALLOWED_EXTENSIONS = [
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'doc',
+  'docx',
+  'txt',
+] as const;
+
+/**
+ * MIME types handed to expo-document-picker (`type` option). Kept in sync
+ * with SUBMISSION_ALLOWED_EXTENSIONS; the picked file is re-validated by
+ * extension anyway (Android pickers can report loose MIME types).
+ */
+export const PICKER_MIME_TYPES = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+] as const;
+
+/** Lowercase extension of a file name ('' when there is none); max 8 chars like the server. */
+export function fileExtension(name: string | null | undefined): string {
+  const value = String(name ?? '');
+  if (!value.includes('.')) return '';
+  const ext = value.split('.').pop()!.trim().toLowerCase().slice(0, 8);
+  return ext;
+}
+
+/** True when the file name carries one of the backend-allowed extensions. */
+export function isAllowedFileName(name: string | null | undefined): boolean {
+  const ext = fileExtension(name);
+  if (ext.length === 0) return false;
+  return (SUBMISSION_ALLOWED_EXTENSIONS as readonly string[]).includes(ext);
+}
+
+/** True when the size is known (positive) and beyond the backend 10 MB cap. */
+export function fileTooLarge(size: number | null | undefined): boolean {
+  const bytes = Number(size);
+  if (!Number.isFinite(bytes) || bytes <= 0) return false; // unknown size: let the server decide
+  return bytes > SUBMISSION_FILE_MAX_BYTES;
+}
+
+export type SubmissionFormErrors = {
+  content?: TranslationKey;
+  file?: TranslationKey;
+  /** When neither text nor a file is provided. */
+  form?: TranslationKey;
+};
+
+export const SUBMISSION_ERROR_KEYS = {
+  contentTooLong: 'homework.validation.contentTooLong',
+  fileType: 'homework.validation.fileType',
+  fileSize: 'homework.validation.fileSize',
+  required: 'homework.validation.required',
+} as const;
+
+/**
+ * Client-side mirror of the backend validation (assignments/[id]/submissions):
+ * content trimmed 0..5000 · optional file with allowed extension · file ≤ 10 MB ·
+ * at least one of content/file. All messages are TranslationKeys.
+ */
+export function validateSubmissionDraft(draft: SubmissionDraft): SubmissionFormErrors {
+  const errors: SubmissionFormErrors = {};
+  const content = (draft?.content ?? '').trim();
+  if (content.length > SUBMISSION_CONTENT_MAX) {
+    errors.content = SUBMISSION_ERROR_KEYS.contentTooLong;
+  }
+  if (draft?.file) {
+    if (!isAllowedFileName(draft.file.name)) {
+      errors.file = SUBMISSION_ERROR_KEYS.fileType;
+    } else if (fileTooLarge(draft.file.size)) {
+      errors.file = SUBMISSION_ERROR_KEYS.fileSize;
+    }
+  }
+  if (content.length === 0 && !draft?.file) {
+    errors.form = SUBMISSION_ERROR_KEYS.required;
+  }
+  return errors;
+}
+
+/** True when the errors object is empty (the draft can be submitted). */
+export function submissionFormValid(errors: SubmissionFormErrors): boolean {
+  return Object.keys(errors).length === 0;
+}
+
+/**
+ * Minimal append-only surface shared by the web/undici FormData and the React
+ * Native FormData — keeps buildSubmissionFormData testable in node without
+ * a React Native runtime.
+ */
+export type MultipartForm = {
+  append(name: string, value: unknown): void;
+};
+
+/**
+ * Builds the multipart body for POST /assignments/{id}/submissions:
+ * - `content` field only when the trimmed text is non-empty;
+ * - `file` part in the React Native shape { uri, name, type } (the runtime's
+ *   fetch resolves it to a real file part; the server reads fields by name).
+ * The caller passes the result straight into apiFetch — the api client
+ * detects FormData bodies and skips its JSON Content-Type header.
+ */
+export function buildSubmissionFormData(
+  draft: SubmissionDraft,
+  factory: () => MultipartForm = () => new FormData(),
+): MultipartForm {
+  const form = factory();
+  const content = (draft?.content ?? '').trim();
+  if (content.length > 0) form.append('content', content);
+  if (draft?.file) {
+    form.append('file', {
+      uri: draft.file.uri,
+      name: draft.file.name,
+      type: draft.file.mimeType ?? 'application/octet-stream',
+    });
+  }
+  return form;
+}
+
+/** Renders a byte count as "820 KB" / "1.5 MB" / "12 B" for the file chip. */
+export function formatFileSize(bytes: number | null | undefined): string {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  if (value < 1024) return `${Math.round(value)} B`;
+  if (value < 1024 * 1024) return `${Math.max(1, Math.round(value / 1024))} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** File name portion of a stored fileUrl (server paths are not fetchable; name only). */
+export function storedFileName(fileUrl: string | null | undefined): string {
+  const value = (fileUrl ?? '').trim();
+  if (value.length === 0) return '';
+  const parts = value.split(/[\\/]/);
+  return parts[parts.length - 1] ?? '';
+}
