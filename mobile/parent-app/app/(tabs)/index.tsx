@@ -8,9 +8,10 @@
 import React from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useT } from '@/i18n';
 import { useChildSelection, useSummaryContext } from '@/lib/app-providers';
+import { useAuth } from '@/lib/auth-context';
 import { apiErrorText } from '@/lib/errors';
 import { rowDir, textDir } from '@/lib/rtl';
 import {
@@ -46,6 +47,14 @@ export default function OverviewScreen() {
   const router = useRouter();
   const summary = useSummaryContext();
   const childSelection = useChildSelection();
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit below the
+  // last hook of the screen (the student app's pattern), never above one.
+  const { status } = useAuth();
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
 
   const children = summary.data?.children ?? [];
   const selected = childSelection.selectedIndex;

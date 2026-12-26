@@ -44,11 +44,6 @@ export default function MessageComposeScreen() {
   const contacts = useContacts();
   const messages = useMessagesContext();
   const { status } = useAuth();
-  // M4: end the session on every screen — a dead session goes back to
-  // sign-in instead of staying open with errors (same guards as the student app).
-  if (status === 'anon') return <Redirect href="/login" />;
-  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
-  if (status === 'notParent') return <Redirect href="/not-parent" />;
 
 
   const [recipientId, setRecipientId] = useState<string | null>(null);
@@ -57,6 +52,16 @@ export default function MessageComposeScreen() {
   const [errors, setErrors] = useState<ComposeFormErrors | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit BELOW the
+  // last hook of the screen (the student app's pattern): standing above the
+  // useState calls they threw "Rendered fewer hooks than expected" the moment
+  // the session ended.
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
+
 
   const contactsList = contacts.data ?? [];
 

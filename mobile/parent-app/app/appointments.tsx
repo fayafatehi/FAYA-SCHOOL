@@ -66,12 +66,6 @@ export default function AppointmentsScreen() {
   const { t, locale, isRTL } = useT();
   const appointments = useAppointments();
   const { status } = useAuth();
-  // M4: end the session on every screen — a dead session goes back to
-  // sign-in instead of staying open with errors (same guards as the student app).
-  if (status === 'anon') return <Redirect href="/login" />;
-  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
-  if (status === 'notParent') return <Redirect href="/not-parent" />;
-
   const childSelection = useChildSelection();
 
   const [bookVisible, setBookVisible] = useState(false);
@@ -121,6 +115,15 @@ export default function AppointmentsScreen() {
     },
     [respond, t],
   );
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit BELOW the
+  // last hook of the screen (the student app's pattern): standing above
+  // useChildSelection/useState/useRef/useEffect they threw "Rendered fewer
+  // hooks than expected" the moment the session ended.
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
 
   const items = appointments.data ?? [];
   const isEmpty = items.length === 0;

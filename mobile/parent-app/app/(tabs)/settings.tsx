@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { Feather } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
 import { useT } from '@/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { rowDir, textDir } from '@/lib/rtl';
@@ -21,8 +22,15 @@ const KNOWN_ROLE_KEYS: Record<string, TranslationKey> = {
 
 export default function SettingsScreen() {
   const { t, locale, setLocale, isRTL } = useT();
-  const { profile, signOut } = useAuth();
+  const { profile, signOut, status } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit below the
+  // last hook of the screen (the student app's pattern), never above one.
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
 
   const user = profile?.user ?? null;
   const roles = profile?.roles ?? [];

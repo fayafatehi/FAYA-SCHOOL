@@ -6,9 +6,11 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { Redirect } from 'expo-router';
 import { useT } from '@/i18n';
 import { useNotifications } from '@/lib/use-summary';
 import { useSummaryContext } from '@/lib/app-providers';
+import { useAuth } from '@/lib/auth-context';
 import { apiErrorText } from '@/lib/errors';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, localizedText } from '@/lib/summary-utils';
@@ -46,6 +48,14 @@ export default function NotificationsScreen() {
   const page = useNotifications();
   const { refresh: refreshSummary } = useSummaryContext();
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit below the
+  // last hook of the screen (the student app's pattern), never above one.
+  const { status } = useAuth();
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
 
   const markOne = async (id: string) => {
     setActionError(null);
