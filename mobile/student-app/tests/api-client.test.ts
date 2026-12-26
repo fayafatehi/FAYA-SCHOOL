@@ -133,6 +133,17 @@ describe('requestEnvelope', () => {
     expect(data.mfaRequired).toBe(false);
   });
 
+  it('sends credentials: omit on every request so the phone cookie store stays out (M4)', async () => {
+    const fetchMock = jest.fn(async (_input: unknown, init?: RequestInit) => {
+      expect(init?.credentials).toBe('omit');
+      return jsonResponse({ ok: true, data: null });
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await requestEnvelope('/api/v1/notifications', { method: 'POST', auth: false, body: {} });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('does not attach a cookie when auth is false', async () => {
     const fetchMock = jest.fn(async (_input: unknown, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;

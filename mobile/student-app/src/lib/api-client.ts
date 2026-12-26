@@ -90,10 +90,35 @@ export type EnvelopeFailure = {
   error: { code: string; message: string; details?: unknown };
 };
 
+/**
+ * M4 release guard: a release build must never talk to http://localhost:3000
+ * or any plain-http origin. Development keeps the localhost default.
+ * Checked at every request (getApiBaseUrl) so a wrongly configured release
+ * fails loudly instead of silently pointing at localhost.
+ */
+export function resolveApiBaseUrl(raw: string | undefined, isDev: boolean): string {
+  const value = (typeof raw === 'string' ? raw.trim() : '').replace(/\/+$/, '');
+  if (value.length === 0) {
+    if (isDev) return DEFAULT_API_URL;
+    throw new Error(
+      'FAYA: EXPO_PUBLIC_API_URL is missing — release builds refuse the default http://localhost:3000. Set EXPO_PUBLIC_API_URL to an https:// server address.',
+    );
+  }
+  if (!isDev && !value.startsWith('https://')) {
+    throw new Error(
+      `FAYA: release builds refuse a non-https API URL (${value}). Set EXPO_PUBLIC_API_URL to an https:// server address.`,
+    );
+  }
+  return value;
+}
+
+/** __DEV__ is undefined under ts-jest — tests then run with dev semantics. */
+function isDevRuntime(): boolean {
+  return typeof __DEV__ === 'undefined' ? true : __DEV__ === true;
+}
+
 export function getApiBaseUrl(): string {
-  const raw = process.env.EXPO_PUBLIC_API_URL;
-  const value = typeof raw === 'string' ? raw.trim() : '';
-  return value.length > 0 ? value.replace(/\/+$/, '') : DEFAULT_API_URL;
+  return resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL, isDevRuntime());
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -151,6 +176,15 @@ export async function requestEnvelope<T>(
     const multipart = isMultipartBody(options.body);
     if (options.body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
     response = await fetch(url, {
+      // M4: the phone's own cookie store must stay out of the way — the app
+      // attaches its session cookie by hand. Verified in the installed Expo
+      // fetch: Android NativeRequest.kt sets CookieJar.NO_COOKIES when
+      // credentials != INCLUDE (manual Cookie header still sent, response
+      // Set-Cookie still returned to JS); iOS ExpoURLSessionTask.swift sets
+      // httpShouldHandleCookies = false (same guarantees) and applies the
+      // JS headers afterwards (fetch.ts defaults credentials to 'include',
+      // so every call must pass 'omit' explicitly).
+      credentials: 'omit' as RequestCredentials,
       method: options.method ?? 'GET',
       headers,
       body:

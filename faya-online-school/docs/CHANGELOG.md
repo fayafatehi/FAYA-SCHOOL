@@ -2,6 +2,26 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M4 — phone-network repairs (branch `app/m4-phone-network`,
+  2026-12-26):** (1) homework file upload: Expo 58's global fetch converts
+  FormData in JS and refused the RN `{ uri, name, type }` part with
+  "Unsupported FormDataPart implementation"; the part is now
+  `{ bytes(), name, type }` with the bytes read from the picked file via
+  `fetch(file://…)` — supported natively on Android
+  (OkHttpFileUrlInterceptor.kt) and iOS (URLSession) — no new package;
+  tests run the REAL installed converter (convertFormData.ts) and fail on
+  the old shape. (2) `credentials: 'omit'` on every request so the phone's
+  own cookie store cannot inject a stale session: verified in the installed
+  native code that the manual `Cookie` header is still sent and the response
+  `Set-Cookie` still readable on BOTH platforms (iOS ExpoURLSessionTask.swift
+  httpShouldHandleCookies=false + JS headers applied after; Android
+  NativeRequest.kt CookieJar.NO_COOKIES; fetch.ts defaults to 'include' so
+  every call passes 'omit'). (3) `resolveApiBaseUrl` release guard: a
+  release build without https EXPO_PUBLIC_API_URL refuses to boot with a
+  clear message (dev keeps localhost). (4) the parent app ends the session
+  on every screen (Fees, Absences, Meetings, New message, Message detail)
+  like the student app. Missing: nothing has run on a real phone; the
+  native cookie checks are code reads, not device runs.
 - **Mobile M3 — exam-taking engine repair (branch `app/m3-exams`,
   2026-12-26):** take.tsx marked the exam handed in before the last save (the
   save early-returned, so the last typed answer never reached the server) and

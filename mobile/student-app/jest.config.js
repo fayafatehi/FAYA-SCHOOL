@@ -7,7 +7,11 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    // M4: run the REAL installed expo fetch converter against our form shape
+    '^expo/src/winter/fetch/convertFormData$': '<rootDir>/node_modules/expo/src/winter/fetch/convertFormData.ts',
   },
+  // M4: the installed expo fetch converter ships as TypeScript source — let ts-jest transform it
+  transformIgnorePatterns: ['node_modules/(?!(expo/src)/)'],
   testMatch: ['**/*.test.ts'],
   clearMocks: true,
 };

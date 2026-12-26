@@ -149,7 +149,7 @@ export async function submitAssignment(
   id: string,
   draft: SubmissionDraft,
 ): Promise<{ submittedAt: string | null; late: boolean }> {
-  const form = buildSubmissionFormData(draft);
+  const form = await buildSubmissionFormData(draft);
   return apiFetch<{ submittedAt: string | null; late: boolean }>(
     `/api/v1/assignments/${encodeURIComponent(id)}/submissions`,
     { method: 'POST', body: form, timeoutMs: SUBMISSION_TIMEOUT_MS },

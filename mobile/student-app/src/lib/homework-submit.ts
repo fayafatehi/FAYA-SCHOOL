@@ -116,26 +116,58 @@ export type MultipartForm = {
 };
 
 /**
+ * M4: Expo 58's own fetch converts FormData bodies in JS
+ * (node_modules/expo/src/winter/fetch/convertFormData.ts) and throws
+ * "Unsupported FormDataPart implementation" for React Native's
+ * { uri, name, type } file parts — its final branch accepts only values
+ * exposing bytes() (or Blob instances). The installed converter takes the
+ * part headers from the part's `name` (filename) and `type` (content-type)
+ * fields, so the file part below carries the real name and MIME type.
+ *
  * Builds the multipart body for POST /assignments/{id}/submissions:
  * - `content` field only when the trimmed text is non-empty;
- * - `file` part in the React Native shape { uri, name, type } (the runtime's
- *   fetch resolves it to a real file part; the server reads fields by name).
+ * - `file` part as { bytes(), name, type } — the bytes come from the picked
+ *   file via `readFile` (default: fetch(uri) — the installed native fetch
+ *   reads file:// URIs on Android (OkHttpFileUrlInterceptor.kt) and iOS
+ *   (URLSession), so no extra package is needed).
  * The caller passes the result straight into apiFetch — the api client
  * detects FormData bodies and skips its JSON Content-Type header.
  */
-export function buildSubmissionFormData(
+export type UploadFilePart = {
+  bytes: () => Uint8Array;
+  name: string;
+  type: string;
+};
+
+export type SubmissionFormOptions = {
+  factory?: () => MultipartForm;
+  readFile?: (uri: string) => Promise<Uint8Array>;
+};
+
+/** Reads the picked file with the app fetch (file:// is handled natively). */
+async function defaultReadFile(uri: string): Promise<Uint8Array> {
+  const response = await fetch(uri);
+  if (!response.ok) {
+    throw new Error(`Could not read the picked file (${response.status})`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+export async function buildSubmissionFormData(
   draft: SubmissionDraft,
-  factory: () => MultipartForm = () => new FormData(),
-): MultipartForm {
-  const form = factory();
+  options: SubmissionFormOptions = {},
+): Promise<MultipartForm> {
+  const form = options.factory ? options.factory() : new FormData();
   const content = (draft?.content ?? '').trim();
   if (content.length > 0) form.append('content', content);
   if (draft?.file) {
-    form.append('file', {
-      uri: draft.file.uri,
+    const bytes = await (options.readFile ?? defaultReadFile)(draft.file.uri);
+    const part: UploadFilePart = {
+      bytes: () => bytes,
       name: draft.file.name,
       type: draft.file.mimeType ?? 'application/octet-stream',
-    });
+    };
+    form.append('file', part);
   }
   return form;
 }

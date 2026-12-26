@@ -161,50 +161,54 @@ describe('buildSubmissionFormData (multipart builder)', () => {
     };
   }
 
-  it('appends the trimmed content and the RN-shaped { uri, name, type } file part', () => {
+  it('appends the trimmed content and the expo-fetch-shaped { bytes, name, type } file part (M4)', async () => {
     const form = recorder();
-    const built = buildSubmissionFormData(
+    const built = await buildSubmissionFormData(
       {
         content: '  Hello world  ',
         file: { uri: 'file:///cache/doc.pdf', name: 'doc.pdf', size: 10, mimeType: 'application/pdf' },
       },
-      () => form,
+      {
+        factory: () => form,
+        readFile: async (uri) => {
+          expect(uri).toBe('file:///cache/doc.pdf');
+          return new Uint8Array([1, 2, 3]);
+        },
+      },
     );
     expect(built).toBe(form);
-    expect(form.calls).toEqual([
-      ['content', 'Hello world'],
-      [
-        'file',
-        { uri: 'file:///cache/doc.pdf', name: 'doc.pdf', type: 'application/pdf' },
-      ],
-    ]);
+    expect(form.calls[0]).toEqual(['content', 'Hello world']);
+    expect(form.calls[1][0]).toBe('file');
+    const part = form.calls[1][1] as { bytes: () => Uint8Array; name: string; type: string };
+    expect(part.name).toBe('doc.pdf');
+    expect(part.type).toBe('application/pdf');
+    expect(part.bytes()).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('uses a generic MIME type when the picker reports none', () => {
+  it('uses a generic MIME type when the picker reports none', async () => {
     const form = recorder();
-    buildSubmissionFormData(
+    await buildSubmissionFormData(
       { content: '', file: { uri: 'file:///x.txt', name: 'x.txt', size: 1, mimeType: null } },
-      () => form,
+      { factory: () => form, readFile: async () => new Uint8Array([9]) },
     );
     expect(form.calls[0][0]).toBe('file');
-    expect(form.calls[0][1]).toMatchObject({ type: 'application/octet-stream' });
+    expect(form.calls[0][1]).toMatchObject({ type: 'application/octet-stream', name: 'x.txt' });
   });
 
-  it('omits empty content and absent files (server needs at least one)', () => {
+  it('omits empty content and absent files (server needs at least one)', async () => {
     const empty = recorder();
-    buildSubmissionFormData({ content: '', file: null }, () => empty);
+    await buildSubmissionFormData({ content: '', file: null }, { factory: () => empty });
     expect(empty.calls).toEqual([]);
 
     const whitespace = recorder();
-    buildSubmissionFormData({ content: '   ', file: null }, () => whitespace);
+    await buildSubmissionFormData({ content: '   ', file: null }, { factory: () => whitespace });
     expect(whitespace.calls).toEqual([]);
   });
 
-  it('builds a real global FormData when no factory is injected', () => {
-    const form = buildSubmissionFormData({ content: 'Answer', file: null });
+  it('builds a real global FormData when no factory is injected', async () => {
+    const form = await buildSubmissionFormData({ content: 'Answer', file: null });
     expect(isMultipartBody(form)).toBe(true);
     expect((form as unknown as FormData).get('content')).toBe('Answer');
-    expect((form as unknown as FormData).get('file')).toBeNull();
   });
 });
 

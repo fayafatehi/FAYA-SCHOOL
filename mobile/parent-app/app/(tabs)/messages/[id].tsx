@@ -6,13 +6,14 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useT } from '@/i18n';
 import { useMessagesContext, useSummaryContext } from '@/lib/app-providers';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, initialsOf } from '@/lib/summary-utils';
 import { Avatar, Card, EmptyState, Screen } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { theme } from '@/theme';
 
 export default function MessageDetailScreen() {
@@ -22,6 +23,13 @@ export default function MessageDetailScreen() {
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const messages = useMessagesContext();
   const { refresh: refreshSummary } = useSummaryContext();
+  const { status } = useAuth();
+  // M4: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors (same guards as the student app).
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
+
   const markRequested = useRef(false);
 
   const item = messages.data?.find((message) => message.id === id) ?? null;

@@ -9,7 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useT } from '@/i18n';
 import { useMessagesContext } from '@/lib/app-providers';
 import { useContacts } from '@/lib/use-summary';
@@ -35,6 +35,7 @@ import {
   Screen,
   Skeleton,
 } from '@/components/ui';
+import { useAuth } from '@/lib/auth-context';
 import { theme } from '@/theme';
 
 export default function MessageComposeScreen() {
@@ -42,6 +43,13 @@ export default function MessageComposeScreen() {
   const router = useRouter();
   const contacts = useContacts();
   const messages = useMessagesContext();
+  const { status } = useAuth();
+  // M4: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors (same guards as the student app).
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
+
 
   const [recipientId, setRecipientId] = useState<string | null>(null);
   const [subject, setSubject] = useState('');

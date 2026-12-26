@@ -32,6 +32,8 @@ import {
   SectionTitle,
   Skeleton,
 } from '@/components/ui';
+import { Redirect } from 'expo-router';
+import { useAuth } from '@/lib/auth-context';
 import { theme } from '@/theme';
 
 export default function FeesScreen() {
@@ -39,6 +41,13 @@ export default function FeesScreen() {
   const summary = useSummaryContext();
   const childSelection = useChildSelection();
   const fees = useFees(childSelection.selectedStudentId);
+  const { status } = useAuth();
+  // M4: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors (same guards as the student app).
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notParent') return <Redirect href="/not-parent" />;
+
 
   const children = summary.data?.children ?? [];
 
