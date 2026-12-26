@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M6 — ready-to-try pass (branch `app/m6-ready-to-try`,
+  2026-12-26):** Fees in the parent app: CANCELLED and DRAFT invoices are left
+  out of the outstanding total (unit-tested) and both words now have their
+  English/Arabic chips; the home screen shows the same amount because the
+  portal/summary parent view also skips DRAFT invoices now (one-word change,
+  server-tested: 700 → 500 with a DRAFT invoice present). "SAR" is gone —
+  amounts are plain numbers like the website. Icons: the Expo defaults were
+  replaced with the FAYA mark rasterized from public/brand/logo/*.svg
+  (icon 1024, Android foreground/background/monochrome, splash asset,
+  favicon — scripts/render_faya_icons.py); the two apps are told apart by
+  name in English and Arabic (already the case). `mobile/TESTING.md` walks a
+  Windows + PowerShell user through the demo server, the LAN address, Expo Go
+  (store build 58.0.5 supports SDK 58) and the full phone checklist.
+  Missing: nothing has run on a real phone; the branded splash screen needs
+  the `expo-splash-screen` package — your decision; store app IDs and
+  accounts intentionally not touched.
 - **Mobile M5 — server gaps closed (branch `app/m5-server-gaps`,
   2026-12-26):** (1) a teacher who is also a parent got the teacher view in
   the parent app and saw no children: `GET /portal/summary` and

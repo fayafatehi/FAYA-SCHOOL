@@ -158,6 +158,8 @@ export const en = {
   'fees.status.PARTIALLY_PAID': 'Partially paid',
   'fees.status.ISSUED': 'Issued',
   'fees.status.OVERDUE': 'Overdue',
+  'fees.status.CANCELLED': 'Cancelled',
+  'fees.status.DRAFT': 'Draft',
   'fees.method.CASH': 'Cash',
   'fees.method.BANK_TRANSFER': 'Bank transfer',
   'fees.method.CARD': 'Card',
@@ -225,7 +227,6 @@ export const en = {
 
   'common.charCount': '{count}/{max}',
 
-  'money.currency': 'SAR',
 } as const;
 
 export type TranslationKey = keyof typeof en;

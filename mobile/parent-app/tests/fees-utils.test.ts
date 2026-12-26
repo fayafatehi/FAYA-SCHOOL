@@ -31,21 +31,36 @@ describe('invoiceOutstanding', () => {
 describe('outstandingTotal', () => {
   it('sums the unpaid part across invoices', () => {
     expect(
-      outstandingTotal([{ balance: 500 }, { balance: 0 }, { balance: 250.5 }]),
+      outstandingTotal([{ balance: 500, status: 'ISSUED' }, { balance: 0, status: 'ISSUED' }, { balance: 250.5, status: 'ISSUED' }]),
     ).toBe(750.5);
   });
 
   it('never counts overpaid invoices as credit', () => {
-    expect(outstandingTotal([{ balance: 500 }, { balance: -300 }])).toBe(500);
+    expect(outstandingTotal([{ balance: 500, status: 'ISSUED' }, { balance: -300, status: 'ISSUED' }])).toBe(500);
   });
 
   it('rounds floating point drift to 2 decimals', () => {
-    expect(outstandingTotal([{ balance: 0.1 }, { balance: 0.2 }])).toBe(0.3);
+    expect(outstandingTotal([{ balance: 0.1, status: 'ISSUED' }, { balance: 0.2, status: 'ISSUED' }])).toBe(0.3);
   });
 
   it('handles null and empty lists', () => {
     expect(outstandingTotal(null)).toBe(0);
     expect(outstandingTotal([])).toBe(0);
+  });
+
+  it('M6: leaves CANCELLED and DRAFT invoices out of the total', () => {
+    expect(
+      outstandingTotal([
+        { balance: 500, status: 'ISSUED' },
+        { balance: 300, status: 'CANCELLED' },
+        { balance: 200, status: 'DRAFT' },
+        { balance: 100, status: 'PARTIALLY_PAID' },
+      ]),
+    ).toBe(600);
+    // Case-insensitive on whatever the server sends.
+    expect(
+      outstandingTotal([{ balance: 100, status: 'cancelled' }, { balance: 50, status: 'draft' }]),
+    ).toBe(0);
   });
 });
 

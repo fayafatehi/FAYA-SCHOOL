@@ -17,6 +17,8 @@ const STATUS_TONES: InvoiceStatusTone = {
   PARTIALLY_PAID: 'warn', // saffron
   OVERDUE: 'danger',
   ISSUED: 'neutral',
+  CANCELLED: 'neutral', // M6: never counts toward the total
+  DRAFT: 'warn', // M6: never counts toward the total
 };
 
 /** Color tone for an invoice status chip; unknown values stay neutral. */
@@ -30,6 +32,8 @@ const STATUS_KEYS: Record<string, TranslationKey> = {
   PARTIALLY_PAID: 'fees.status.PARTIALLY_PAID',
   ISSUED: 'fees.status.ISSUED',
   OVERDUE: 'fees.status.OVERDUE',
+  CANCELLED: 'fees.status.CANCELLED',
+  DRAFT: 'fees.status.DRAFT',
 };
 
 /** Localized label key for an invoice status; null falls back to the raw code. */
@@ -64,13 +68,17 @@ export function invoiceOutstanding(invoice: Pick<FeeInvoice, 'balance'>): number
   return Math.round(balance * 100) / 100;
 }
 
+/** M6: invoices with these statuses never count toward the outstanding total. */
+const EXCLUDED_FROM_TOTAL: ReadonlyArray<string> = ['CANCELLED', 'DRAFT'];
+
 /** Total outstanding across a set of invoices (sum of positive balances). */
 export function outstandingTotal(
-  invoices: ReadonlyArray<Pick<FeeInvoice, 'balance'>> | null | undefined,
+  invoices: ReadonlyArray<Pick<FeeInvoice, 'balance' | 'status'>> | null | undefined,
 ): number {
-  const total = (invoices ?? []).reduce(
-    (sum, invoice) => sum + invoiceOutstanding(invoice),
-    0,
-  );
+  const total = (invoices ?? []).reduce((sum, invoice) => {
+    const status = String((invoice as { status?: string }).status ?? '').trim().toUpperCase();
+    if (EXCLUDED_FROM_TOTAL.includes(status)) return sum;
+    return sum + invoiceOutstanding(invoice);
+  }, 0);
   return Math.round(total * 100) / 100;
 }

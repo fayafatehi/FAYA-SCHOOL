@@ -243,7 +243,7 @@ export async function GET(req: Request) {
             // Same convention as the finance routes / portal page: only unpaid,
             // non-cancelled invoices count toward the outstanding balance.
             db.invoice.findMany({
-              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED"] } },
+              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
               select: { total: true, paid: true },
             }),
             db.attendanceRecord.count({

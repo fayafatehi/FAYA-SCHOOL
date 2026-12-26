@@ -147,7 +147,6 @@ export default function OverviewScreen() {
             >
               {formatMoney(child.outstandingBalance)}
             </Text>
-            <Text style={styles.balanceCurrency}>{t('money.currency')}</Text>
           </View>
         </Card>
 

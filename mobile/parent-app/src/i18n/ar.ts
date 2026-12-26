@@ -159,6 +159,8 @@ export const ar: Dictionary = {
   'fees.status.PARTIALLY_PAID': 'مدفوعة جزئيًا',
   'fees.status.ISSUED': 'صادرة',
   'fees.status.OVERDUE': 'متأخرة',
+  'fees.status.CANCELLED': 'ملغاة',
+  'fees.status.DRAFT': 'مسودة',
   'fees.method.CASH': 'نقدًا',
   'fees.method.BANK_TRANSFER': 'تحويل بنكي',
   'fees.method.CARD': 'بطاقة',
@@ -226,5 +228,4 @@ export const ar: Dictionary = {
 
   'common.charCount': '{count}/{max}',
 
-  'money.currency': 'ر.س',
 };

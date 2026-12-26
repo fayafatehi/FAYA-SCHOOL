@@ -120,7 +120,6 @@ export default function FeesScreen() {
             >
               {formatMoney(outstanding)}
             </Text>
-            <Text style={styles.balanceCurrency}>{t('money.currency')}</Text>
           </View>
         </Card>
 
