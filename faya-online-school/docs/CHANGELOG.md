@@ -2,6 +2,19 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M1 — install repair (branch `app/m1-install`, 2026-12-26):** `npm ci`
+  now works in mobile/parent-app and mobile/student-app without
+  `--legacy-peer-deps`: the stale lock files were re-resolved against the
+  current dependency graph and the manifests declare react-dom 19.3.0,
+  react-native-reanimated 4.7.1, react-native-worklets 0.13.3 and expo-font
+  (Expo's own doctor asked for it); the SDK-58-invalid top-level `splash` key
+  is gone from both app.json; new lockfile-sync Jest suites (3 per app) fail
+  on the old lock files and pass now; expo-doctor 20/20 in both apps; `expo
+  export --platform android` succeeds in both (output not committed);
+  READMEs match the code (10/125 and 14/197 tests, exam + report-card
+  screens, install steps). Missing: `expo-splash-screen` (branded splash) is
+  not installed — needs your decision; nothing has run on a phone or
+  emulator.
 - **Last fixes before the merge (branch `fix/tests-keep-uploads`):** running
   the tests deleted every `pf-*` file in `.data/uploads`, real portfolio files
   included. Every database test now runs in its throwaway folder

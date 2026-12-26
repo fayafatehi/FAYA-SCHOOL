@@ -25,7 +25,7 @@ built directly on the real backend REST API (`/api/v1`) — zero mock data.
 
 ```bash
 cd mobile/student-app
-npm install --legacy-peer-deps   # repo-wide peer conflict (@babel/core 8 vs 7)
+npm ci               # or: npm install — no --legacy-peer-deps needed (M1)
 npx expo start                   # press a (Android) / i (iOS simulator)
 ```
 
@@ -33,7 +33,7 @@ Quality gates used in CI-ish checks:
 
 ```bash
 npm run typecheck    # tsc --noEmit  (0 errors)
-npm test             # jest (11 suites / 153 tests, lib logic only)
+npm test             # jest (14 suites / 197 tests, lib logic only)
 ```
 
 ## API base URL (`EXPO_PUBLIC_API_URL`)
@@ -181,11 +181,45 @@ itself resolves such sessions to the STUDENT payload first).
 | `GET /api/v1/courses/{id}` | course detail, lessons in order + completion flags |
 | `POST /api/v1/lessons/{id}/progress` | mark/unmark lesson completion |
 
+## Batch-2b scope (exams + report cards)
+
+- **Exams list** (`app/exams.tsx`): `GET /api/v1/exams` — the backend scopes
+  rows to the student's own class (DRAFT hidden, examDate ascending). Rows
+  carry the status chip contract (PUBLISHED teal, SCHEDULED saffron, CLOSED
+  muted), exam type, title, date, duration, total score and a "Take exam"
+  CTA on open exams.
+- **Exam detail** (`app/exams/[id].tsx`): `GET /api/v1/exams/{id}` — meta
+  card (subject, type, date, duration, total score, question count, term,
+  class, shuffle flags), best score, the own results list (attempt number,
+  status, score/grade when published) and the attempt CTA: active attempt →
+  Resume; PUBLISHED → Start; SCHEDULED → "not open yet" hint
+  (examDate−15 min); CLOSED → no CTA. Refreshes on focus.
+- **Exam take** (`app/exams/[id]/take.tsx`): `POST /api/v1/exams/{id}/attempt`
+  begins the attempt (409 ATTEMPT_ACTIVE → `GET .../attempt` resumes;
+  EXAM_NOT_OPEN surfaces with opensAt). The server owns the clock
+  (`remainingSeconds` seeds a local 1s tick). Answers autosave via PATCH ~800
+  ms after the last change and on navigation/background; submit confirms
+  bilingually (mentioning unanswered questions) then
+  `POST .../attempt/submit` — GRADED shows score/grade, SUBMITTED shows the
+  awaiting-teacher card. One question per screen with a numbered jump grid.
+- **Report cards** (`app/report-cards.tsx`): `GET /api/v1/report-cards`
+  (STUDENT self-view, published-only). Cards show term, average %, rank, GPA,
+  letter badge, comment and an expandable subject breakdown.
+
+### Batch-2b endpoints wired into screens
+
+| Endpoint | Usage |
+| --- | --- |
+| `GET /api/v1/exams` | exams list |
+| `GET /api/v1/exams/{id}` | exam detail, results, attempt CTA |
+| `POST /api/v1/exams/{id}/attempt` | begin attempt (409 ATTEMPT_ACTIVE / EXAM_NOT_OPEN) |
+| `GET /api/v1/exams/{id}/attempt` | resume the active attempt |
+| `PATCH /api/v1/exams/{id}/attempt` | autosave answers |
+| `POST /api/v1/exams/{id}/attempt/submit` | hand in + auto-grade |
+| `GET /api/v1/report-cards` | term report cards (self-view) |
+
 ## Batch-2 outlook
 
-- Online exams (the summary payload already carries `upcomingExams`, normalized
-  by the app and ready to render)
-- Results / report cards (`/report-cards` endpoints)
 - Push notifications
 
 ## Bilingual + RTL behavior
@@ -220,6 +254,10 @@ app/
   courses.tsx            Courses list cards (subject/class/teacher/lesson count)
   courses/[id].tsx       Course detail (progress bar + ordered lessons)
   courses/[id]/lesson.tsx Lesson view (content, external video/material, completion toggle)
+  exams.tsx              Exams list (status chips, type, date, take CTA)
+  exams/[id].tsx         Exam detail (meta, best score, results, attempt CTA)
+  exams/[id]/take.tsx    Exam take (attempt, autosave, pager, submit)
+  report-cards.tsx       Report cards (term, average, rank, GPA, subjects)
   (tabs)/
     _layout.tsx          bottom tabs + unread badges (summary-driven)
     index.tsx            Overview (identity header, attendance, assignments, grades)
@@ -248,6 +286,8 @@ src/
     homework-utils.ts    pure homework shaping (badge contract, overdue/late, closed)
     homework-submit.ts   pure submission validation + FormData builder (backend-mirrored)
     course-utils.ts      pure course shaping (lesson order, progress %, toggle, URL gate)
+    exam-utils.ts        pure exam shaping (window mirror, clock, chips, progress, payloads)
+    report-card-utils.ts pure report-card shaping (average, letter badge, line sort)
     message-compose.ts   pure compose validators (subject/body bounds)
     errors.ts            ApiError code → localized message mapping
     rtl.ts               direction-aware layout helpers
@@ -257,7 +297,8 @@ src/
     splash.tsx           boot splash + retry surface
 tests/                   jest + ts-jest (node env): envelope + multipart, cookies, session store,
                          dictionary parity, student summary shaping, absences shaping,
-                         compose + submission validation, homework/course shaping
+                         compose + submission validation, homework/course shaping,
+                         exam/report-card shaping, lockfile sync (plain npm ci)
 ```
 
 ## Fonts note

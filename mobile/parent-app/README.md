@@ -23,7 +23,7 @@ built directly on the real backend REST API (`/api/v1`) — zero mock data.
 
 ```bash
 cd mobile/parent-app
-npm install          # or: npm ci
+npm ci               # or: npm install — no --legacy-peer-deps needed (M1)
 npx expo start       # press a (Android) / i (iOS simulator)
 ```
 
@@ -101,7 +101,8 @@ MFA branch (below) is fully implemented for accounts that enable it.
   context; new hooks `useFees` / `useAbsences` / `useAppointments` /
   `useContacts`; pure shaping modules `fees-utils.ts`, `absences-utils.ts`,
   `appointments-utils.ts` (`parentActionsFor`), `message-compose.ts` — all
-  unit-tested (jest suites now 9 / 122 tests, i18n parity still enforced with
+  unit-tested (jest suites now 10 / 125 tests — a lockfile-sync suite guards
+  plain `npm ci`; i18n parity still enforced with
   the ~80 new dictionary keys in en + ar).
 
 ### Batch-2 endpoints wired into screens
@@ -221,7 +222,8 @@ src/
     tone.ts              react-native-free PillTone union shared by pure helpers + UI
 tests/                   jest + ts-jest (node env): envelope, cookies, session store,
                          dictionary parity, formatting helpers, 401 self-heal,
-                         fees/absences/appointments shaping, compose validation
+                         fees/absences/appointments shaping, compose validation,
+                         lockfile sync (npm ci must work without --legacy-peer-deps)
 ```
 
 ## Fonts note
