@@ -18,6 +18,7 @@ import {
   EmptyState,
   ErrorBanner,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   ScreenHeader,
@@ -101,6 +102,7 @@ export default function NotificationsScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={page.stale ? <StaleNotice /> : undefined}
           refreshControl={
             <RefreshControl
               refreshing={page.refreshing}

@@ -22,6 +22,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   ScreenHeader,
@@ -61,6 +62,7 @@ export default function ExamsScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={exams.stale ? <StaleNotice /> : undefined}
           refreshControl={
             <RefreshControl
               refreshing={exams.refreshing}

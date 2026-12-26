@@ -22,6 +22,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   ScreenHeader,
@@ -68,6 +69,7 @@ export default function ReportCardsScreen() {
             />
           }
         >
+          {cards.stale && !isEmpty ? <StaleNotice /> : null}
           {isEmpty ? (
             <EmptyState
               icon="award"

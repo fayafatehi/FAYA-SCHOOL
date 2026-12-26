@@ -15,6 +15,7 @@ export const en = {
   'common.error.network': 'Cannot reach the server. Check your connection and try again.',
   'common.error.timeout': 'The request timed out. Please try again.',
   'common.error.unknown': 'Unexpected error.',
+  'common.staleNotice': 'Could not update — showing the last data loaded for this page.',
   'common.charCount': '{count}/{max}',
 
   'splash.checking': 'Checking your session…',

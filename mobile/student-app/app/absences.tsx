@@ -32,6 +32,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   SectionTitle,
@@ -85,6 +86,7 @@ export default function AbsencesScreen() {
 
     return (
       <View style={styles.stack}>
+        {absences.stale && absences.data ? <StaleNotice /> : null}
         <View>
           <SectionTitle>{t('absences.period')}</SectionTitle>
           <View style={[rowDir(isRTL), styles.monthsRow]}>
@@ -137,6 +139,7 @@ export default function AbsencesScreen() {
 
     return (
       <View style={styles.sectionStack}>
+        {absences.stale ? <StaleNotice /> : null}
         <Card>
           {/* Legend (shared by all monthly bars) */}
           <View style={[rowDir(isRTL), styles.legendRow]}>

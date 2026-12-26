@@ -26,6 +26,7 @@ import {
   Chip,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   SectionTitle,
@@ -61,6 +62,7 @@ export default function FeesScreen() {
 
     return (
       <View style={styles.stack}>
+        {summary.stale && summary.data ? <StaleNotice /> : null}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -97,6 +99,7 @@ export default function FeesScreen() {
 
     return (
       <View style={styles.sectionStack}>
+        {fees.stale ? <StaleNotice /> : null}
         <Card>
           <Text style={[styles.statLabel, textDir(isRTL)]}>{t('fees.outstanding')}</Text>
           <View style={[rowDir(isRTL), styles.balanceRow]}>

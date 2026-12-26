@@ -16,6 +16,7 @@ export const ar: Dictionary = {
   'common.error.network': 'تعذّر الوصول إلى الخادم. تحقّق من الاتصال ثم أعد المحاولة.',
   'common.error.timeout': 'انتهت مهلة الطلب. يرجى المحاولة مرة أخرى.',
   'common.error.unknown': 'خطأ غير متوقع.',
+  'common.staleNotice': 'تعذّر التحديث — يتم عرض آخر بيانات تم تحميلها لهذه الصفحة.',
   'common.empty': 'لا يوجد شيء هنا بعد.',
 
   'splash.checking': 'جارٍ التحقق من جلستك…',

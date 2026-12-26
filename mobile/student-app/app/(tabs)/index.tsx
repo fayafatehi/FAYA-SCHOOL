@@ -30,6 +30,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   ProgressBar,
   Screen,
@@ -86,6 +87,7 @@ export default function OverviewScreen() {
 
     return (
       <View style={styles.stack}>
+        {summary.stale && summary.data ? <StaleNotice /> : null}
         <Card style={styles.identityCard}>
           <View style={[rowDir(isRTL), styles.identityRow]}>
             <Avatar initials={initialsOf(localizedText(student.fullName, student.fullNameAr, locale))} size={52} />

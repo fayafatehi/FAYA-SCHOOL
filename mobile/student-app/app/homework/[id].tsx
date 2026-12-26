@@ -47,6 +47,7 @@ import {
   EmptyState,
   ErrorBanner,
   ErrorState,
+  StaleNotice,
   Field,
   Input,
   Pill,
@@ -153,6 +154,7 @@ export default function HomeworkDetailScreen() {
           />
         }
       >
+        {detail.stale ? <StaleNotice /> : null}
         <BackHeader title={t('homework.title')} />
         {renderBody()}
       </ScrollView>

@@ -19,6 +19,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Screen,
   ScreenHeader,
   Skeleton,
@@ -56,6 +57,7 @@ export default function CoursesScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={courses.stale ? <StaleNotice /> : undefined}
           refreshControl={
             <RefreshControl
               refreshing={courses.refreshing}

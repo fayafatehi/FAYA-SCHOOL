@@ -33,6 +33,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   ScreenHeader,
@@ -97,6 +98,7 @@ export default function HomeworkScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={homework.stale ? <StaleNotice /> : undefined}
           refreshControl={
             <RefreshControl
               refreshing={homework.refreshing}

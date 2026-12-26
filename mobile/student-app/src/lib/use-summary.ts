@@ -4,9 +4,17 @@
  * The auth-shared ones (summary, messages) only fetch once authenticated;
  * absences additionally gates on a linked student profile being present.
  */
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError } from './api-client';
 import { useAuth } from './auth-context';
+import {
+  initialResourceShape,
+  reduceResource,
+  resourceKey,
+  type ResourceEvent,
+  type ResourceShape,
+  type ResourceUpdate,
+} from './resource-core';
 import {
   createMessage,
   fetchAbsences,
@@ -55,6 +63,8 @@ export type ResourceState<T> = {
   loading: boolean;
   refreshing: boolean;
   error: ApiError | null;
+  /** True when `data` is kept after a failed refresh of the same view. */
+  stale: boolean;
   set: Dispatch<SetStateAction<T | null>>;
   refresh: () => Promise<void>;
 };
@@ -64,15 +74,20 @@ function toApiError(error: unknown): ApiError {
   return new ApiError('UNKNOWN', error instanceof Error ? error.message : 'Unexpected error', 0);
 }
 
-type ResourceOptions = { enabled?: boolean };
+type ResourceOptions = { enabled?: boolean; resourceKey?: string };
 
 function useResource<T>(fetcher: () => Promise<T>, options: ResourceOptions = {}): ResourceState<T> {
   const enabled = options.enabled ?? true;
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(enabled);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const key = options.resourceKey ?? '';
+  const [state, dispatch] = useReducer(
+    reduceResource<T> as (previous: ResourceShape<T>, event: ResourceEvent<T>) => ResourceShape<T>,
+    undefined,
+    initialResourceShape<T>,
+  );
   const mounted = useRef(true);
+  const reqRef = useRef(0);
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
   useEffect(() => {
     mounted.current = true;
@@ -81,36 +96,62 @@ function useResource<T>(fetcher: () => Promise<T>, options: ResourceOptions = {}
     };
   }, []);
 
-  const load = useCallback(
-    async (mode: 'initial' | 'refresh') => {
-      if (!enabled) return;
-      if (mode === 'refresh') setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const result = await fetcher();
-        if (!mounted.current) return;
-        setData(result);
-      } catch (err) {
-        if (!mounted.current) return;
-        setError(toApiError(err));
-      } finally {
-        if (mounted.current) {
-          if (mode === 'refresh') setRefreshing(false);
-          else setLoading(false);
-        }
-      }
-    },
-    [fetcher, enabled],
-  );
-
+  // Reload whenever the view key (person + months + filter + id …) or the
+  // auth gate changes. The reset throws away everything of the previous
+  // view; the request token discards answers that arrive after the change.
   useEffect(() => {
-    void load('initial');
-  }, [load]);
+    const reqId = reqRef.current + 1;
+    reqRef.current = reqId;
+    let cancelled = false;
+    dispatch({ type: 'reset' });
+    if (!enabled) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    dispatch({ type: 'loadStart', key, reqId, mode: 'initial' });
+    void (async () => {
+      try {
+        const result = await fetcherRef.current();
+        if (!mounted.current || cancelled) return;
+        dispatch({ type: 'loadOk', key, reqId, data: result });
+      } catch (err) {
+        if (!mounted.current || cancelled) return;
+        dispatch({ type: 'loadError', key, reqId, error: toApiError(err) });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [key, enabled]);
 
-  const refresh = useCallback(() => load('refresh'), [load]);
+  const refresh = useCallback(() => {
+    const reqId = reqRef.current + 1;
+    reqRef.current = reqId;
+    dispatch({ type: 'loadStart', key, reqId, mode: 'refresh' });
+    return (async () => {
+      try {
+        const result = await fetcherRef.current();
+        dispatch({ type: 'loadOk', key, reqId, data: result });
+      } catch (err) {
+        dispatch({ type: 'loadError', key, reqId, error: toApiError(err) });
+      }
+    })();
+  }, [key]);
 
-  return { data, loading, refreshing, error, set: setData, refresh };
+  const set = useCallback((action: ResourceUpdate<T>) => {
+    dispatch({ type: 'setData', action });
+  }, []);
+
+  return {
+    data: state.data,
+    loading: state.loading,
+    refreshing: state.refreshing,
+    error: state.error,
+    stale: state.stale,
+    set,
+    refresh,
+  };
 }
 
 /** True once the user is fully authenticated (session cookie + STUDENT role). */
@@ -119,12 +160,19 @@ function useAuthedGate(): boolean {
   return status === 'authed';
 }
 
+/** Stable identity of the signed-in person; null when signed out. */
+function useUserId(): string | null {
+  const { profile } = useAuth();
+  return profile?.user?.id ?? profile?.user?.email ?? null;
+}
+
 export type SummaryResource = ResourceState<StudentSummary>;
 
 /** GET /api/v1/portal/summary (student dashboard payload; fetches when authed). */
 export function useSummary(): SummaryResource {
   const enabled = useAuthedGate();
-  return useResource(fetchSummary, { enabled });
+  const userId = useUserId();
+  return useResource(fetchSummary, { enabled, resourceKey: resourceKey('summary', userId) });
 }
 
 export type NotificationsResource = ResourceState<NotificationsPage> & {
@@ -136,7 +184,9 @@ export type NotificationsResource = ResourceState<NotificationsPage> & {
 
 /** GET /api/v1/notifications + PATCH read endpoints. */
 export function useNotifications(): NotificationsResource {
-  const state = useResource(fetchNotifications);
+  const enabled = useAuthedGate();
+  const userId = useUserId();
+  const state = useResource(fetchNotifications, { enabled, resourceKey: resourceKey('notifications', userId) });
 
   const markRead = useCallback(
     async (id: string) => {
@@ -188,9 +238,10 @@ export type MessagesResource = ResourceState<MessageItem[]> & {
 /** GET /api/v1/messages?box=inbox|sent + PATCH /messages/[id] read marking. */
 export function useMessages(): MessagesResource {
   const enabled = useAuthedGate();
+  const userId = useUserId();
   const [box, setBox] = useState<MessageBox>('inbox');
   const fetcher = useCallback(() => fetchMessages(box), [box]);
-  const state = useResource(fetcher, { enabled });
+  const state = useResource(fetcher, { enabled, resourceKey: resourceKey('messages', userId, box) });
 
   const markRead = useCallback(
     async (id: string) => {
@@ -221,8 +272,14 @@ export type AbsencesResource = ResourceState<AbsencesPayload>;
  * (the backend would otherwise answer 403 "No student profile linked").
  */
 export function useAbsences(months: number, options: ResourceOptions = {}): AbsencesResource {
+  const userId = useUserId();
+  const authed = useAuthedGate();
   const fetcher = useCallback(() => fetchAbsences(months), [months]);
-  return useResource(fetcher, options);
+  return useResource(fetcher, {
+    ...options,
+    enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('absences', userId, months),
+  });
 }
 
 // ------------------------------------------------------------------ contacts
@@ -231,7 +288,13 @@ export type ContactsResource = ResourceState<MessageContact[]>;
 
 /** GET /api/v1/messages/contacts — canMessage-allowed recipients (teachers). */
 export function useContacts(options: ResourceOptions = {}): ContactsResource {
-  return useResource(fetchContacts, options);
+  const userId = useUserId();
+  const authed = useAuthedGate();
+  return useResource(fetchContacts, {
+    ...options,
+    enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('contacts', userId),
+  });
 }
 
 // ------------------------------------------------------------------- compose
@@ -251,9 +314,10 @@ export type HomeworkResource = ResourceState<HomeworkItem[]> & {
 /** GET /api/v1/assignments (upcoming=1 | all) — refetches when the filter changes. */
 export function useHomework(): HomeworkResource {
   const enabled = useAuthedGate();
+  const userId = useUserId();
   const [filter, setFilter] = useState<HomeworkFilter>('upcoming');
   const fetcher = useCallback(() => fetchHomework(filter), [filter]);
-  const state = useResource(fetcher, { enabled });
+  const state = useResource(fetcher, { enabled, resourceKey: resourceKey('homework', userId, filter) });
   return { ...state, filter, setFilter };
 }
 
@@ -270,6 +334,8 @@ export type HomeworkDetailResource = {
   loading: boolean;
   refreshing: boolean;
   error: ApiError | null;
+  /** True when `item` is kept after a failed refresh of the same view. */
+  stale: boolean;
   notFound: boolean;
   refresh: () => Promise<void>;
 };
@@ -281,6 +347,7 @@ export type HomeworkDetailResource = {
  */
 export function useHomeworkDetail(id: string, options: ResourceOptions = {}): HomeworkDetailResource {
   const authed = useAuthedGate();
+  const userId = useUserId();
   const fetcher = useCallback(async () => {
     const items = await fetchHomework('all');
     return items.find((item) => item.id === id) ?? null;
@@ -288,6 +355,7 @@ export function useHomeworkDetail(id: string, options: ResourceOptions = {}): Ho
   const state = useResource(fetcher, {
     ...options,
     enabled: (options.enabled ?? true) && authed && id.length > 0,
+    resourceKey: resourceKey('homework-detail', userId, id),
   });
   const notFound = !state.loading && !state.error && state.data === null;
   return {
@@ -295,6 +363,7 @@ export function useHomeworkDetail(id: string, options: ResourceOptions = {}): Ho
     loading: state.loading,
     refreshing: state.refreshing,
     error: state.error,
+    stale: state.stale,
     notFound,
     refresh: state.refresh,
   };
@@ -307,7 +376,12 @@ export type CoursesResource = ResourceState<CourseSummary[]>;
 /** GET /api/v1/courses — published, scoped to the student's class (+ school-wide). */
 export function useCourses(options: ResourceOptions = {}): CoursesResource {
   const authed = useAuthedGate();
-  return useResource(fetchCourses, { ...options, enabled: (options.enabled ?? true) && authed });
+  const userId = useUserId();
+  return useResource(fetchCourses, {
+    ...options,
+    enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('courses', userId),
+  });
 }
 
 export type CourseDetailResource = ResourceState<CourseDetail>;
@@ -315,10 +389,12 @@ export type CourseDetailResource = ResourceState<CourseDetail>;
 /** GET /api/v1/courses/{id} — lessons + completion flags for the progress bar. */
 export function useCourseDetail(id: string, options: ResourceOptions = {}): CourseDetailResource {
   const authed = useAuthedGate();
+  const userId = useUserId();
   const fetcher = useCallback(() => fetchCourseDetail(id), [id]);
   return useResource(fetcher, {
     ...options,
     enabled: (options.enabled ?? true) && authed && id.length > 0,
+    resourceKey: resourceKey('course-detail', userId, id),
   });
 }
 
@@ -337,7 +413,12 @@ export type ExamsResource = ResourceState<ExamListItem[]>;
 /** GET /api/v1/exams — STUDENT scope (own class only, no DRAFT). */
 export function useExams(options: ResourceOptions = {}): ExamsResource {
   const authed = useAuthedGate();
-  return useResource(fetchExams, { ...options, enabled: (options.enabled ?? true) && authed });
+  const userId = useUserId();
+  return useResource(fetchExams, {
+    ...options,
+    enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('exams', userId),
+  });
 }
 
 export type ExamDetailResource = ResourceState<ExamDetail>;
@@ -345,10 +426,12 @@ export type ExamDetailResource = ResourceState<ExamDetail>;
 /** GET /api/v1/exams/{id} — meta + own results + bestScore + activeAttempt. */
 export function useExamDetail(id: string, options: ResourceOptions = {}): ExamDetailResource {
   const authed = useAuthedGate();
+  const userId = useUserId();
   const fetcher = useCallback(() => fetchExamDetail(id), [id]);
   return useResource(fetcher, {
     ...options,
     enabled: (options.enabled ?? true) && authed && id.length > 0,
+    resourceKey: resourceKey('exam-detail', userId, id),
   });
 }
 
@@ -382,8 +465,10 @@ export type ReportCardsResource = ResourceState<ReportCard[]>;
 /** GET /api/v1/report-cards — published-only, the session's own student. */
 export function useReportCards(options: ResourceOptions = {}): ReportCardsResource {
   const authed = useAuthedGate();
+  const userId = useUserId();
   return useResource(fetchReportCards, {
     ...options,
     enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('report-cards', userId),
   });
 }

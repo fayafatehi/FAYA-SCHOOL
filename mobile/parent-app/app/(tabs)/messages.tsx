@@ -18,6 +18,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   PrimaryButton,
   Screen,
   ScreenHeader,
@@ -84,6 +85,7 @@ export default function MessagesScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          ListHeaderComponent={messages.stale ? <StaleNotice /> : undefined}
           refreshControl={
             <RefreshControl
               refreshing={messages.refreshing}

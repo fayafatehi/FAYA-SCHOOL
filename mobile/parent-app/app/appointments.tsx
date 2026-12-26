@@ -50,6 +50,7 @@ import {
   EmptyState,
   ErrorBanner,
   ErrorState,
+  StaleNotice,
   Field,
   Input,
   Pill,
@@ -166,6 +167,7 @@ export default function AppointmentsScreen() {
             />
           }
         >
+          {appointments.stale ? <StaleNotice /> : null}
           {items.map((appointment) => (
             <AppointmentCard
               key={appointment.id}

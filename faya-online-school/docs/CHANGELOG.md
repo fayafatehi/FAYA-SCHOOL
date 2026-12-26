@@ -2,6 +2,19 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile M2 — shared-phone data leak closed (branch `app/m2-clear-data`,
+  2026-12-26):** `useResource` keeps its old data and the hoisted providers
+  survived sign-out, so the next person on a shared phone saw the previous
+  person's name, grades, fees and messages, and child A's figures stayed
+  under child B's name in parent Fees/Absences. New pure
+  `src/lib/resource-core.ts` (7 unit tests per app that fail on the old
+  hook): every fetch carries a view key (person id + child + months + box +
+  filter) and a request token. Sign-out, 401 session end and another
+  person's sign-in clear all providers; child/months/box/filter changes
+  reset; answers for a previous view are discarded; a failed refresh keeps
+  old data only for the same view, flagged `stale`, with a bilingual
+  "could not update" line (`StaleNotice`) on every data screen. Missing:
+  not yet exercised on a real shared phone.
 - **Mobile M1 — install repair (branch `app/m1-install`, 2026-12-26):** `npm ci`
   now works in mobile/parent-app and mobile/student-app without
   `--legacy-peer-deps`: the stale lock files were re-resolved against the

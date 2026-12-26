@@ -288,6 +288,21 @@ export function ErrorBanner({
   );
 }
 
+// ------------------------------------------------------------- StaleNotice
+
+/** M2: shown when a same-view refresh failed and the previous data stays. */
+export function StaleNotice() {
+  const { t, isRTL } = useT();
+  return (
+    <View style={[styles.staleBanner, rowDir(isRTL)]}>
+      <Feather name="wifi-off" size={18} color={theme.colors.accent} />
+      <Text style={[styles.staleBannerText, textDir(isRTL), styles.flexOne]}>
+        {t('common.staleNotice')}
+      </Text>
+    </View>
+  );
+}
+
 // ----------------------------------------------------------- SuccessBanner
 
 /** Positive-tone twin of ErrorBanner (accent for confirmations, not errors). */
@@ -621,6 +636,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: theme.colors.danger,
+  },
+  staleBanner: {
+    backgroundColor: theme.colors.accentSoft,
+    borderRadius: theme.radius.control,
+    padding: theme.spacing.md,
+    gap: theme.spacing.sm,
+    alignItems: 'center',
+  },
+  staleBannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: theme.colors.ink,
   },
   successBanner: {
     backgroundColor: theme.colors.successSoft,

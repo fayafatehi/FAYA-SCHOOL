@@ -30,6 +30,7 @@ import {
   Chip,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   Screen,
   SectionTitle,
@@ -75,6 +76,7 @@ export default function AbsencesScreen() {
 
     return (
       <View style={styles.stack}>
+        {summary.stale && summary.data ? <StaleNotice /> : null}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -144,6 +146,7 @@ export default function AbsencesScreen() {
 
     return (
       <View style={styles.sectionStack}>
+        {absences.stale ? <StaleNotice /> : null}
         <Card>
           {/* Legend (shared by all monthly bars) */}
           <View style={[rowDir(isRTL), styles.legendRow]}>

@@ -4,9 +4,17 @@
  * Batch 2 adds fees / absences / appointments / contacts resources; the
  * auth-shared ones (summary, messages) only fetch once authenticated.
  */
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError } from './api-client';
 import { useAuth } from './auth-context';
+import {
+  initialResourceShape,
+  reduceResource,
+  resourceKey,
+  type ResourceEvent,
+  type ResourceShape,
+  type ResourceUpdate,
+} from './resource-core';
 import {
   createAppointment,
   fetchAbsences,
@@ -39,6 +47,8 @@ export type ResourceState<T> = {
   loading: boolean;
   refreshing: boolean;
   error: ApiError | null;
+  /** True when `data` is kept after a failed refresh of the same view. */
+  stale: boolean;
   set: Dispatch<SetStateAction<T | null>>;
   refresh: () => Promise<void>;
 };
@@ -48,15 +58,20 @@ function toApiError(error: unknown): ApiError {
   return new ApiError('UNKNOWN', error instanceof Error ? error.message : 'Unexpected error', 0);
 }
 
-type ResourceOptions = { enabled?: boolean };
+type ResourceOptions = { enabled?: boolean; resourceKey?: string };
 
 function useResource<T>(fetcher: () => Promise<T>, options: ResourceOptions = {}): ResourceState<T> {
   const enabled = options.enabled ?? true;
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(enabled);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
+  const key = options.resourceKey ?? '';
+  const [state, dispatch] = useReducer(
+    reduceResource<T> as (previous: ResourceShape<T>, event: ResourceEvent<T>) => ResourceShape<T>,
+    undefined,
+    initialResourceShape<T>,
+  );
   const mounted = useRef(true);
+  const reqRef = useRef(0);
+  const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
   useEffect(() => {
     mounted.current = true;
@@ -65,36 +80,62 @@ function useResource<T>(fetcher: () => Promise<T>, options: ResourceOptions = {}
     };
   }, []);
 
-  const load = useCallback(
-    async (mode: 'initial' | 'refresh') => {
-      if (!enabled) return;
-      if (mode === 'refresh') setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const result = await fetcher();
-        if (!mounted.current) return;
-        setData(result);
-      } catch (err) {
-        if (!mounted.current) return;
-        setError(toApiError(err));
-      } finally {
-        if (mounted.current) {
-          if (mode === 'refresh') setRefreshing(false);
-          else setLoading(false);
-        }
-      }
-    },
-    [fetcher, enabled],
-  );
-
+  // Reload whenever the view key (person + child + months + box …) or the
+  // auth gate changes. The reset throws away everything of the previous
+  // view; the request token discards answers that arrive after the change.
   useEffect(() => {
-    void load('initial');
-  }, [load]);
+    const reqId = reqRef.current + 1;
+    reqRef.current = reqId;
+    let cancelled = false;
+    dispatch({ type: 'reset' });
+    if (!enabled) {
+      return () => {
+        cancelled = true;
+      };
+    }
+    dispatch({ type: 'loadStart', key, reqId, mode: 'initial' });
+    void (async () => {
+      try {
+        const result = await fetcherRef.current();
+        if (!mounted.current || cancelled) return;
+        dispatch({ type: 'loadOk', key, reqId, data: result });
+      } catch (err) {
+        if (!mounted.current || cancelled) return;
+        dispatch({ type: 'loadError', key, reqId, error: toApiError(err) });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [key, enabled]);
 
-  const refresh = useCallback(() => load('refresh'), [load]);
+  const refresh = useCallback(() => {
+    const reqId = reqRef.current + 1;
+    reqRef.current = reqId;
+    dispatch({ type: 'loadStart', key, reqId, mode: 'refresh' });
+    return (async () => {
+      try {
+        const result = await fetcherRef.current();
+        dispatch({ type: 'loadOk', key, reqId, data: result });
+      } catch (err) {
+        dispatch({ type: 'loadError', key, reqId, error: toApiError(err) });
+      }
+    })();
+  }, [key]);
 
-  return { data, loading, refreshing, error, set: setData, refresh };
+  const set = useCallback((action: ResourceUpdate<T>) => {
+    dispatch({ type: 'setData', action });
+  }, []);
+
+  return {
+    data: state.data,
+    loading: state.loading,
+    refreshing: state.refreshing,
+    error: state.error,
+    stale: state.stale,
+    set,
+    refresh,
+  };
 }
 
 /** True once the user is fully authenticated (session cookie + PARENT role). */
@@ -103,12 +144,19 @@ function useAuthedGate(): boolean {
   return status === 'authed';
 }
 
+/** Stable identity of the signed-in person; null when signed out. */
+function useUserId(): string | null {
+  const { profile } = useAuth();
+  return profile?.user?.id ?? profile?.user?.email ?? null;
+}
+
 export type SummaryResource = ResourceState<ParentSummary>;
 
 /** GET /api/v1/portal/summary (parent dashboard payload; fetches when authed). */
 export function useSummary(): SummaryResource {
   const enabled = useAuthedGate();
-  return useResource(fetchSummary, { enabled });
+  const userId = useUserId();
+  return useResource(fetchSummary, { enabled, resourceKey: resourceKey('summary', userId) });
 }
 
 export type NotificationsResource = ResourceState<NotificationsPage> & {
@@ -120,7 +168,9 @@ export type NotificationsResource = ResourceState<NotificationsPage> & {
 
 /** GET /api/v1/notifications + PATCH read endpoints. */
 export function useNotifications(): NotificationsResource {
-  const state = useResource(fetchNotifications);
+  const enabled = useAuthedGate();
+  const userId = useUserId();
+  const state = useResource(fetchNotifications, { enabled, resourceKey: resourceKey('notifications', userId) });
 
   const markRead = useCallback(
     async (id: string) => {
@@ -172,9 +222,10 @@ export type MessagesResource = ResourceState<MessageItem[]> & {
 /** GET /api/v1/messages?box=inbox|sent + PATCH /messages/[id] read marking. */
 export function useMessages(): MessagesResource {
   const enabled = useAuthedGate();
+  const userId = useUserId();
   const [box, setBox] = useState<MessageBox>('inbox');
   const fetcher = useCallback(() => fetchMessages(box), [box]);
-  const state = useResource(fetcher, { enabled });
+  const state = useResource(fetcher, { enabled, resourceKey: resourceKey('messages', userId, box) });
 
   const markRead = useCallback(
     async (id: string) => {
@@ -201,23 +252,39 @@ export type FeesResource = ResourceState<FeesPayload>;
 
 /** GET /api/v1/portal/fees?studentId= — refetches when the selected child changes. */
 export function useFees(studentId: string | null): FeesResource {
+  const userId = useUserId();
+  const authed = useAuthedGate();
   const fetcher = useCallback(() => fetchFees(studentId ?? ''), [studentId]);
-  return useResource(fetcher, { enabled: Boolean(studentId) });
+  return useResource(fetcher, {
+    enabled: Boolean(studentId) && authed,
+    resourceKey: resourceKey('fees', userId, studentId),
+  });
 }
 
 export type AbsencesResource = ResourceState<AbsencesPayload>;
 
 /** GET /api/v1/portal/absences — refetches when the child or window changes. */
 export function useAbsences(studentId: string | null, months: number): AbsencesResource {
+  const userId = useUserId();
+  const authed = useAuthedGate();
   const fetcher = useCallback(() => fetchAbsences(studentId ?? '', months), [studentId, months]);
-  return useResource(fetcher, { enabled: Boolean(studentId) });
+  return useResource(fetcher, {
+    enabled: Boolean(studentId) && authed,
+    resourceKey: resourceKey('absences', userId, studentId, months),
+  });
 }
 
 export type ContactsResource = ResourceState<MessageContact[]>;
 
 /** GET /api/v1/messages/contacts — canMessage-allowed recipients. */
 export function useContacts(options: ResourceOptions = {}): ContactsResource {
-  return useResource(fetchContacts, options);
+  const userId = useUserId();
+  const authed = useAuthedGate();
+  return useResource(fetchContacts, {
+    ...options,
+    enabled: (options.enabled ?? true) && authed,
+    resourceKey: resourceKey('contacts', userId),
+  });
 }
 
 export type AppointmentsResource = ResourceState<AppointmentItem[]> & {
@@ -229,7 +296,9 @@ export type AppointmentsResource = ResourceState<AppointmentItem[]> & {
 
 /** GET/POST/PATCH /api/v1/appointments — parent-side meetings. */
 export function useAppointments(): AppointmentsResource {
-  const state = useResource(fetchAppointments);
+  const userId = useUserId();
+  const authed = useAuthedGate();
+  const state = useResource(fetchAppointments, { enabled: authed, resourceKey: resourceKey('appointments', userId) });
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const create = useCallback(

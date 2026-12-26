@@ -30,6 +30,7 @@ import {
   Chip,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   ProgressBar,
   Screen,
@@ -73,6 +74,7 @@ export default function OverviewScreen() {
     }
     return (
       <View style={styles.stack}>
+        {summary.stale && summary.data ? <StaleNotice /> : null}
         <QuickActions onOpenFees={() => router.push('/fees')} onOpenAbsences={() => router.push('/absences')} onOpenAppointments={() => router.push('/appointments')} />
         {children.length === 0 || !child ? (
           <EmptyState

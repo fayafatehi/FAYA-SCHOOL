@@ -27,6 +27,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   PrimaryButton,
   Screen,
@@ -171,6 +172,7 @@ export default function ExamDetailScreen() {
           />
         }
       >
+        {detail.stale && detail.data ? <StaleNotice /> : null}
         <BackHeader title={t('exams.title')} />
         {renderBody()}
       </ScrollView>

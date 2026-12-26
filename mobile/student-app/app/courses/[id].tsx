@@ -24,6 +24,7 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  StaleNotice,
   Pill,
   ProgressBar,
   Screen,
@@ -154,6 +155,7 @@ export default function CourseDetailScreen() {
           />
         }
       >
+        {detail.stale && detail.data ? <StaleNotice /> : null}
         <BackHeader title={t('courses.title')} />
         {renderBody()}
       </ScrollView>
