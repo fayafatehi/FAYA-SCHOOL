@@ -1,15 +1,22 @@
 /**
  * M3: unconfirmed answers survive a restart (per-attempt local draft).
+ * N1 rework: copies are keyed by the SERVER attemptId (v2 prefix), hold only
+ * unconfirmed answers, and the whole phone can be wiped between students.
  *
- * Fails on the old code: nothing stored answers on the phone, so a restart
- * mid-exam threw away everything the server had not confirmed yet.
+ * The key-format and copy-only-unconfirmed tests fail on the old code, which
+ * keyed copies under "<examId>:<attemptNo>" and stored EVERY answer.
  */
 import {
+  clearAllExamDrafts,
   clearDraft,
+  clearLegacyExamDrafts,
   draftKeyFor,
+  getExamDraftOwner,
   loadDraft,
   mergeDraft,
   saveDraft,
+  setExamDraftOwner,
+  unsavedDraftAnswers,
   type DraftStore,
 } from '@/lib/exam-draft';
 
@@ -24,12 +31,13 @@ function fakeStore(): DraftStore & { map: Map<string, string> } {
     remove: async (key) => {
       map.delete(key);
     },
+    keys: async () => Array.from(map.keys()),
   };
 }
 
 describe('exam draft store', () => {
-  it('keys drafts under the attempt id', () => {
-    expect(draftKeyFor('attempt-1')).toBe('faya.exam.draft.attempt-1');
+  it('keys drafts under the v2 attempt id namespace', () => {
+    expect(draftKeyFor('attempt-1')).toBe('faya.exam.draft.2.attempt-1');
     expect(draftKeyFor('attempt-2')).not.toBe(draftKeyFor('attempt-1'));
   });
 
@@ -44,9 +52,27 @@ describe('exam draft store', () => {
     expect(await loadDraft(store, 'attempt-2')).toEqual({ q1: 'other attempt' });
   });
 
+  it('keeps no copy without a server attemptId (N1b)', async () => {
+    const store = fakeStore();
+    await saveDraft(store, '', { q1: 'orphan' });
+    expect(await loadDraft(store, '')).toBeNull();
+    expect(store.map.size).toBe(0);
+    await clearDraft(store, '');
+    expect(store.map.size).toBe(0);
+  });
+
+  it('drops the key again when the copy becomes empty', async () => {
+    const store = fakeStore();
+    await saveDraft(store, 'a1', { q1: 'unsaved' });
+    expect(await loadDraft(store, 'a1')).toEqual({ q1: 'unsaved' });
+    await saveDraft(store, 'a1', {});
+    expect(await loadDraft(store, 'a1')).toBeNull();
+    expect(store.map.size).toBe(0);
+  });
+
   it('survives a restart-shaped store (fresh map, same storage)', async () => {
     const storage = new Map<string, string>();
-    const storeA: DraftStore = {
+    const makeStore = (): DraftStore => ({
       get: async (key) => storage.get(key) ?? null,
       set: async (key, value) => {
         storage.set(key, value);
@@ -54,18 +80,9 @@ describe('exam draft store', () => {
       remove: async (key) => {
         storage.delete(key);
       },
-    };
-    await saveDraft(storeA, 'a1', { q1: 'typed before the crash' });
-    const storeB: DraftStore = {
-      get: async (key) => storage.get(key) ?? null,
-      set: async (key, value) => {
-        storage.set(key, value);
-      },
-      remove: async (key) => {
-        storage.delete(key);
-      },
-    };
-    expect(await loadDraft(storeB, 'a1')).toEqual({ q1: 'typed before the crash' });
+    });
+    await saveDraft(makeStore(), 'a1', { q1: 'typed before the crash' });
+    expect(await loadDraft(makeStore(), 'a1')).toEqual({ q1: 'typed before the crash' });
   });
 
   it('ignores corrupt drafts', async () => {
@@ -74,6 +91,57 @@ describe('exam draft store', () => {
     expect(await loadDraft(store, 'a1')).toBeNull();
     store.map.set(draftKeyFor('a2'), JSON.stringify({ nope: true }));
     expect(await loadDraft(store, 'a2')).toBeNull();
+  });
+});
+
+describe('unsavedDraftAnswers (N1a)', () => {
+  it('keeps only answers the server has not confirmed', () => {
+    expect(
+      unsavedDraftAnswers({ q1: 'A', q2: 'B', q3: 'C' }, { q1: 'A', q2: 'old' }),
+    ).toEqual({ q2: 'B', q3: 'C' });
+  });
+
+  it('keeps an erased-but-unconfirmed answer as an empty text', () => {
+    expect(unsavedDraftAnswers({ q1: '' }, { q1: 'A' })).toEqual({ q1: '' });
+  });
+
+  it('drops an erased answer the server already confirmed as empty', () => {
+    expect(unsavedDraftAnswers({ q1: '' }, { q1: '' })).toEqual({});
+  });
+
+  it('keeps a changed answer after the server confirmed the older value', () => {
+    // Save of 'B' succeeded while the student had already typed 'C'.
+    expect(unsavedDraftAnswers({ q1: 'C' }, { q1: 'B' })).toEqual({ q1: 'C' });
+  });
+});
+
+describe('shared-phone cleanup (N1b)', () => {
+  it('clearAllExamDrafts removes every copy: v2, legacy and owner marker', async () => {
+    const store = fakeStore();
+    await saveDraft(store, 'a1', { q1: 'one' });
+    store.map.set('faya.exam.draft.exam-9:1', JSON.stringify({ answers: { q1: 'old app' } }));
+    await setExamDraftOwner(store, 'student-1');
+    expect(store.map.size).toBe(3);
+    await clearAllExamDrafts(store);
+    expect(store.map.size).toBe(0);
+    expect(await getExamDraftOwner(store)).toBeNull();
+  });
+
+  it('clearLegacyExamDrafts removes old-app keys but keeps attemptId copies', async () => {
+    const store = fakeStore();
+    await saveDraft(store, 'a1', { q1: 'current form' });
+    store.map.set('faya.exam.draft.exam-9:1', JSON.stringify({ answers: { q1: 'old app' } }));
+    await clearLegacyExamDrafts(store);
+    expect(await loadDraft(store, 'a1')).toEqual({ q1: 'current form' });
+    expect(store.map.has('faya.exam.draft.exam-9:1')).toBe(false);
+  });
+
+  it('tracks the owner so the same student keeps their copy on re-sign-in', async () => {
+    const store = fakeStore();
+    await setExamDraftOwner(store, 'student-1');
+    expect(await getExamDraftOwner(store)).toBe('student-1');
+    await setExamDraftOwner(store, 'student-2');
+    expect(await getExamDraftOwner(store)).toBe('student-2');
   });
 });
 

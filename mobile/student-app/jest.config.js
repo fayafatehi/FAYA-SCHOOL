@@ -12,6 +12,7 @@ module.exports = {
   },
   // M4: the installed expo fetch converter ships as TypeScript source — let ts-jest transform it
   transformIgnorePatterns: ['node_modules/(?!(expo/src)/)'],
-  testMatch: ['**/*.test.ts'],
+  // N1: screen tests draw the real screens with react-test-renderer — .tsx too.
+  testMatch: ['**/*.test.ts', '**/*.test.tsx'],
   clearMocks: true,
 };

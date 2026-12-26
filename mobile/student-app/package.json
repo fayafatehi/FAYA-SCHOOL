@@ -27,6 +27,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
     "jest": "^30.5.2",
+    "react-test-renderer": "19.3.0",
     "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
   },
