@@ -2,6 +2,26 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile N1 — exam answers repair (branch `app/n1-exam-answers`,
+  2026-12-26):** the on-phone exam copy was written one change behind
+  (answersRef updated on the next render) and always won over the server, so
+  an older answer came back after leaving and re-opening and was handed in;
+  it carried no student, so on a shared phone the next student saw and handed
+  in the last student's answers; nothing retried itself; and any 404 at
+  hand-in read as handed in even on the first try. Now the copy is keyed by
+  the server's attemptId (no attemptId → no copy), holds only unconfirmed
+  answers against a confirmed map (like the website), is written from the
+  newest answers, pruned on save success, and is written + the waiting save
+  sent when the screen closes; saves retry by themselves with growing pauses
+  up to 30 s (at once when the app returns to the front); hand-ins retry
+  every few seconds for connection/timeout/5xx and after time runs out, with
+  the screen saying so; other refusals stop the auto-retry; a first-try 404
+  asks GET attempt before claiming anything; sign-out and another person's
+  sign-in wipe every copy on the phone (owner marker), a session end keeps
+  the same student's copy, legacy `examId:attemptNo` keys are deleted. 22
+  new tests incl. 13 drawn-screen tests (10 fail on 6771398 for the repaired
+  reasons; react-test-renderer 19.3.0 is the single new devDependency).
+  Missing: nothing has run on a real phone.
 - **Mobile M6 — ready-to-try pass (branch `app/m6-ready-to-try`,
   2026-12-26):** Fees in the parent app: CANCELLED and DRAFT invoices are left
   out of the outstanding total (unit-tested) and both words now have their
