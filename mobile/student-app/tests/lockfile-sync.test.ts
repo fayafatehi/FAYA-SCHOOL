@@ -7,8 +7,11 @@
  *  - the committed package-lock.json was out of sync with the current
  *    dependency graph, so `npm ci` refused with EUSAGE "Missing: ... from
  *    lock file".
+ *
+ * N3d: the `npm ci --dry-run` half of this suite moved to its own script,
+ * `npm run check:install` (scripts/check-install.cjs), because it needs the
+ * internet — the tests here only read files and run fully offline.
  */
-import { spawnSync } from 'child_process';
 import { readFileSync } from 'fs';
 import * as path from 'path';
 
@@ -31,20 +34,4 @@ describe('lockfile sync (npm ci must work without --legacy-peer-deps)', () => {
     expect(pkg.dependencies['expo']).toMatch(/^~?58\./);
     expect(pkg.dependencies['react-native']).toMatch(/^0\.88\./);
   });
-
-  it(
-    'passes `npm ci --dry-run` against the committed package-lock.json',
-    () => {
-      const args = 'ci --dry-run --ignore-scripts --no-audit --no-fund';
-      const res = spawnSync('npm ' + args, {
-        cwd: appRoot,
-        shell: true,
-        encoding: 'utf8',
-      });
-      const out = `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
-      expect(res.status).toBe(0);
-      expect(out).not.toMatch(/EUSAGE|Missing: .* from lock file|ERESOLVE/);
-    },
-    180_000,
-  );
 });
