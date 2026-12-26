@@ -6,9 +6,10 @@
  */
 import React from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useT } from '@/i18n';
 import { useMessagesContext } from '@/lib/app-providers';
+import { useAuth } from '@/lib/auth-context';
 import { apiErrorText } from '@/lib/errors';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, initialsOf } from '@/lib/summary-utils';
@@ -32,6 +33,15 @@ export default function MessagesScreen() {
   const { t, locale, isRTL } = useT();
   const messages = useMessagesContext();
   const router = useRouter();
+  const { status } = useAuth();
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit below the
+  // last hook of the screen, never above one.
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notStudent') return <Redirect href="/not-student" />;
+
   const isEmpty = (messages.data?.length ?? 0) === 0;
 
   const emptyTitle = messages.box === 'sent' ? t('messages.emptySent') : t('messages.empty');

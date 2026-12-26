@@ -6,10 +6,11 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useT } from '@/i18n';
 import { useMessagesContext, useSummaryContext } from '@/lib/app-providers';
+import { useAuth } from '@/lib/auth-context';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, initialsOf } from '@/lib/summary-utils';
 import { Avatar, Card, EmptyState, Screen } from '@/components/ui';
@@ -43,6 +44,14 @@ export default function MessageDetailScreen() {
         markRequested.current = false;
       });
   }, [item, id, messages, refreshSummary]);
+
+  // M4/N2: end the session on every screen — a dead session goes back to
+  // sign-in instead of staying open with errors. The guards sit below the
+  // last hook of the screen (the mark-read effect), never above one.
+  const { status } = useAuth();
+  if (status === 'anon') return <Redirect href="/login" />;
+  if (status === 'pendingMfa') return <Redirect href="/mfa" />;
+  if (status === 'notStudent') return <Redirect href="/not-student" />;
 
   const back = () => router.back();
 

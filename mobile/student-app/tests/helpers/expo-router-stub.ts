@@ -56,6 +56,12 @@ const Redirect = (props: { href: string }) => {
   return null;
 };
 
+
+/** Screens refresh on focus — the stub runs the effect once per mount. */
+export function useFocusEffect(effect: () => void | (() => void)): void {
+  React.useEffect(() => effect(), [effect]);
+}
+
 export const Link = makeStubComponent('Link');
 export const Stack = makeStubComponent('Stack');
 

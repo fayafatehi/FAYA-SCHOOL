@@ -143,12 +143,25 @@ function useResource<T>(fetcher: () => Promise<T>, options: ResourceOptions = {}
     dispatch({ type: 'setData', action });
   }, []);
 
+  // N2: the reset above runs in an effect — one render PASSES with the new
+  // key while the state still holds the previous view's data, so the screen
+  // flashed the old person's/child's figures under the new name. The view is
+  // derived at render time instead: while the state still belongs to another
+  // key, NOTHING of it is returned — the shape the effect is about to
+  // produce (empty, loading) is what the screen sees at once.
+  const view: ResourceShape<T> =
+    state.key === key
+      ? state
+      : enabled
+        ? { ...initialResourceShape<T>(), key, loading: true }
+        : { ...initialResourceShape<T>(), key };
+
   return {
-    data: state.data,
-    loading: state.loading,
-    refreshing: state.refreshing,
-    error: state.error,
-    stale: state.stale,
+    data: view.data,
+    loading: view.loading,
+    refreshing: view.refreshing,
+    error: view.error,
+    stale: view.stale,
     set,
     refresh,
   };

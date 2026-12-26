@@ -92,6 +92,19 @@ export const Animated = {
   timing: () => noopAnimation,
 };
 
+
+export const FlatList = makeStubComponent('FlatList');
+export const Modal = makeStubComponent('Modal');
+export const RefreshControl = makeStubComponent('RefreshControl');
+export const KeyboardAvoidingView = makeStubComponent('KeyboardAvoidingView');
+export const Linking = {
+  openURL: async () => {},
+  openSettings: async () => {},
+  canOpenURL: async () => true,
+  addEventListener: () => ({ remove: () => {} }),
+  removeEventListener: () => {},
+};
+
 export const Dimensions = { get: () => ({ width: 390, height: 844 }) };
 export const Keyboard = { dismiss: () => {} };
 export const Easing = {};
