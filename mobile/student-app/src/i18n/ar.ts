@@ -287,6 +287,7 @@ export const ar: Dictionary = {
   'examTake.confirmBodyUnanswered': 'لديك {count} أسئلة بلا إجابة، ولا يمكنك تغيير إجاباتك بعد التسليم.',
   'examTake.confirmSubmit': 'تسليم',
   'examTake.submitError': 'تعذّر تسليم الامتحان. يرجى المحاولة مرة أخرى.',
+  'examTake.submitRetry': 'لم يتم تسليم الامتحان بعد. تتم المحاولة تلقائيًا…',
   'examTake.successGradedTitle': 'تم تصحيح الامتحان',
   'examTake.successScore': 'نتيجتك',
   'examTake.successGrade': 'التقدير',

@@ -6,16 +6,26 @@
  *   envelope error.details); 403/404 → dedicated error copy. The exam detail
  *   is fetched best-effort for the header (the attempt payload has no title).
  * - Clock: the server owns it. remainingSeconds seeds a local 1s tick; at 0 a
- *   time-over banner appears and the submit fires exactly once.
+ *   time-over banner appears and the hand-in retries until it arrives.
  * - Autosave: answers live in {questionId: value}; PATCH is debounced ~800ms
- *   after the last change and also flushed on question navigation and on app
- *   background. Save indicator never blocks typing; EXAM_TIME_EXPIRED on a
- *   save shows the banner and offers Submit.
+ *   after the last change, retried with longer pauses when it fails (N1c)
+ *   and flushed on question navigation, app background and screen close.
+ *   Save indicator never blocks typing; EXAM_TIME_EXPIRED on a save shows the
+ *   banner and offers Submit.
+ * - On-phone copy (N1): filed under the SERVER attemptId, holding ONLY
+ *   answers the server has not confirmed (a confirmed map sits beside the
+ *   answers, like the website's exam-local-copy). Written from the newest
+ *   answers on every change, pruned on save success, kept when only the
+ *   session ends, wiped at sign-out and when another person signs in
+ *   (auth-context). Old-version keys are removed when an attempt is adopted.
  * - Pager: one question per screen (MCQ radio list, TRUE_FALSE buttons,
  *   free-text ≤ 5000 chars with counter for the rest), prev/next (44pt) and
  *   a numbered jump grid showing answered vs unanswered.
- * - Submit: bilingual confirm (mentioning N unanswered), then POST submit;
- *   GRADED → score/grade card, SUBMITTED → awaiting-teacher card.
+ * - Submit: bilingual confirm (mentioning N unanswered), then POST submit
+ *   with every answer; connection/timeout/5xx failures retry every few
+ *   seconds until they arrive (N1c); a 404 only counts as handed in after an
+ *   earlier try or a GET-attempt check (N1d); GRADED → score/grade card,
+ *   SUBMITTED → awaiting-teacher card.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -30,10 +40,17 @@ import {
   resumeExamAttempt,
 } from '@/lib/use-summary';
 import { fetchExamDetail } from '@/lib/portal';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError } from '@/lib/api-client';
 import { createExamAutosave } from '@/lib/exam-autosave';
-import { clearDraft, loadDraft, mergeDraft, saveDraft, type DraftStore } from '@/lib/exam-draft';
+import { deviceExamDraftStore } from '@/lib/exam-copy-store';
+import {
+  clearDraft,
+  clearLegacyExamDrafts,
+  loadDraft,
+  mergeDraft,
+  saveDraft,
+  unsavedDraftAnswers,
+} from '@/lib/exam-draft';
 import { rowDir, textDir } from '@/lib/rtl';
 import { formatDateTime, localizedText } from '@/lib/summary-utils';
 import {
@@ -41,10 +58,10 @@ import {
   answerProgress,
   buildSavePayload,
   formatRemainingClock,
+  isAutoRetrySubmitStatus,
   isTextAnswerQuestion,
   questionText,
   questionTypeKey,
-  resolveSubmitOutcome,
   summarizeSubmitResult,
 } from '@/lib/exam-utils';
 import type { ExamAttempt, ExamDetail, ExamQuestion, ExamSubmitResult } from '@/lib/types';
@@ -61,13 +78,8 @@ import {
 import { theme } from '@/theme';
 
 const SAVE_DEBOUNCE_MS = 800;
-
-/** AsyncStorage-backed draft store (M3: unconfirmed answers survive a restart). */
-const draftStore: DraftStore = {
-  get: (key) => AsyncStorage.getItem(key),
-  set: (key, value) => AsyncStorage.setItem(key, value),
-  remove: (key) => AsyncStorage.removeItem(key),
-};
+/** A failed hand-in retries every few seconds until it arrives (N1c). */
+const SUBMIT_RETRY_MS = 5_000;
 
 type TakePhase = 'starting' | 'active' | 'error' | 'success';
 type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
@@ -97,16 +109,28 @@ export default function ExamTakeScreen() {
   tRef.current = t;
   const answersRef = useRef(answers);
   answersRef.current = answers;
+  /** What the server has confirmed — the copy holds only the difference (N1a). */
+  const confirmedRef = useRef<Record<string, string>>({});
   const submittedRef = useRef(false);
   const autoSubmittedRef = useRef(false);
   const submitInFlightRef = useRef(false);
   const handedInRef = useRef(false);
-  /** Draft identity "<examId>:<attemptNo>" (one active attempt per exam). */
+  /** Failed hand-in tries whose answer may have reached the server (N1d). */
+  const submitAttemptsRef = useRef(0);
+  /** True once a hand-in refusal (4xx, not 404-after-a-try) stopped the auto-retry. */
+  const submitStoppedRef = useRef(false);
+  const submitRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * The SERVER attemptId (primary key of the IN_PROGRESS row) — the on-phone
+   * copy is filed under it. Without it no copy is kept (N1b).
+   */
   const attemptIdRef = useRef<string | null>(null);
   const idRef = useRef(id);
   idRef.current = id;
   const phaseRef = useRef<TakePhase>(phase);
   phaseRef.current = phase;
+  const timeExpiredRef = useRef(false);
+  timeExpiredRef.current = timeExpired;
 
   const questions = attempt?.questions ?? [];
   const validIds = useMemo(() => questions.map((question) => question.id), [questions]);
@@ -121,8 +145,15 @@ export default function ExamTakeScreen() {
         getAnswers: () => answersRef.current,
         validIds: () => validIdsRef.current,
         isSubmitted: () => submittedRef.current,
+        isTimeOver: () => timeExpiredRef.current,
         save: async (payload) => {
           await patchExamAttempt(idRef.current, payload);
+          // The server now holds exactly these values (N1a): mark them
+          // confirmed and take them out of the copy. An answer changed while
+          // the save was in flight differs from the confirmed value, so it
+          // stays in the copy.
+          confirmedRef.current = { ...payload };
+          void writeCopyRef.current();
         },
         onStatus: (status) => setSaveState(status),
         onError: (error) => {
@@ -134,32 +165,60 @@ export default function ExamTakeScreen() {
       }),
     [],
   );
-  useEffect(() => () => autosave.dispose(), [autosave]);
 
-  // Delete the local draft when the session ends (sign-out / 401 self-heal).
+  /**
+   * Write the on-phone copy from the LATEST answers, holding only answers the
+   * server has not confirmed (N1a). Empty copy removes the key.
+   */
+  const writeCopy = useCallback(async () => {
+    const attemptId = attemptIdRef.current;
+    if (!attemptId || submittedRef.current) return;
+    await saveDraft(
+      deviceExamDraftStore,
+      attemptId,
+      unsavedDraftAnswers(answersRef.current, confirmedRef.current),
+    );
+  }, []);
+  /** For the autosave controller, which is created before writeCopy exists. */
+  const writeCopyRef = useRef(writeCopy);
+  writeCopyRef.current = writeCopy;
+
+  // Leaving the screen: write the copy from the latest answers and send the
+  // waiting save — dispose() alone dropped it (N1a). No retry afterwards.
   useEffect(() => {
-    if (status !== 'authed' && attemptIdRef.current) {
-      void clearDraft(draftStore, attemptIdRef.current);
-    }
-  }, [status]);
+    return () => {
+      void autosave.flush(); // one last save attempt, completes on its own
+      void writeCopyRef.current();
+      if (submitRetryTimerRef.current) {
+        clearTimeout(submitRetryTimerRef.current);
+        submitRetryTimerRef.current = null;
+      }
+      autosave.dispose(); // stop save retries: the screen closed (N1c)
+    };
+  }, [autosave]);
 
-  const adoptAttempt = useCallback(
-    (data: ExamAttempt, draft: Record<string, string> | null = null) => {
-      setAttempt(data);
-      attemptIdRef.current = `${idRef.current}:${data.attemptNo}`;
-      // Answers the server never confirmed come back from the phone draft.
-      setAnswers(mergeDraft(data.answers ?? {}, draft));
-      setRemaining(data.remainingSeconds);
-      setIndex(0);
-      submittedRef.current = false;
-      autoSubmittedRef.current = false;
-      handedInRef.current = false;
-      setTimeExpired(false);
-      setSaveState('idle');
-      setPhase('active');
-    },
-    [],
-  );
+  const adoptAttempt = useCallback((data: ExamAttempt, draft: Record<string, string> | null = null) => {
+    setAttempt(data);
+    attemptIdRef.current = data.attemptId ?? null;
+    confirmedRef.current = { ...(data.answers ?? {}) };
+    // Answers the server never confirmed come back from the phone copy.
+    const merged = mergeDraft(data.answers ?? {}, draft);
+    answersRef.current = merged;
+    setAnswers(merged);
+    setRemaining(data.remainingSeconds);
+    setIndex(0);
+    submittedRef.current = false;
+    autoSubmittedRef.current = false;
+    handedInRef.current = false;
+    submitAttemptsRef.current = 0;
+    submitStoppedRef.current = false;
+    setTimeExpired(false);
+    setSaveState('idle');
+    setPhase('active');
+    // Copies of old app versions sit under `<examId>:<attemptNo>` keys with
+    // no attemptId and no owner — remove them (N1b).
+    void clearLegacyExamDrafts(deviceExamDraftStore);
+  }, []);
 
   // -------------------------------------------------------- entry flow
   // Runs once per exam id (and on explicit retry); `t` is read through a ref
@@ -189,8 +248,13 @@ export default function ExamTakeScreen() {
       try {
         const data = await beginExamAttempt(id);
         if (cancelled) return;
-        const draft = await loadDraft(draftStore, `${id}:${data.attemptNo}`);
-        if (!cancelled) adoptAttempt(data, draft);
+        // The copy is filed under the SERVER attemptId (N1b); without one no
+        // copy is kept at all.
+        const draft = await loadDraft(deviceExamDraftStore, data.attemptId ?? '');
+        if (!cancelled) {
+          adoptAttempt(data, draft);
+          resendUnconfirmed();
+        }
       } catch (error) {
         if (cancelled) return;
         if (error instanceof ApiError && error.code === 'ATTEMPT_ACTIVE') {
@@ -198,8 +262,11 @@ export default function ExamTakeScreen() {
             const resumed = await resumeExamAttempt(id);
             if (cancelled) return;
             if (resumed.active) {
-              const draft = await loadDraft(draftStore, `${id}:${resumed.attemptNo}`);
-              if (!cancelled) adoptAttempt(resumed, draft);
+              const draft = await loadDraft(deviceExamDraftStore, resumed.attemptId ?? '');
+              if (!cancelled) {
+                adoptAttempt(resumed, draft);
+                resendUnconfirmed();
+              }
               return;
             }
             setStartError(tRef.current('examTake.error.generic'));
@@ -251,13 +318,20 @@ export default function ExamTakeScreen() {
 
   // --------------------------------------------------------- autosave
   // The controller consumes the dirty flag when a save starts, so a save
-  // never repeats without a new edit; a failed save restores the flag (M3).
+  // never repeats without a new edit; a failed save restores the flag and is
+  // retried by itself with longer pauses (N1c).
 
-  const persistDraft = useCallback(async () => {
-    const attemptId = attemptIdRef.current;
-    if (!attemptId || submittedRef.current) return;
-    await saveDraft(draftStore, attemptId, answersRef.current);
-  }, []);
+  /**
+   * Reopening the exam must SEND what the server never confirmed (N1c, the
+   * shared-phone reopen case): the copy already holds those answers, so one
+   * chained save pushes them to the server.
+   */
+  const resendUnconfirmed = useCallback(() => {
+    if (submittedRef.current) return;
+    if (Object.keys(unsavedDraftAnswers(answersRef.current, confirmedRef.current)).length > 0) {
+      autosave.edit();
+    }
+  }, [autosave]);
 
   // When the app comes back to the front, ask the server for the time left
   // instead of trusting a clock that stopped in the background.
@@ -275,11 +349,18 @@ export default function ExamTakeScreen() {
 
   const setAnswer = useCallback(
     (questionId: string, value: string) => {
-      setAnswers((prev) => (prev[questionId] === value ? prev : { ...prev, [questionId]: value }));
+      const prev = answersRef.current;
+      if (prev[questionId] === value) return;
+      const next = { ...prev, [questionId]: value };
+      // The ref is updated BEFORE the copy is written (N1a): the old code
+      // wrote the copy from the previous render's answers, so it was always
+      // one change behind and an older answer came back after a restart.
+      answersRef.current = next;
+      setAnswers(next);
+      void writeCopyRef.current(); // copy holds only still-unconfirmed answers
       autosave.edit();
-      void persistDraft();
     },
-    [autosave, persistDraft],
+    [autosave],
   );
 
   const goTo = useCallback(
@@ -294,18 +375,49 @@ export default function ExamTakeScreen() {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background' || nextState === 'inactive') {
         void autosave.flush();
-        void persistDraft();
+        void writeCopyRef.current();
       }
       if (nextState === 'active' && phaseRef.current === 'active' && !submittedRef.current) {
         void resyncTime();
+        // Connection back: a failed save is retried at once (N1c), and a
+        // hand-in that is still being retried goes out immediately too.
+        void autosave.flush();
+        if (
+          !handedInRef.current &&
+          !submitStoppedRef.current &&
+          submitAttemptsRef.current > 0 &&
+          !submitInFlightRef.current &&
+          !submittedRef.current
+        ) {
+          void performSubmitRef.current();
+        }
       }
     });
     return () => subscription.remove();
-  }, [autosave, persistDraft, resyncTime]);
+  }, [autosave, resyncTime]);
 
   // ---------------------------------------------------------- submit
+  /**
+   * First hand-in try answered 404: the answer may or may not have arrived.
+   * Ask the server (GET attempt) whether one is still active and say what is
+   * true — no active attempt any more means the hand-in DID arrive (N1d).
+   */
+  const firstTryReachedServer = useCallback(async (): Promise<boolean> => {
+    try {
+      const resumed = await resumeExamAttempt(idRef.current);
+      return !resumed.active;
+    } catch {
+      return false; // could not ask (offline) — claim nothing, keep trying
+    }
+  }, []);
+
   const performSubmit = useCallback(async () => {
     if (submitInFlightRef.current || submittedRef.current || !idRef.current) return;
+    if (submitRetryTimerRef.current) {
+      clearTimeout(submitRetryTimerRef.current);
+      submitRetryTimerRef.current = null;
+    }
+    submitStoppedRef.current = false;
     submitInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
@@ -322,28 +434,59 @@ export default function ExamTakeScreen() {
     submittedRef.current = true;
     try {
       const summary = await finalizeExamAttempt(idRef.current, payload);
-      if (attemptIdRef.current) void clearDraft(draftStore, attemptIdRef.current);
+      if (attemptIdRef.current) void clearDraft(deviceExamDraftStore, attemptIdRef.current);
       handedInRef.current = true;
+      submitAttemptsRef.current = 0;
       setResult(summary);
       setPhase('success');
     } catch (error) {
-      const outcome = resolveSubmitOutcome(error instanceof ApiError ? error.status : null);
-      if (outcome.handedIn) {
-        // A repeat hand-in answering 404: the first try DID arrive.
-        if (attemptIdRef.current) void clearDraft(draftStore, attemptIdRef.current);
-        handedInRef.current = true;
-        setResult(null);
-        setPhase('success');
-      } else {
-        // Keep the answers and let the student try again until it arrives.
+      const status = error instanceof ApiError ? error.status : null;
+      const firstTry = submitAttemptsRef.current === 0;
+      const keepTrying = () => {
+        // Keep the answers; the hand-in goes out again every few seconds and
+        // the screen says so (N1c). The time being over retries the same way.
         submittedRef.current = false;
+        submitAttemptsRef.current += 1;
+        setSubmitError(tRef.current('examTake.submitRetry'));
+        submitRetryTimerRef.current = setTimeout(() => {
+          submitRetryTimerRef.current = null;
+          void performSubmitRef.current();
+        }, SUBMIT_RETRY_MS);
+      };
+      // N1d: a 404 counts as handed in only after an earlier try whose answer
+      // may have arrived, or once GET attempt says none is active any more.
+      if (status === 404) {
+        const accepted = firstTry ? await firstTryReachedServer() : true;
+        if (accepted) {
+          if (attemptIdRef.current) void clearDraft(deviceExamDraftStore, attemptIdRef.current);
+          handedInRef.current = true;
+          submitAttemptsRef.current = 0;
+          setResult(null);
+          setPhase('success');
+        } else {
+          // The attempt is still active — the hand-in did not arrive. Say so
+          // and keep trying (N1d + N1c).
+          keepTrying();
+        }
+      } else if (isAutoRetrySubmitStatus(status)) {
+        // Connection lost, timeout or 5xx: try again every few seconds until
+        // the hand-in arrives; the screen says so (N1c).
+        keepTrying();
+      } else {
+        // Any other refusal: show it and stop retrying by itself (N1c).
+        submittedRef.current = false;
+        submitAttemptsRef.current += 1;
+        submitStoppedRef.current = true;
         setSubmitError(tRef.current('examTake.submitError'));
       }
     } finally {
       setSubmitting(false);
       submitInFlightRef.current = false;
     }
-  }, [autosave]);
+  }, [autosave, firstTryReachedServer]);
+  /** The retry timer and the foreground handler reach the latest performSubmit. */
+  const performSubmitRef = useRef(performSubmit);
+  performSubmitRef.current = performSubmit;
 
   const confirmSubmit = useCallback(() => {
     if (submitInFlightRef.current || submittedRef.current) return;

@@ -9,6 +9,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, onSessionExpired } from './api-client';
 import { cancelMfa, fetchProfile, isStudentProfile, login, logout, submitMfa } from './auth';
+import {
+  clearAllExamDrafts,
+  getExamDraftOwner,
+  setExamDraftOwner,
+} from './exam-draft';
+import { deviceExamDraftStore } from './exam-copy-store';
 import { getSessionCookieAsync, clearSessionCookie } from './session-store';
 import type { FayaProfile } from './types';
 
@@ -38,17 +44,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const nextProfile = await fetchProfile();
       setProfile(nextProfile);
       setStatus(isStudentProfile(nextProfile) ? 'authed' : 'notStudent');
+      return nextProfile;
     } catch (error) {
       if (error instanceof ApiError && error.isAuthFailure()) {
         // Dead session: drop the cookie and restart from the login screen.
         await clearSessionCookie();
         setProfile(null);
         setStatus('anon');
-        return;
+        return null;
       }
       setBootstrapError(error instanceof ApiError ? error : new ApiError('UNKNOWN', 'Unexpected error', 0));
       setStatus('bootError');
+      return null;
     }
+  }, []);
+
+  /**
+   * A person just signed in: exam answers of ANOTHER person must never
+   * survive on a shared phone (N1b). Copies of the SAME person stay so they
+   * can go on after their session ended (no sign-out happened). Every sign-in
+   * refreshes the owner marker.
+   */
+  const clearExamCopiesOfOtherPeople = useCallback(async (profile: FayaProfile | null) => {
+    const userId = profile?.user?.id ?? profile?.user?.email ?? '';
+    if (!userId) return;
+    const owner = await getExamDraftOwner(deviceExamDraftStore);
+    if (owner !== null && owner !== userId) {
+      await clearAllExamDrafts(deviceExamDraftStore);
+    }
+    await setExamDraftOwner(deviceExamDraftStore, userId);
   }, []);
 
   const bootstrap = useCallback(async () => {
@@ -89,17 +113,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setStatus('pendingMfa');
         return;
       }
-      await adoptSession();
+      const profile = await adoptSession();
+      // Shared phone: wipe exam copies another person left behind (N1b).
+      await clearExamCopiesOfOtherPeople(profile);
     },
-    [adoptSession],
+    [adoptSession, clearExamCopiesOfOtherPeople],
   );
 
   const verifyMfa = useCallback(
     async (code: string) => {
       await submitMfa(code); // throws ApiError for the UI
-      await adoptSession();
+      const profile = await adoptSession();
+      // Shared phone: wipe exam copies another person left behind (N1b).
+      await clearExamCopiesOfOtherPeople(profile);
     },
-    [adoptSession],
+    [adoptSession, clearExamCopiesOfOtherPeople],
   );
 
   const cancelMfaFlow = useCallback(async () => {
@@ -110,6 +138,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await logout(); // clears stored cookies even when the API call fails
+    // Nothing of this person's exam answers may stay on the phone — whichever
+    // screen is open right now (N1b).
+    await clearAllExamDrafts(deviceExamDraftStore);
     setProfile(null);
     setStatus('anon');
   }, []);

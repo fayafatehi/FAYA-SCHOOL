@@ -285,6 +285,7 @@ export const en = {
   'examTake.confirmBodyUnanswered': 'You have {count} unanswered questions. You cannot change your answers after submitting.',
   'examTake.confirmSubmit': 'Submit',
   'examTake.submitError': 'Could not submit the exam. Please try again.',
+  'examTake.submitRetry': 'The exam was not handed in yet. Trying again automatically…',
   'examTake.successGradedTitle': 'Exam graded',
   'examTake.successScore': 'Your score',
   'examTake.successGrade': 'Grade',
