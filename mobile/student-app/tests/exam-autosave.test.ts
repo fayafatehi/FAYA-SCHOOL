@@ -19,6 +19,7 @@ type Harness = {
 function makeHarness(options: { submitted?: () => boolean } = {}): Harness {
   jest.useFakeTimers();
   const answers: Record<string, string> = { q1: '', q2: '' };
+  let confirmed: Record<string, string> = {};
   const saves: Array<Record<string, string>> = [];
   const statuses: Array<string> = [];
   let shouldFail = false;
@@ -26,6 +27,7 @@ function makeHarness(options: { submitted?: () => boolean } = {}): Harness {
   const controller = createExamAutosave({
     debounceMs: 800,
     getAnswers: () => answers,
+    getConfirmed: () => confirmed,
     validIds: () => ['q1', 'q2'],
     isSubmitted: options.submitted ?? (() => false),
     save: async (payload) => {
@@ -33,6 +35,7 @@ function makeHarness(options: { submitted?: () => boolean } = {}): Harness {
       shouldFail = false;
       if (failing) throw new Error('network down');
       saves.push({ ...payload });
+      confirmed = { ...confirmed, ...payload };
     },
     onStatus: (status) => statuses.push(status),
     onError: () => {},
@@ -60,8 +63,27 @@ describe('autosave loop', () => {
     await jest.advanceTimersByTimeAsync(800);
     await jest.advanceTimersByTimeAsync(5000);
     expect(h.saves).toHaveLength(1);
-    expect(h.saves[0]).toEqual({ q1: 'first answer', q2: '' });
+    expect(h.saves[0]).toEqual({ q1: 'first answer' });
     expect(h.statuses[h.statuses.length - 1]).toBe('saved');
+  });
+
+  it('sends only what the server has not confirmed (P1)', async () => {
+    const h = makeHarness();
+    h.answers.q1 = 'A';
+    h.controller.edit();
+    await h.controller.flush();
+    h.answers.q2 = 'B';
+    h.controller.edit();
+    await h.controller.flush();
+    expect(h.saves).toEqual([{ q1: 'A' }, { q2: 'B' }]);
+  });
+
+  it('sends nothing when an answer was changed and changed back (P1)', async () => {
+    const h = makeHarness();
+    h.controller.edit();
+    await h.controller.flush();
+    expect(h.saves).toEqual([]);
+    expect(h.statuses.at(-1)).toBe('saved');
   });
 
   it('does not save at all when nothing changed', async () => {
@@ -85,7 +107,7 @@ describe('autosave loop', () => {
     expect(h.saves).toHaveLength(2);
     await jest.advanceTimersByTimeAsync(5000);
     expect(h.saves).toHaveLength(2);
-    expect(h.saves[1]).toEqual({ q1: 'ab', q2: 'mid-flight edit' });
+    expect(h.saves[1]).toEqual({ q2: 'mid-flight edit' });
   });
 
   it('restores dirty on a failed save and flush retries it', async () => {

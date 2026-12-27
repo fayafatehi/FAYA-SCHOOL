@@ -1,6 +1,9 @@
 /**
  * M3: hand-in and save payload contracts.
  *
+ * P1: a question never answered on this phone is left out. Until then it went
+ * out as '' and erased an answer given on the website.
+ *
  * Fails on the old code: buildSavePayload dropped empty answers, so an erased
  * answer was never erased on the server, and there was no submit-outcome
  * resolver for a repeated hand-in (the server answers 404 "No active attempt"
@@ -15,13 +18,11 @@ describe('buildSavePayload (save AND hand-in payloads)', () => {
     // q1 had text once and the student erased it: the current value is '' and
     // the payload must still carry it, or the server keeps the old answer.
     const payload = buildSavePayload({ q1: '', q2: 'still here' }, ids);
-    expect(payload).toEqual({ q1: '', q2: 'still here', q3: '' });
+    expect(payload).toEqual({ q1: '', q2: 'still here' });
   });
 
-  it('sends every valid question (answered or not) so nothing stale survives', () => {
-    const payload = buildSavePayload({ q1: 'a' }, ids);
-    expect(Object.keys(payload).sort()).toEqual(['q1', 'q2', 'q3']);
-    expect(payload.q2).toBe('');
+  it('leaves out a question this phone never answered (P1)', () => {
+    expect(buildSavePayload({ q1: 'a' }, ids)).toEqual({ q1: 'a' });
   });
 
   it('still trims, caps at 5000 chars and drops unknown ids', () => {

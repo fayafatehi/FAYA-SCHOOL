@@ -24,6 +24,8 @@
  * fake (the screen wires AsyncStorage in — react-native never loads here).
  */
 
+import { normalizeAnswer } from './exam-utils';
+
 export type DraftStore = {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
@@ -51,7 +53,8 @@ export function draftKeyFor(attemptId: string): string {
 /**
  * The answers of `current` the server has NOT confirmed: entries whose value
  * differs from the confirmed map (missing confirmed value counts as '').
- * An erased-but-unconfirmed answer stays here as an empty string.
+ * An erased-but-unconfirmed answer stays here as an empty string. Both sides
+ * are compared in the form that is sent (P1).
  */
 export function unsavedDraftAnswers(
   current: Record<string, string>,
@@ -59,7 +62,7 @@ export function unsavedDraftAnswers(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [id, value] of Object.entries(current ?? {})) {
-    if ((confirmed?.[id] ?? '') !== value) out[id] = value;
+    if (normalizeAnswer(confirmed?.[id]) !== normalizeAnswer(value)) out[id] = value;
   }
   return out;
 }

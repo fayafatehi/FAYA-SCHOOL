@@ -136,10 +136,19 @@ export function answerProgress(
 }
 
 /**
- * Shapes the PATCH /attempt body AND the POST /attempt/submit hand-in body:
- * every valid question id is present (answered or not) so an erased answer is
- * erased on the server too, values are trimmed and capped at the backend
- * 5000-char limit, and ids outside the attempt's questions are dropped.
+ * The form in which an answer travels: trimmed and capped at the backend's
+ * 5000-char limit. Compare answers in this form, or a space at the end of a
+ * typed answer makes it look unsaved forever (P1).
+ */
+export function normalizeAnswer(value: string | null | undefined): string {
+  return String(value ?? '').trim().slice(0, ANSWER_MAX_CHARS);
+}
+
+/**
+ * The answers this phone knows, ready to send. An erased answer is there as
+ * '' so that the server erases it too. A question never answered here is left
+ * out: sending '' for it would erase an answer given on the website (P1).
+ * Ids outside the attempt's questions are dropped.
  */
 export function buildSavePayload(
   answers: Record<string, string>,
@@ -148,9 +157,8 @@ export function buildSavePayload(
   const allowed = validIds instanceof Set ? validIds : new Set(validIds);
   const payload: Record<string, string> = {};
   for (const id of allowed) {
-    const raw = answers?.[id];
-    const trimmed = String(raw ?? '').trim();
-    payload[id] = trimmed.slice(0, ANSWER_MAX_CHARS);
+    const value = answers?.[id];
+    if (typeof value === 'string') payload[id] = normalizeAnswer(value);
   }
   return payload;
 }

@@ -13,9 +13,14 @@
  *   screen closes (N1c) — the app coming back to the front retried it at
  *   once through flush();
  * - once the attempt is handed in, no save may start;
- * - submitPayload() flushes the pending edit first and returns EVERY answer
- *   (erased ones included) so the hand-in carries the student's final state.
+ * - a save carries only the answers the server has not confirmed, so it never
+ *   touches a question that was answered on the website meanwhile (P1);
+ * - submitPayload() flushes the pending edit first and returns every answer
+ *   this phone knows (erased ones included) for the hand-in.
  */
+import { unsavedDraftAnswers } from './exam-draft';
+import { buildSavePayload } from './exam-utils';
+
 export type AutosaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
 /** Retry pauses after a failed save: a few seconds, growing up to 30 s. */
@@ -32,6 +37,8 @@ export type ExamAutosaveOptions = {
   debounceMs: number;
   /** Latest answers on the phone (the screen keeps them in a ref). */
   getAnswers: () => Record<string, string>;
+  /** What the server is known to hold. */
+  getConfirmed: () => Record<string, string>;
   /** Question ids that belong to this attempt. */
   validIds: () => string[];
   /** True once the hand-in has been accepted or is being attempted. */
@@ -85,11 +92,16 @@ export function createExamAutosave(options: ExamAutosaveOptions) {
   async function run(): Promise<boolean> {
     if (disposed || shouldStop()) return true;
     if (!dirty || saving) return false;
-    saving = true;
     dirty = false; // consume the flag now — never re-save without a new edit
+    const payload = unsavedDraftAnswers(knownAnswers(), options.getConfirmed());
+    if (Object.keys(payload).length === 0) {
+      options.onStatus('saved'); // changed and changed back: nothing to send
+      return true;
+    }
+    saving = true;
     options.onStatus('saving');
     try {
-      await options.save(buildPayload());
+      await options.save(payload);
       failedAttempts = 0;
       if (dirty) {
         // Edits landed while the save was in flight: exactly one chained save.
@@ -113,15 +125,8 @@ export function createExamAutosave(options: ExamAutosaveOptions) {
     }
   }
 
-  function buildPayload(): Record<string, string> {
-    const allowed = options.validIds();
-    const answers = options.getAnswers() ?? {};
-    const payload: Record<string, string> = {};
-    for (const id of allowed) {
-      const trimmed = String(answers[id] ?? '').trim();
-      payload[id] = trimmed.slice(0, 5000);
-    }
-    return payload;
+  function knownAnswers(): Record<string, string> {
+    return buildSavePayload(options.getAnswers(), options.validIds());
   }
 
   return {
@@ -149,8 +154,8 @@ export function createExamAutosave(options: ExamAutosaveOptions) {
 
     /**
      * Hand-in: flush the last typed answer, try one final save (failure is
-     * tolerated — the hand-in itself carries everything), then return the
-     * full payload for POST /attempt/submit.
+     * tolerated), then return every answer this phone knows for
+     * POST /attempt/submit.
      */
     async submitPayload(): Promise<Record<string, string>> {
       if (retryTimer) {
@@ -158,7 +163,7 @@ export function createExamAutosave(options: ExamAutosaveOptions) {
         retryTimer = null;
       }
       await run();
-      return buildPayload();
+      return knownAnswers();
     },
 
     /** Screen closed: stop every timer and retry (N1c stop condition). */

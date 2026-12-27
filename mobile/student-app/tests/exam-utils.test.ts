@@ -150,7 +150,7 @@ describe('buildSavePayload', () => {
 
   it('accepts a Set of valid ids and a null-ish book', () => {
     expect(buildSavePayload({ q1: 'a', q2: 'b' }, new Set(['q1']))).toEqual({ q1: 'a' });
-    expect(buildSavePayload(null as never, ['q1'])).toEqual({ q1: '' });
+    expect(buildSavePayload(null as never, ['q1'])).toEqual({});
   });
 });
 

@@ -223,7 +223,7 @@ describe('exam take screen (drawn)', () => {
     fakeServer.queueSubmit(STUDENT_TWO, 'ok');
     await pressSubmit(second);
     await settle();
-    expect(fakeServer.submitLog(STUDENT_TWO).at(-1)).toEqual({ q1: '', q2: '' });
+    expect(fakeServer.submitLog(STUDENT_TWO).at(-1)).toEqual({});
     expect(fakeServer.submitLog(STUDENT_ONE)).toEqual([]);
     expect(examCopyKeys()).toEqual([]);
   });
@@ -399,5 +399,96 @@ describe('exam take screen (drawn)', () => {
     await unmountAll();
     await settle();
     expect(examCopyKeys()).toEqual([]);
+  });
+
+  it.each([
+    ['the hand-in', 'submit'],
+    ['the last save before it', 'patch'],
+  ])('screen test 13 — %s is slow, the student leaves and signs out: nothing goes out as the next student (P1)', async (_name, slow) => {
+    jest.useFakeTimers();
+    try {
+      const first = await openExamAs(STUDENT_ONE);
+      await chooseOption(first, 'A');
+      if (slow === 'patch') fakeServer.holdPatches(STUDENT_ONE);
+      else fakeServer.queueSubmit(STUDENT_ONE, 'held');
+      await pressSubmit(first);
+      await settle();
+
+      await unmountAll(); // Back
+      await renderAuthOnly();
+      await signOut();
+      await signIn(STUDENT_TWO);
+      await unmountAll();
+      const second = await renderExamScreen();
+      await settle();
+      expect(fakeServer.attemptActive(STUDENT_TWO)).toBe(true);
+
+      await act(async () => {
+        fakeServer.failHeldRequests();
+        await Promise.resolve();
+      });
+      await settle();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(20_000);
+      });
+
+      expect(fakeServer.submitLog(STUDENT_TWO)).toEqual([]);
+      expect(fakeServer.serverAnswers(STUDENT_TWO)).toEqual({});
+      expect(fakeServer.attemptActive(STUDENT_TWO)).toBe(true);
+      expect(optionIsSelected(second, 'A')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('screen test 14 — an answer given on the website stays when another one is changed on the phone (P1)', async () => {
+    const renderer = await openExamAs(STUDENT_ONE);
+    fakeServer.changeAnswersOnServer(STUDENT_ONE, { q2: 'from the website' });
+
+    await chooseOption(renderer, 'A');
+    await pressNext(renderer);
+    expect(fakeServer.serverAnswers(STUDENT_ONE)).toEqual({ q1: 'A', q2: 'from the website' });
+
+    await pressSubmit(renderer);
+    await settle();
+    expect(fakeServer.submitLog(STUDENT_ONE).at(-1)).toEqual({ q1: 'A' });
+  });
+
+  it('screen test 15 — a text with a space at the end is saved, so a later change on the website wins (P1)', async () => {
+    const renderer = await openExamAs(STUDENT_ONE);
+    await pressNext(renderer);
+    await typeAnswer(renderer, 'Aden is ');
+    await pressPrevious(renderer);
+    await settle();
+    expect(phoneCopy()).toEqual({});
+
+    fakeServer.changeAnswersOnServer(STUDENT_ONE, { q2: 'Sanaa' });
+    await unmountAll();
+    const reopened = await renderExamScreen();
+    await settle();
+    await pressNext(reopened);
+    expect(
+      reopened.root.find((node) => (node.type as unknown) === 'TextInput').props.value,
+    ).toBe('Sanaa');
+  });
+
+  it('screen test 16 — a save arrives but its answer is lost, the student changes back: the change back is saved (P1)', async () => {
+    const renderer = await openExamAs(STUDENT_ONE);
+    await chooseOption(renderer, 'A');
+    await pressNext(renderer);
+    await pressPrevious(renderer);
+    fakeServer.losePatchAnswers(STUDENT_ONE, true);
+    await chooseOption(renderer, 'B');
+    await pressNext(renderer);
+    await settle();
+    expect(fakeServer.serverAnswers(STUDENT_ONE).q1).toBe('B');
+
+    await pressPrevious(renderer);
+    fakeServer.losePatchAnswers(STUDENT_ONE, false);
+    await chooseOption(renderer, 'A');
+    expect(phoneCopy()).toEqual({ q1: 'A' });
+    await pressNext(renderer);
+    await settle();
+    expect(fakeServer.serverAnswers(STUDENT_ONE).q1).toBe('A');
   });
 });

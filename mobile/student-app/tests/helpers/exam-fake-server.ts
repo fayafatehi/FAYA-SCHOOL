@@ -28,7 +28,8 @@ const QUESTIONS = [
   },
 ];
 
-export type SubmitBehavior = 'ok' | 'network' | '404' | '409';
+/** 'held' and a held save answer only when the test lets them fail or go on. */
+export type SubmitBehavior = 'ok' | 'network' | 'held' | '404' | '409';
 
 type StudentRecord = {
   token: string;
@@ -45,6 +46,8 @@ type StudentRecord = {
   submitLog: Array<Record<string, string>>;
   submitQueue: SubmitBehavior[];
   patchOffline: boolean;
+  patchHeld: boolean;
+  patchAnswerLost: boolean;
   authExpired: boolean;
   hideAttemptId: boolean;
 };
@@ -59,9 +62,18 @@ function makeStudent(token: string, userId: string, email: string, attemptId: st
     submitLog: [],
     submitQueue: [],
     patchOffline: false,
+    patchHeld: false,
+    patchAnswerLost: false,
     authExpired: false,
     hideAttemptId: false,
   };
+}
+
+/** Requests on a slow connection, waiting for the test. */
+let held: Array<() => void> = [];
+
+function hold(): Promise<'network'> {
+  return new Promise((resolve) => held.push(() => resolve('network')));
 }
 
 const students = new Map<string, StudentRecord>();
@@ -69,6 +81,7 @@ const byToken = new Map<string, StudentRecord>();
 
 function resetStudents(): void {
   students.clear();
+  held = [];
   byToken.clear();
   for (const spec of [
     { email: 'student-one@example.com', token: 'token-one', userId: 'user-1', attemptId: 'attempt-1' },
@@ -192,15 +205,18 @@ async function handle(pathname: string, method: string, body: Record<string, unk
     }
     if (method === 'PATCH') {
       if (student.patchOffline) return 'network';
+      if (student.patchHeld) return hold();
       const answers = (body.answers ?? {}) as Record<string, string>;
       student.attempt.answers = { ...student.attempt.answers, ...answers };
       student.patchLog.push({ ...answers });
+      if (student.patchAnswerLost) return 'network';
       return envelope(200, { saved: true, savedCount: Object.keys(answers).length });
     }
   }
   if (/^\/api\/v1\/exams\/[^/]+\/attempt\/submit$/.test(pathname) && method === 'POST') {
     const behavior = student.submitQueue.shift() ?? 'ok';
     if (behavior === 'network') return 'network';
+    if (behavior === 'held') return hold();
     if (behavior === '404') {
       return errorEnvelope(404, 'NOT_FOUND', 'No attempt in progress');
     }
@@ -274,6 +290,21 @@ export const fakeServer = {
 
   setPatchOffline(email: string, offline: boolean): void {
     this.student(email).patchOffline = offline;
+  },
+
+  /** Saves wait on a slow connection until failHeldRequests(). */
+  holdPatches(email: string): void {
+    this.student(email).patchHeld = true;
+  },
+
+  /** Saves arrive, but the phone never hears so. */
+  losePatchAnswers(email: string, lost: boolean): void {
+    this.student(email).patchAnswerLost = lost;
+  },
+
+  /** The slow connection gives up: every waiting request fails. */
+  failHeldRequests(): void {
+    for (const fail of held.splice(0)) fail();
   },
 
   queueSubmit(email: string, behavior: SubmitBehavior): void {

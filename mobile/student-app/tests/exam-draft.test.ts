@@ -105,6 +105,10 @@ describe('unsavedDraftAnswers (N1a)', () => {
     expect(unsavedDraftAnswers({ q1: '' }, { q1: 'A' })).toEqual({ q1: '' });
   });
 
+  it('compares in the form that is sent: a space at the end is not a change (P1)', () => {
+    expect(unsavedDraftAnswers({ q1: 'Aden is ' }, { q1: 'Aden is' })).toEqual({});
+  });
+
   it('drops an erased answer the server already confirmed as empty', () => {
     expect(unsavedDraftAnswers({ q1: '' }, { q1: '' })).toEqual({});
   });

@@ -41,6 +41,7 @@ import {
 } from '@/lib/use-summary';
 import { fetchExamDetail } from '@/lib/portal';
 import { ApiError } from '@/lib/api-client';
+import { getSessionCookieAsync } from '@/lib/session-store';
 import { createExamAutosave } from '@/lib/exam-autosave';
 import { deviceExamDraftStore } from '@/lib/exam-copy-store';
 import {
@@ -78,6 +79,8 @@ import {
 import { theme } from '@/theme';
 
 const SAVE_DEBOUNCE_MS = 800;
+/** Stands for "not known" among the confirmed answers; equals no typed answer. */
+const UNKNOWN_ON_SERVER = '\u0000';
 /** A failed hand-in retries every few seconds until it arrives (N1c). */
 const SUBMIT_RETRY_MS = 5_000;
 
@@ -115,6 +118,8 @@ export default function ExamTakeScreen() {
   const autoSubmittedRef = useRef(false);
   const submitInFlightRef = useRef(false);
   const handedInRef = useRef(false);
+  /** The student left the screen: nothing may start by itself any more (P1). */
+  const closedRef = useRef(false);
   /** Failed hand-in tries whose answer may have reached the server (N1d). */
   const submitAttemptsRef = useRef(0);
   /** True once a hand-in refusal (4xx, not 404-after-a-try) stopped the auto-retry. */
@@ -143,16 +148,27 @@ export default function ExamTakeScreen() {
       createExamAutosave({
         debounceMs: SAVE_DEBOUNCE_MS,
         getAnswers: () => answersRef.current,
+        getConfirmed: () => confirmedRef.current,
         validIds: () => validIdsRef.current,
         isSubmitted: () => submittedRef.current,
         isTimeOver: () => timeExpiredRef.current,
         save: async (payload) => {
-          await patchExamAttempt(idRef.current, payload);
-          // The server now holds exactly these values (N1a): mark them
-          // confirmed and take them out of the copy. An answer changed while
-          // the save was in flight differs from the confirmed value, so it
-          // stays in the copy.
-          confirmedRef.current = { ...payload };
+          try {
+            await patchExamAttempt(idRef.current, payload);
+          } catch (error) {
+            // It may have arrived although its answer got lost: what the server
+            // holds for these questions is unknown until a save succeeds (P1).
+            const unknown = Object.fromEntries(Object.keys(payload).map((qid) => [qid, UNKNOWN_ON_SERVER]));
+            confirmedRef.current = { ...confirmedRef.current, ...unknown };
+            throw error;
+          }
+          // The server now holds these values (N1a): mark them confirmed and
+          // take them out of the copy. An answer changed while the save was in
+          // flight differs from the confirmed value, so it stays in the copy.
+          confirmedRef.current = { ...confirmedRef.current, ...payload };
+          // Screen closed meanwhile: only prune a copy that is still there. A
+          // sign-out may have wiped it, and it must not come back (P1).
+          if (closedRef.current && !(await loadDraft(deviceExamDraftStore, attemptIdRef.current ?? ''))) return;
           void writeCopyRef.current();
         },
         onStatus: (status) => setSaveState(status),
@@ -172,7 +188,7 @@ export default function ExamTakeScreen() {
    */
   const writeCopy = useCallback(async () => {
     const attemptId = attemptIdRef.current;
-    if (!attemptId || submittedRef.current) return;
+    if (!attemptId || handedInRef.current) return;
     await saveDraft(
       deviceExamDraftStore,
       attemptId,
@@ -186,7 +202,9 @@ export default function ExamTakeScreen() {
   // Leaving the screen: write the copy from the latest answers and send the
   // waiting save — dispose() alone dropped it (N1a). No retry afterwards.
   useEffect(() => {
+    closedRef.current = false;
     return () => {
+      closedRef.current = true;
       void autosave.flush(); // one last save attempt, completes on its own
       void writeCopyRef.current();
       if (submitRetryTimerRef.current) {
@@ -421,6 +439,7 @@ export default function ExamTakeScreen() {
     submitInFlightRef.current = true;
     setSubmitting(true);
     setSubmitError(null);
+    const session = await getSessionCookieAsync();
     // Flush the last typed answer; a failed final save never blocks the
     // hand-in because the payload below carries every answer (M3).
     let payload: Record<string, string>;
@@ -428,6 +447,13 @@ export default function ExamTakeScreen() {
       payload = await autosave.submitPayload();
     } catch {
       payload = buildSavePayload(answersRef.current, validIdsRef.current);
+    }
+    // The last save can take a while. If the student left and signed out
+    // meanwhile, the hand-in must not go out in the next person's name (P1).
+    if ((await getSessionCookieAsync()) !== session) {
+      setSubmitting(false);
+      submitInFlightRef.current = false;
+      return;
     }
     // Only NOW is the attempt marked as handing in — everything typed so far
     // is already inside the payload.
@@ -447,6 +473,9 @@ export default function ExamTakeScreen() {
         // the screen says so (N1c). The time being over retries the same way.
         submittedRef.current = false;
         submitAttemptsRef.current += 1;
+        // Not after the screen closed: whoever is signed in by then would hand
+        // in these answers as their own (P1). The copy keeps what is unsaved.
+        if (closedRef.current) return;
         setSubmitError(tRef.current('examTake.submitRetry'));
         submitRetryTimerRef.current = setTimeout(() => {
           submitRetryTimerRef.current = null;
