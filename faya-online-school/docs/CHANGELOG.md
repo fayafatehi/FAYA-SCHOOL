@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile P1 — last fixes before the phone test (branch `app/p1-last-fixes`,
+  2026-12-27):** student app: (1) a hand-in on a slow connection could go out
+  again after the student had left the exam and signed out, in the name of the
+  next student on that phone. Nothing starts by itself any more once the exam
+  screen is closed, and a hand-in stops when the signed-in session has changed.
+  (2) A save sent an empty answer for every question not answered on the phone
+  and so erased answers given on the website. A save now carries only what the
+  server has not confirmed, and a hand-in only the answers this phone knows.
+  (3) A typed answer with a space at the end counted as never saved. Four
+  drawn-screen tests cover this, and all fail without the fixes.
+  TESTING.md: no `--accept-data-loss`, a check of the demo address before the
+  database commands, and steps 5.8 and 5.10 corrected. parent-app:
+  react-test-renderer is a dev package. Missing: nothing has run on a real
+  phone.
 - **Mobile N3 — build guard, Arabic launcher names, guide, install check, Pay screen (branch `app/n3-build-and-guide`,
   2026-12-26):** an app.config.js in each app now repeats the release guard of
   resolveApiBaseUrl while Expo evaluates the config: `expo export`, release

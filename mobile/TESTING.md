@@ -26,31 +26,44 @@ and it must NEVER use your real database. Set all three in that PowerShell
 window only — variables set with `$env:` die with the window, so your
 `.env` file is left alone:
 
+**Every time** you open a new window for the server:
+
 ```powershell
 cd faya-online-school
 
-npm ci
-npx prisma generate
-
-# a NEW, EMPTY demo database OUTSIDE the repo (adjust nothing inside the quotes):
-New-Item -ItemType Directory -Force "$env:USERPROFILE\FAYA-demo-data"
+# the demo database, in a folder OUTSIDE the repo:
+New-Item -ItemType Directory -Force "$env:USERPROFILE\FAYA-demo-data" | Out-Null
 $env:DATABASE_URL = "file:$($env:USERPROFILE -replace '\\','/')/FAYA-demo-data/dev.db"
 
 # a NEW random secret for this window (48 random bytes, base64):
 $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
 $env:AUTH_SECRET = [Convert]::ToBase64String($b)
 
-# demo logins on, then create the demo school and start:
 $env:FAYA_DEMO_LOGINS = "1"
-npx prisma db push --accept-data-loss
-npm run seed          # demo school: classes, students, invoices, homework, exams...
+```
+
+**The first time only**, in that same window, make the demo school. The line
+checks the address first and stops if the window doesn't point at the demo
+folder, because without it the command would use the database in your `.env`:
+
+```powershell
+npm ci
+npx prisma generate
+if ($env:DATABASE_URL -like "*/FAYA-demo-data/*") { npx prisma db push; npm run seed } else { Write-Host "STOP: this window does not use the demo database. Run the lines above first." }
+```
+
+If `prisma db push` ever warns about losing data, stop: a new demo database
+has nothing to lose, so it would mean that you are on another one.
+
+**Then start the server:**
+
+```powershell
 npm run dev
 ```
 
 Leave this window running. You should see `Ready` on `http://localhost:3000`.
-The seed refuses to run twice by mistake — it prints
-"This database already has a school or users" if you point it at a
-non-empty file, which is exactly the guard that keeps a real database safe.
+The seed never runs twice: on a database that already has a school or users
+it changes nothing and says so.
 
 ## 2. Find your computer's address (PowerShell)
 
@@ -210,9 +223,12 @@ so sign in as `superadmin@faya.school`:
    grading shows B reached the server.
 4. Same with a typed answer: type text, see "Saved", leave, come back —
    the text is still there.
-5. On the WEBSITE, change an already-saved answer to C while the phone sits
-   on the exam screen — the phone must show C (the server wins over the
-   phone's copy for answers the server has confirmed).
+5. Press **Back** out of the exam. On the WEBSITE, change that saved answer
+   to C, then open the exam on the phone again → it shows **C**. (While the
+   exam stays open on the phone, it doesn't show changes from the website.)
+6. Leave the exam open on the phone. On the WEBSITE, answer another
+   question. Change one answer on the phone, wait for "Saved", leave and
+   open the exam again → both answers are there.
 
 ### 5.9 Two students, one phone, the same exam (N1)
 1. Student one (Omar Ali) starts the exam from step 4b, answers one or two
@@ -227,8 +243,9 @@ so sign in as `superadmin@faya.school`:
 
 ### 5.10 The session ends while Meetings is open (N2)
 1. Parent app → **Meetings** (appointments) → wait for the list to load.
-2. From another browser, end the parent's session (sign out the session on
-   the website, or simply wait the session out).
+2. End every session: in the server's window press `Ctrl+C`, run the two
+   lines that make a new `AUTH_SECRET` (step 1) and `npm run dev` again.
+   (Signing out on the website does not end the session on the phone.)
 3. Touch the app again → it must go to the sign-in screen by itself, with
    NO red error and NO crash (the "Rendered fewer hooks than expected"
    crash of M4 is repaired). Do the same on Fees and Absences.
