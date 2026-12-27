@@ -101,6 +101,14 @@ export function StudentHomework() {
                         )}
                       </div>
                     )}
+                    {sub.fileUrl && (
+                      <div className="mt-1">
+                        <span className="text-muted-foreground">{h.currentFile}: </span>
+                        <span dir="ltr" className="break-all">
+                          {sub.fileUrl.split(/[\\/]/).pop()}
+                        </span>
+                      </div>
+                    )}
                     {pending && (
                       <div className="mt-1">
                         <Badge variant="warning">{h.awaitingGrading}</Badge>
@@ -148,6 +156,8 @@ function SubmitDialog({
 
   const [content, setContent] = useState("")
   const [file, setFile] = useState<File | null>(null)
+  /** M5: the student asked to remove the previously handed-in file. */
+  const [removeFile, setRemoveFile] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -158,10 +168,14 @@ function SubmitDialog({
     setLastId(assignment.id)
     setContent(assignment.mySubmission?.content ?? "")
     setFile(null)
+    setRemoveFile(false)
     setFileError(null)
   }
 
   const resubmit = !!assignment?.mySubmission
+  const currentFileName = assignment?.mySubmission?.fileUrl?.split(/[\\/]/).pop() ?? ""
+  // A kept server-side file counts: empty text with a kept file is valid.
+  const keptFile = resubmit && !!currentFileName && !removeFile
 
   function handleFile(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null
@@ -180,6 +194,7 @@ function SubmitDialog({
       return
     }
     setFile(f)
+    if (f) setRemoveFile(false)
   }
 
   function confirmResubmit(): boolean {
@@ -194,7 +209,7 @@ function SubmitDialog({
     e.preventDefault()
     if (!assignment) return
     if (!confirmResubmit()) return
-    if (!content.trim() && !file) {
+    if (!content.trim() && !file && !keptFile) {
       toast.error(h.contentPlaceholder)
       return
     }
@@ -202,6 +217,7 @@ function SubmitDialog({
     try {
       const form = new FormData()
       if (content.trim()) form.append("content", content.trim())
+      if (removeFile && !file) form.append("removeFile", "1")
       if (file) form.append("file", file)
       const res = await postForm<{ submittedAt: string; late: boolean }>(`/api/v1/assignments/${assignment.id}/submissions`, form)
       if (res?.late) toast.success(`${h.submitSuccess} · ${h.submittedLate}`)
@@ -244,6 +260,24 @@ function SubmitDialog({
               <p className="text-muted-foreground truncate text-xs" dir="ltr">
                 {file.name}
               </p>
+            )}
+            {!file && resubmit && currentFileName && !removeFile && (
+              <div className="flex items-center gap-2 text-xs" data-testid="current-homework-file">
+                <span className="text-muted-foreground">
+                  {h.currentFile}: <span dir="ltr">{currentFileName}</span>
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={() => setRemoveFile(true)}>
+                  {h.removeFile}
+                </Button>
+              </div>
+            )}
+            {!file && resubmit && removeFile && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-destructive">{h.fileWillBeRemoved}</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => setRemoveFile(false)}>
+                  {h.keepFile}
+                </Button>
+              </div>
             )}
           </div>
           <DialogFooter>

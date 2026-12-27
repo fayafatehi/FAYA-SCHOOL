@@ -2,6 +2,170 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile P1 — last fixes before the phone test (branch `app/p1-last-fixes`,
+  2026-12-27):** student app: (1) a hand-in on a slow connection could go out
+  again after the student had left the exam and signed out, in the name of the
+  next student on that phone. Nothing starts by itself any more once the exam
+  screen is closed, and a hand-in stops when the signed-in session has changed.
+  (2) A save sent an empty answer for every question not answered on the phone
+  and so erased answers given on the website. A save now carries only what the
+  server has not confirmed, and a hand-in only the answers this phone knows.
+  (3) A typed answer with a space at the end counted as never saved. Four
+  drawn-screen tests cover this, and all fail without the fixes.
+  TESTING.md: no `--accept-data-loss`, a check of the demo address before the
+  database commands, and steps 5.8 and 5.10 corrected. parent-app:
+  react-test-renderer is a dev package. Missing: nothing has run on a real
+  phone.
+- **Mobile N3 — build guard, Arabic launcher names, guide, install check, Pay screen (branch `app/n3-build-and-guide`,
+  2026-12-26):** an app.config.js in each app now repeats the release guard of
+  resolveApiBaseUrl while Expo evaluates the config: `expo export`, release
+  variants of `expo run:android/ios` and EAS Build evaluate it with
+  NODE_ENV=production and throw on a missing or non-https EXPO_PUBLIC_API_URL
+  (development keeps http and localhost; the quoted Expo lines sit in the
+  file headers). Proven in both apps: export refuses the missing and the
+  http address, exports the https one; `expo start` boots with the LAN
+  address. Arabic launcher names for Arabic phones ride on app.json
+  `locales`: Android values-b+ar/strings.xml and iOS
+  ar.lproj/InfoPlist.strings (prebuild-proven; Expo Go shows its own name).
+  TESTING.md: step 1 sets DATABASE_URL/AUTH_SECRET/FAYA_DEMO_LOGINS with
+  window-only PowerShell lines at a demo database OUTSIDE the repo; the
+  "ask the agent" placeholders became real website steps that were run on
+  the demo server; three new checklist items (change answer and return,
+  two students one phone, session ends on Meetings). The lockfile install
+  check left `npm test` as `npm run check:install` (it needs the
+  internet). The Pay screen no longer offers DRAFT invoices to parents —
+  one line, like the parent total, with a test that fails before it.
+  Missing: nothing has run on a real phone, an EAS build or a local
+  Gradle/Xcode build.
+- **Mobile N2 — every screen ends the session cleanly (branch `app/n2-screens`,
+  2026-12-26):** the three crashing parent screens (Meetings, New message,
+  Message detail) had their sign-in redirects standing ABOVE other hooks —
+  when the session ended they threw "Rendered fewer hooks than expected";
+  the guards now sit below the last hook of each screen, as the student app
+  does. The every-screen audit (drawn with react-test-renderer) found five
+  more screens with NO redirect of their own — the four parent tab screens
+  and five student tab screens — they carry the guards too. useResource
+  (both apps) now derives the view at render time: the old child's/person's
+  figures can no longer flash for one frame under the new name when the
+  child, the person or the page changes. 27 drawn-screen tests + 2
+  stale-data probes that fail on 6771398. Missing: nothing has run on a
+  real phone.
+- **Mobile N1 — exam answers repair (branch `app/n1-exam-answers`,
+  2026-12-26):** the on-phone exam copy was written one change behind
+  (answersRef updated on the next render) and always won over the server, so
+  an older answer came back after leaving and re-opening and was handed in;
+  it carried no student, so on a shared phone the next student saw and handed
+  in the last student's answers; nothing retried itself; and any 404 at
+  hand-in read as handed in even on the first try. Now the copy is keyed by
+  the server's attemptId (no attemptId → no copy), holds only unconfirmed
+  answers against a confirmed map (like the website), is written from the
+  newest answers, pruned on save success, and is written + the waiting save
+  sent when the screen closes; saves retry by themselves with growing pauses
+  up to 30 s (at once when the app returns to the front); hand-ins retry
+  every few seconds for connection/timeout/5xx and after time runs out, with
+  the screen saying so; other refusals stop the auto-retry; a first-try 404
+  asks GET attempt before claiming anything; sign-out and another person's
+  sign-in wipe every copy on the phone (owner marker), a session end keeps
+  the same student's copy, legacy `examId:attemptNo` keys are deleted. 22
+  new tests incl. 13 drawn-screen tests (10 fail on 6771398 for the repaired
+  reasons; react-test-renderer 19.3.0 is the single new devDependency).
+  Missing: nothing has run on a real phone.
+- **Mobile M6 — ready-to-try pass (branch `app/m6-ready-to-try`,
+  2026-12-26):** Fees in the parent app: CANCELLED and DRAFT invoices are left
+  out of the outstanding total (unit-tested) and both words now have their
+  English/Arabic chips; the home screen shows the same amount because the
+  portal/summary parent view also skips DRAFT invoices now (one-word change,
+  server-tested: 700 → 500 with a DRAFT invoice present). "SAR" is gone —
+  amounts are plain numbers like the website. Icons: the Expo defaults were
+  replaced with the FAYA mark rasterized from public/brand/logo/*.svg
+  (icon 1024, Android foreground/background/monochrome, splash asset,
+  favicon — scripts/render_faya_icons.py); the two apps are told apart by
+  name in English and Arabic (already the case). `mobile/TESTING.md` walks a
+  Windows + PowerShell user through the demo server, the LAN address, Expo Go
+  (store build 58.0.5 supports SDK 58) and the full phone checklist.
+  Missing: nothing has run on a real phone; the branded splash screen needs
+  the `expo-splash-screen` package — your decision; store app IDs and
+  accounts intentionally not touched.
+- **Mobile M5 — server gaps closed (branch `app/m5-server-gaps`,
+  2026-12-26):** (1) a teacher who is also a parent got the teacher view in
+  the parent app and saw no children: `GET /portal/summary` and
+  `GET /messages/contacts` now take `?as=parent` / `?as=student`, allowed
+  only when the session really has that role (403 otherwise, 422 for unknown
+  values); without the parameter every answer is unchanged; both apps always
+  send their own. (2) Homework: changing only the text wiped the handed-in
+  file — the submission now keeps the file unless a new one is sent or the
+  student removes it with `removeFile=1`; empty text with a kept file is
+  valid; old files are never deleted from the disk; the website dialog and
+  the student app show the current file with Remove / Keep buttons.
+  Tests: 13 new server tests (teacher-parent views, file preservation —
+  9 of them fail on the old code) + `e2e/homework-file-keep.spec.ts`
+  (chromium, EN + AR): hand in text and a file, change the text, the file is
+  still there. Missing: nothing run on a phone; canMessage untouched.
+- **Mobile M4 — phone-network repairs (branch `app/m4-phone-network`,
+  2026-12-26):** (1) homework file upload: Expo 58's global fetch converts
+  FormData in JS and refused the RN `{ uri, name, type }` part with
+  "Unsupported FormDataPart implementation"; the part is now
+  `{ bytes(), name, type }` with the bytes read from the picked file via
+  `fetch(file://…)` — supported natively on Android
+  (OkHttpFileUrlInterceptor.kt) and iOS (URLSession) — no new package;
+  tests run the REAL installed converter (convertFormData.ts) and fail on
+  the old shape. (2) `credentials: 'omit'` on every request so the phone's
+  own cookie store cannot inject a stale session: verified in the installed
+  native code that the manual `Cookie` header is still sent and the response
+  `Set-Cookie` still readable on BOTH platforms (iOS ExpoURLSessionTask.swift
+  httpShouldHandleCookies=false + JS headers applied after; Android
+  NativeRequest.kt CookieJar.NO_COOKIES; fetch.ts defaults to 'include' so
+  every call passes 'omit'). (3) `resolveApiBaseUrl` release guard: a
+  release build without https EXPO_PUBLIC_API_URL refuses the server calls
+  with a clear message (dev keeps localhost) — the check runs when the app
+  asks the server, not at boot; N3's app.config.js guard refuses the
+  wrongly configured build itself. (4) the parent app ends the session
+  on every screen (Fees, Absences, Meetings, New message, Message detail)
+  like the student app. Missing: nothing has run on a real phone; the
+  native cookie checks are code reads, not device runs.
+- **Mobile M3 — exam-taking engine repair (branch `app/m3-exams`,
+  2026-12-26):** take.tsx marked the exam handed in before the last save (the
+  save early-returned, so the last typed answer never reached the server) and
+  the hand-in POST carried no answers. Now `POST /attempt/submit` carries
+  `{ answers }` (the server already accepted it), a failed hand-in keeps the
+  answers and retries, and a repeat hand-in answering 404 shows handed-in;
+  the autosave moved into pure `src/lib/exam-autosave.ts` whose save consumes
+  the dirty flag (the old persistAnswers never effectively cleared it — it
+  re-saved about every second until the end); `buildSavePayload` includes
+  empty answers so erasing reaches the server; unconfirmed answers persist
+  on the phone under `examId:attemptNo` (`src/lib/exam-draft.ts` +
+  AsyncStorage), restored after restart, deleted after hand-in and at
+  sign-out; foreground re-reads the server clock; the exam detail shows
+  closesAt and "attempt N of max" and hides Start with dedicated
+  EXAM_CLOSED / NO_ATTEMPTS_LEFT words (EN+AR). Tests: 13 new
+  (exam-submit, exam-autosave with fake timers, exam-draft) that fail on the
+  old code. Missing: nothing has run on a real phone.
+- **Mobile M2 — shared-phone data leak closed (branch `app/m2-clear-data`,
+  2026-12-26):** `useResource` keeps its old data and the hoisted providers
+  survived sign-out, so the next person on a shared phone saw the previous
+  person's name, grades, fees and messages, and child A's figures stayed
+  under child B's name in parent Fees/Absences. New pure
+  `src/lib/resource-core.ts` (7 unit tests per app that fail on the old
+  hook): every fetch carries a view key (person id + child + months + box +
+  filter) and a request token. Sign-out, 401 session end and another
+  person's sign-in clear all providers; child/months/box/filter changes
+  reset; answers for a previous view are discarded; a failed refresh keeps
+  old data only for the same view, flagged `stale`, with a bilingual
+  "could not update" line (`StaleNotice`) on every data screen. Missing:
+  not yet exercised on a real shared phone.
+- **Mobile M1 — install repair (branch `app/m1-install`, 2026-12-26):** `npm ci`
+  now works in mobile/parent-app and mobile/student-app without
+  `--legacy-peer-deps`: the stale lock files were re-resolved against the
+  current dependency graph and the manifests declare react-dom 19.3.0,
+  react-native-reanimated 4.7.1, react-native-worklets 0.13.3 and expo-font
+  (Expo's own doctor asked for it); the SDK-58-invalid top-level `splash` key
+  is gone from both app.json; new lockfile-sync Jest suites (3 per app) fail
+  on the old lock files and pass now; expo-doctor 20/20 in both apps; `expo
+  export --platform android` succeeds in both (output not committed);
+  READMEs match the code (10/125 and 14/197 tests, exam + report-card
+  screens, install steps). Missing: `expo-splash-screen` (branded splash) is
+  not installed — needs your decision; nothing has run on a phone or
+  emulator.
 - **Last fixes before the merge (branch `fix/tests-keep-uploads`):** running
   the tests deleted every `pf-*` file in `.data/uploads`, real portfolio files
   included. Every database test now runs in its throwaway folder

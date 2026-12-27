@@ -1,7 +1,7 @@
 // Role-aware portal dashboard payload (TEACHER > STUDENT > PARENT precedence;
 // a session may hold several roles — matches /portal page.tsx).
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { attendancePercentage } from "@/lib/promotion"
 import {
   getTeacherEmployee,
@@ -20,13 +20,37 @@ export async function GET(req: Request) {
     const roles = g.session.roles
     const now = new Date()
 
+    // M5: a session may hold several roles (a teacher who is also a parent).
+    // ?as=parent / ?as=student pick the view explicitly — allowed only when
+    // the person really has that role, else 403. Without the parameter the
+    // answers are exactly as before (TEACHER > STUDENT > PARENT precedence).
+    const asParam = (new URL(req.url).searchParams.get("as") ?? "").trim().toLowerCase()
+    if (asParam && asParam !== "parent" && asParam !== "student") {
+      return fail("VALIDATION_ERROR", "Unsupported as parameter", 422)
+    }
+    if (asParam === "parent" && !roles.includes("PARENT")) {
+      return fail("FORBIDDEN", "This account has no parent role", 403)
+    }
+    if (asParam === "student" && !roles.includes("STUDENT")) {
+      return fail("FORBIDDEN", "This account has no student role", 403)
+    }
+    const view = asParam
+      ? asParam
+      : roles.includes("TEACHER")
+        ? "teacher"
+        : roles.includes("STUDENT")
+          ? "student"
+          : roles.includes("PARENT")
+            ? "parent"
+            : "admin"
+
     const [unreadMessages, unreadNotifications] = await Promise.all([
       db.message.count({ where: { recipientId: userId, readAt: null } }),
       db.notification.count({ where: { userId, readAt: null } }),
     ])
 
     // ------------------------------------------------------------ TEACHER
-    if (roles.includes("TEACHER")) {
+    if (view === "teacher") {
       const employee = await getTeacherEmployee(userId)
       const classIds = employee ? await getTeacherClassRoomIds(employee.id) : []
 
@@ -94,7 +118,7 @@ export async function GET(req: Request) {
     // ------------------------------------------------------------ STUDENT
     // Checked BEFORE PARENT so a STUDENT+PARENT session gets the student
     // payload (page.tsx renders StudentPortal first for the same precedence).
-    if (roles.includes("STUDENT")) {
+    if (view === "student") {
       const student = await db.student.findUnique({
         where: { userId },
         select: { id: true, fullName: true, fullNameAr: true, studentNo: true },
@@ -206,7 +230,7 @@ export async function GET(req: Request) {
     }
 
     // ------------------------------------------------------------- PARENT
-    if (roles.includes("PARENT")) {
+    if (view === "parent") {
       const children = await getParentChildren(userId)
 
       const since30 = new Date(now)
@@ -219,7 +243,7 @@ export async function GET(req: Request) {
             // Same convention as the finance routes / portal page: only unpaid,
             // non-cancelled invoices count toward the outstanding balance.
             db.invoice.findMany({
-              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED"] } },
+              where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
               select: { total: true, paid: true },
             }),
             db.attendanceRecord.count({

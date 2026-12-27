@@ -1,0 +1,22 @@
+# dependencies
+node_modules/
+
+# expo / metro
+.expo/
+.expo-shared/
+dist/
+web-build/
+
+# env / secrets
+.env
+.env.local
+
+# logs
+*.log
+npm-debug.log*
+
+# coverage
+coverage/
+
+# os
+.DS_Store

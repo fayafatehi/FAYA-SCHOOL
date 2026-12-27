@@ -89,10 +89,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return fail("VALIDATION_ERROR", `content exceeds ${MAX_CONTENT} characters`, 422)
     }
 
+    const unique = { assignmentId_studentId: { assignmentId: assignment.id, studentId: scope.studentId } }
+    const existing = await db.submission.findUnique({ where: unique })
+
+    // M5: changing only the text must not silently drop the handed-in file.
+    // The file is kept unless a new one is sent or the student removes it
+    // with removeFile=1. Old files are never deleted from the disk — only
+    // the submission's pointer changes.
+    const removeFileRaw = form.get("removeFile")
+    const wantsRemove = removeFileRaw === "1" || removeFileRaw === "true"
+
     // Storage: .data/uploads on disk (S3-compatible object storage in production),
     // same pattern as student documents.
     const file = form.get("file")
-    let fileUrl: string | null = null
+    let newFileUrl: string | null = null
     if (file instanceof File && file.size > 0) {
       if (file.size > MAX_SIZE) return fail("VALIDATION_ERROR", "File exceeds the 10 MB limit", 422)
       const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase().slice(0, 8) : ""
@@ -104,17 +114,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const safeBase = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       const fileName = `${safeBase}.${ext}`
       await writeFile(path.join(uploadDir, fileName), Buffer.from(await file.arrayBuffer()))
-      fileUrl = path.join(".data", "uploads", fileName)
+      newFileUrl = path.join(".data", "uploads", fileName)
     }
 
+    const fileUrl = newFileUrl ?? (wantsRemove ? null : (existing?.fileUrl ?? null))
+    // A kept file counts: empty text with a kept file is a valid submission.
     if (!content && !fileUrl) {
       return fail("VALIDATION_ERROR", "Provide text content or attach a file", 422)
     }
 
     const now = new Date()
     const late = isLateSubmission(assignment.dueDate, now)
-    const unique = { assignmentId_studentId: { assignmentId: assignment.id, studentId: scope.studentId } }
-    const existing = await db.submission.findUnique({ where: unique })
 
     const submission = await db.submission.upsert({
       where: unique,

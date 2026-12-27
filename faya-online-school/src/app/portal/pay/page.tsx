@@ -43,7 +43,7 @@ export default async function PortalPayPage() {
 
   const invoices = studentIds.length
     ? await db.invoice.findMany({
-        where: { studentId: { in: studentIds }, status: { notIn: ["PAID", "CANCELLED"] } },
+        where: { studentId: { in: studentIds }, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
         orderBy: { dueDate: "asc" },
         include: { student: { select: { fullName: true, fullNameAr: true } } },
       })
