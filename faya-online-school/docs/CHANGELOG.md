@@ -2,6 +2,27 @@
 
 ## [Unreleased] — Fix list
 
+- **Mobile N3 — build guard, Arabic launcher names, guide, install check, Pay screen (branch `app/n3-build-and-guide`,
+  2026-12-26):** an app.config.js in each app now repeats the release guard of
+  resolveApiBaseUrl while Expo evaluates the config: `expo export`, release
+  variants of `expo run:android/ios` and EAS Build evaluate it with
+  NODE_ENV=production and throw on a missing or non-https EXPO_PUBLIC_API_URL
+  (development keeps http and localhost; the quoted Expo lines sit in the
+  file headers). Proven in both apps: export refuses the missing and the
+  http address, exports the https one; `expo start` boots with the LAN
+  address. Arabic launcher names for Arabic phones ride on app.json
+  `locales`: Android values-b+ar/strings.xml and iOS
+  ar.lproj/InfoPlist.strings (prebuild-proven; Expo Go shows its own name).
+  TESTING.md: step 1 sets DATABASE_URL/AUTH_SECRET/FAYA_DEMO_LOGINS with
+  window-only PowerShell lines at a demo database OUTSIDE the repo; the
+  "ask the agent" placeholders became real website steps that were run on
+  the demo server; three new checklist items (change answer and return,
+  two students one phone, session ends on Meetings). The lockfile install
+  check left `npm test` as `npm run check:install` (it needs the
+  internet). The Pay screen no longer offers DRAFT invoices to parents —
+  one line, like the parent total, with a test that fails before it.
+  Missing: nothing has run on a real phone, an EAS build or a local
+  Gradle/Xcode build.
 - **Mobile N2 — every screen ends the session cleanly (branch `app/n2-screens`,
   2026-12-26):** the three crashing parent screens (Meetings, New message,
   Message detail) had their sign-in redirects standing ABOVE other hooks —
@@ -81,8 +102,10 @@
   httpShouldHandleCookies=false + JS headers applied after; Android
   NativeRequest.kt CookieJar.NO_COOKIES; fetch.ts defaults to 'include' so
   every call passes 'omit'). (3) `resolveApiBaseUrl` release guard: a
-  release build without https EXPO_PUBLIC_API_URL refuses to boot with a
-  clear message (dev keeps localhost). (4) the parent app ends the session
+  release build without https EXPO_PUBLIC_API_URL refuses the server calls
+  with a clear message (dev keeps localhost) — the check runs when the app
+  asks the server, not at boot; N3's app.config.js guard refuses the
+  wrongly configured build itself. (4) the parent app ends the session
   on every screen (Fees, Absences, Meetings, New message, Message detail)
   like the student app. Missing: nothing has run on a real phone; the
   native cookie checks are code reads, not device runs.

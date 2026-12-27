@@ -27,25 +27,27 @@
  *    be missing there (the app bundles the localhost default).
  */
 
-const base = require('./app.json');
+module.exports = ({ config }) => {
+  const raw = typeof process.env.EXPO_PUBLIC_API_URL === 'string' ? process.env.EXPO_PUBLIC_API_URL.trim() : '';
+  const value = raw.replace(/\/+$/, '');
+  const isRelease = process.env.NODE_ENV === 'production';
 
-const raw = typeof process.env.EXPO_PUBLIC_API_URL === 'string' ? process.env.EXPO_PUBLIC_API_URL.trim() : '';
-const value = raw.replace(/\/+$/, '');
-const isRelease = process.env.NODE_ENV === 'production';
-
-if (isRelease) {
-  if (value.length === 0) {
-    throw new Error(
-      'FAYA: EXPO_PUBLIC_API_URL is missing — release builds refuse the default http://localhost:3000. Set EXPO_PUBLIC_API_URL to an https:// server address.',
-    );
+  if (isRelease) {
+    if (value.length === 0) {
+      throw new Error(
+        'FAYA: EXPO_PUBLIC_API_URL is missing — release builds refuse the default http://localhost:3000. Set EXPO_PUBLIC_API_URL to an https:// server address.',
+      );
+    }
+    if (!value.startsWith('https://')) {
+      throw new Error(
+        `FAYA: release builds refuse a non-https API URL (${value}). Set EXPO_PUBLIC_API_URL to an https:// server address.`,
+      );
+    }
   }
-  if (!value.startsWith('https://')) {
-    throw new Error(
-      `FAYA: release builds refuse a non-https API URL (${value}). Set EXPO_PUBLIC_API_URL to an https:// server address.`,
-    );
-  }
-}
 
-// Everything stays exactly as app.json declares it — including the Arabic
-// launcher names for Arabic phones (app.json `locales` → ./locales/ar.json).
-module.exports = { ...base.expo };
+  // `config` is what Expo read from app.json — the documented way to extend
+  // the static config, and what expo-doctor's static-config check looks for.
+  // The Arabic launcher names for Arabic phones live in app.json's
+  // `locales` (./locales/ar.json) and ride along untouched.
+  return { ...config };
+};
