@@ -487,6 +487,9 @@ const ar: typeof en = {
     stActive: "نشط",
     stOnLeave: "في إجازة",
     stTerminated: "منتهي الخدمة",
+    affectedTitle: "ما زال معينًا بعد ترك العمل",
+    affectedHint: "هذه الصفوف والحصص ما زالت لهذا المعلم. عيّن لكل واحدة معلمًا جديدًا من الجدول.",
+    viewTimetable: "افتح الجدول",
   },
   academics: {
     title: "الإعداد الأكاديمي",

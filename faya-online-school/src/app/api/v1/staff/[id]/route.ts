@@ -126,9 +126,11 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     })
     if (!existing) return fail("NOT_FOUND", "Employee not found", 404)
 
-    // Every termination closes the account, even a repeated one — an employee
-    // left open by an earlier run of the old code heals here too.
-    const ending = body.status === "TERMINATED"
+    // S6.8: close the account only when the status CHANGES to TERMINATED. A
+    // form saved with an unchanged TERMINATED status (fixing a phone, say)
+    // must never close an account an administrator opened again. The
+    // prisma/changes leaver script takes care of the pre-repair leavers.
+    const ending = body.status === "TERMINATED" && existing.status !== "TERMINATED"
     if (ending) {
       const problem = terminationProblem(g.session, existing.user?.roles.map((r) => r.role.key) ?? [], existing.userId)
       if (problem) return fail("FORBIDDEN", problem, 403)

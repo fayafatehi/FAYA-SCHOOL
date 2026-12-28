@@ -232,3 +232,14 @@ export function allowedAppointmentTransitions(current: string, actor: "TEACHER" 
   }
   return []
 }
+
+/** S6.2: is this guardian (by user id) blocked from this child? A meeting or
+ *  a permission request without a child is never blocked by this helper. */
+export async function isParentBlockedForStudent(parentUserId: string, studentId: string | null | undefined): Promise<boolean> {
+  if (!studentId) return false
+  const link = await db.studentGuardian.findFirst({
+    where: { studentId, guardian: { userId: parentUserId } },
+    select: { accessBlocked: true },
+  })
+  return link?.accessBlocked ?? false
+}

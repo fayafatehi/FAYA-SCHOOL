@@ -3,12 +3,14 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { hasPermission } from "@/lib/rbac"
-import { canReadStudent, studentAccess } from "@/lib/student-access"
+import { studentFieldAccess } from "@/lib/student-fields"
 
 // S3: bloodType and medicalNotes live ONLY on the health card route
 // (students/[id]/health, health:read/manage, audit-logged). They never leave
-// the server through this route any more — not even for privileged roles.
+// the server through this route — not even for privileged roles.
+// S6.3: the answer is an ALLOWLIST per permission, built by ONE function
+// (studentFieldAccess) that the admin student page shares, so the page and
+// this route cannot drift apart.
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
@@ -27,6 +29,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
+    const fields = await studentFieldAccess(g.session, id)
+    if (!fields.canRead) return fail("FORBIDDEN", "Not your child", 403)
+
     const student = await db.student.findUnique({
       where: { id },
       include: {
@@ -38,31 +43,41 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
-    // Parents may only view their own children
-    if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
-
-    // S2: every guardian:read viewer sees THAT a guardian is blocked; only
-    // guardians:manage sees the reason. Custody stays informational.
-    const canManageGuardians = hasPermission(g.session.perms, "guardians:manage")
-
-    // S3: the health fields are stripped before the answer leaves the server.
-    const rest: Record<string, unknown> = { ...student }
-    delete rest.bloodType
-    delete rest.medicalNotes
-
-    // S4: the answer carries what the permission allows.
-    //  - full guardian rows only for guardians:read; a finance viewer without
-    //    guardians:read gets the main guardian's name and phone (billing needs
-    //    it); everyone else gets no guardian rows at all;
-    //  - invoices only for staff with finance:read and for the family.
-    const canReadGuardians = hasPermission(g.session.perms, "guardians:read")
-    const financeContact = hasPermission(g.session.perms, "finance:read") || hasPermission(g.session.perms, "finance:manage")
-    const isFamily = g.session.roles.some((r) => r === "PARENT" || r === "STUDENT")
     const mainGuardian = student.guardians.find((sg) => sg.isPrimary) ?? student.guardians[0]
 
-    let guardiansField: unknown = null
-    if (canReadGuardians) {
-      guardiansField = student.guardians.map((sg) => ({
+    // The base identity every reader of the student gets (S6.3).
+    const out: Record<string, unknown> = {
+      id: student.id,
+      schoolId: student.schoolId,
+      userId: student.userId,
+      studentNo: student.studentNo,
+      fullName: student.fullName,
+      fullNameAr: student.fullNameAr,
+      photoUrl: student.photoUrl,
+      status: student.status,
+      enrolledAt: student.enrolledAt,
+      currentClassRoomId: student.currentClassRoomId,
+      currentClass: student.currentClass,
+    }
+    if (fields.birth) {
+      out.dateOfBirth = student.dateOfBirth
+      out.gender = student.gender
+    }
+    if (fields.details) {
+      out.address = student.address
+      out.nationality = student.nationality
+      out.previousSchool = student.previousSchool
+      out.previousGrade = student.previousGrade
+      out.enrollments = student.enrollments
+    }
+    if (fields.notes) out.notes = student.notes
+    if (fields.leaving) {
+      out.leavingReason = student.leavingReason
+      out.leavingNote = student.leavingNote
+      out.leftAt = student.leftAt
+    }
+    if (fields.guardiansFull) {
+      out.guardians = student.guardians.map((sg) => ({
         id: sg.id,
         guardianId: sg.guardianId,
         isPrimary: sg.isPrimary,
@@ -74,10 +89,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         occupation: sg.guardian.occupation,
         hasLogin: !!sg.guardian.userId,
         accessBlocked: sg.accessBlocked,
-        blockedReason: canManageGuardians ? sg.blockedReason : null,
+        // S2: the reason rides only with guardians:manage.
+        blockedReason: fields.blockedReason ? sg.blockedReason : null,
       }))
-    } else if (financeContact && mainGuardian) {
-      guardiansField = [
+    } else if (fields.guardianContact && mainGuardian) {
+      // S6.4: the billing contact is for staff whose STAFF role holds
+      // finance:read, and for a parent on their own child.
+      out.guardians = [
         {
           id: mainGuardian.id,
           guardianId: mainGuardian.guardianId,
@@ -94,12 +112,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         },
       ]
     }
-
-    const keepInvoices = hasPermission(g.session.perms, "finance:read") || isFamily
-    const out: Record<string, unknown> = { ...rest }
-    if (guardiansField !== null) out.guardians = guardiansField
-    else delete out.guardians
-    if (!keepInvoices) delete out.invoices
+    if (fields.invoices) out.invoices = student.invoices
 
     return ok(out)
   })

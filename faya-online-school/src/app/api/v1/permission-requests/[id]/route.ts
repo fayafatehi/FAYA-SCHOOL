@@ -4,6 +4,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { isParentBlockedForStudent } from "@/lib/portal"
 
 const patchSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED"]),
@@ -35,16 +36,20 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       },
     })
 
-    await db.notification.create({
-      data: {
-        userId: request.requestedById,
-        title: `Permission request ${body.status}`,
-        titleAr: "قرار طلب الإذن",
-        body: body.decisionNote || body.status,
-        type: "INFO",
-        link: "/portal",
-      },
-    })
+    // S6.2: the staff decision always happens; a guardian blocked from that
+    // child simply hears nothing about it.
+    if (!(await isParentBlockedForStudent(request.requestedById, request.studentId))) {
+      await db.notification.create({
+        data: {
+          userId: request.requestedById,
+          title: `Permission request ${body.status}`,
+          titleAr: "قرار طلب الإذن",
+          body: body.decisionNote || body.status,
+          type: "INFO",
+          link: "/portal",
+        },
+      })
+    }
 
     await logAudit({
       userId: g.session.sub,

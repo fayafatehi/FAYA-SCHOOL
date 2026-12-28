@@ -6,6 +6,7 @@
 import { db } from "@/lib/prisma"
 import { attendancePercentage } from "@/lib/promotion"
 import { assessStudent, type RiskLevel, type RiskSignal, type StudentMetrics } from "@/lib/early-warning"
+import { getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 
 export interface EarlyWarningStudentRef {
   id: string
@@ -52,6 +53,26 @@ export async function loadAdminScopeStudents(): Promise<EarlyWarningStudentRef[]
     select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
     orderBy: { studentNo: "asc" },
   })
+}
+
+/**
+ * S6.5: the scope for any staff viewer — ONE function for the API route and
+ * the admin dashboard, so they cannot drift apart. A TEACHER (even one who is
+ * also a parent) sees the students of their own classes only, exactly like
+ * GET analytics/early-warning did; the admin family sees the whole school.
+ */
+export async function loadEarlyWarningStudents(session: { sub: string; roles: string[] }): Promise<EarlyWarningStudentRef[]> {
+  if (session.roles.includes("TEACHER")) {
+    const employee = await getTeacherEmployee(session.sub)
+    const classIds = employee ? await getTeacherClassRoomIds(employee.id) : []
+    if (classIds.length === 0) return []
+    return db.student.findMany({
+      where: { status: "ACTIVE", enrollments: { some: { classRoomId: { in: classIds }, status: "ACTIVE" } } },
+      select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
+      orderBy: { studentNo: "asc" },
+    })
+  }
+  return loadAdminScopeStudents()
 }
 
 function percent(score: number, maxScore: number): number | null {

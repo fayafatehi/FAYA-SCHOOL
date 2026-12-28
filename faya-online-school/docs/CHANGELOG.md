@@ -2,6 +2,73 @@
 
 ## [Unreleased] — Fix list
 
+- **S6 — nine corrections to S1–S4 (branch `safety/s6-corrections`, stacked on
+  S5, 2026-12-29):**
+  - **1. The admin student page decides before it reads.** The page read the
+    database itself and skipped S2/S4: a librarian, a health officer or an
+    accountant got every guardian's phone and all invoices, and the block
+    reason reached the browser for everybody. It now goes through the SAME
+    `studentFieldAccess` function as GET students/[id] (new
+    `src/lib/student-fields.ts`): a viewer outside `studentAccess` loads
+    nothing and gets the ForbiddenScreen; the guardians, fees and documents
+    cards render only for viewers who get that data; `blockedReason` is passed
+    only for guardians:manage. The other 26 pages under `src/app/admin` were
+    surveyed: every one gates on getFreshSession + its own permission; the only
+    other page reading a record by id is `print/receipt/[id]` — a finance:read
+    staff surface (receipt fields + the student's name; families use
+    /portal/receipts/[id]/print), no change.
+  - **2. A blocked guardian hears nothing about the child.** GET appointments
+    hides the blocked child's meetings (a meeting without a child stays);
+    PATCH appointments/[id] answers 403 to them and the counterpart notice
+    skips them; PATCH permission-requests/[id] decides as usual but sends them
+    no notice. All nine notification sites in src were swept once more — three
+    already filtered blocked links (absence decision, discipline notice,
+    homework grading), the appointments POST cannot attach a blocked child
+    (getParentChildren gates it), messages stay a staff surface over the
+    already-filtered contacts, invitations notify about the login link, and
+    notify.ts is the generic helper whose callers apply the S2 rules.
+  - **3. GET students/[id] is an allowlist.** Built by `studentFieldAccess`:
+    the librarian gets id, student number, names, class, photo; the health
+    officer adds birth date and gender; the accountant adds the main
+    guardian's name and phone and the invoices; address, nationality, previous
+    school, notes and the leaving fields only for students:update holders, the
+    principal and the academic manager; a teacher of the class keeps birth
+    date, gender and guardians, never notes or leaving fields; the family
+    keeps what it had minus notes and leaving fields. The S4 table test now
+    carries the fields per role, not just yes/no for the student.
+  - **4. A teacher who is also a parent gets the family view only.** Invoices,
+    guardian contacts and the students-list phone now ride on the STAFF roles
+    (staffHasPermission) plus their own children (ownStudentIds) — the PARENT
+    role on a staff account no longer opens the school.
+  - **5. The dashboard's early-warning panel is scoped.** It uses the same
+    loader as GET analytics/early-warning — a teacher sees their own classes,
+    not the whole school.
+  - **6. Discipline writing follows reading.** POST students/[id]/discipline
+    refuses a teacher of another class (the same studentAccess gate).
+  - **7. The Staff screen shows what still holds the leaver.** After Delete or
+    after the form ends an employment, the affectedTeaching answer (homeroom
+    classes, taught subjects with timetable slots) renders on the screen with
+    a link to the timetable — the server already answered with it, now the
+    screen shows it.
+  - **8. The account closes only when the status changes to TERMINATED.**
+    Saving the form again with the same TERMINATED status (fixing a phone,
+    say) no longer closes an account an administrator reopened. The pre-repair
+    leavers stay with prisma/changes/2026-12-28-leaver-accounts.ts (verified
+    again on the demo database: lists 1 → --commit closes 1 → rerun lists 0).
+  - **9. Demo logins and docs.** nurse@faya.school joined the demo logins
+    list; the CHANGELOG/SECURITY/TRACKER lines that understated the
+    librarian's allowlist and overstated how far the block reaches now say
+    what the code does.
+
+  Tests: tests/student-fields-s6.test.ts (the 13-role page table + the GET
+  allowlist + the teacher-parent), tests/appointments-blocked-s6.test.ts,
+  tests/discipline-access-s6.test.ts, tests/staff-s6.test.ts (S6.7 + S6.8),
+  tests/demo-logins-s6.test.ts — 41 tests, of which 26 fail on
+  `safety/s5-money` exactly on these faults (evidence recorded), plus the
+  family-privacy sweep that now finds the appointments leak. Gates: tsc 0,
+  lint 0 errors (40 warnings), jest 861/861 (108 suites), build ✓. No schema
+  change, no new package.
+
 - **S5 — nobody moves money alone, and a click counts once (branch
   `safety/s5-money`, stacked on S4, 2026-12-29):** an accountant could ask for
   a refund, approve it and mark it paid; the same person granted a 90 %
@@ -60,7 +127,7 @@
   others; invoices only for staff with finance:read and for the family; the
   students list gates the guardian phone the same way and now carries the
   photo URL (library/transport screens keep working — the librarian gets
-  name, number, class and photo, nothing else). Documents (GET
+  name, number, class and photo — the S6 field allowlist made this exact). Documents (GET
   students/[id]/documents and documents/[id]/file) are for documents:manage
   holders, the principal and the child's own family — not teachers (new
   src/lib/documents-access.ts; upload/delete stay behind documents:manage).
@@ -111,7 +178,9 @@
   tests/health-card.test.ts (4, route-only). e2e health-card.spec.ts walks
   the card at 360 px in English and Arabic (chromium) and proves a school
   administrator sees no card at all.
-- **S2 — the school can block a guardian, and it works everywhere (branch
+- **S2 — the school can block a guardian, and the S6 corrections closed the
+  last three surfaces (the meetings list, the meeting notices and the
+  permission-request notices) so the block reaches everywhere (branch
   `safety/s2-blocked-guardian`, stacked on S1, 2026-12-28):** custody (SOLE /
   JOINT / NONE) was only a note — a guardian with NONE still read the child.
   StudentGuardian gains `accessBlocked` (default false), `blockedReason`,

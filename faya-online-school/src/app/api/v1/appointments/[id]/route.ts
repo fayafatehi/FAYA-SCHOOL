@@ -4,7 +4,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getTeacherEmployee, allowedAppointmentTransitions } from "@/lib/portal"
+import { getTeacherEmployee, allowedAppointmentTransitions, isParentBlockedForStudent } from "@/lib/portal"
 import { isoDateTime } from "@/lib/validation"
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
@@ -37,6 +37,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       if (employee && appointment.teacherId === employee.id) actor = "TEACHER"
     }
     if (!actor && g.session.roles.includes("PARENT") && appointment.parentId === g.session.sub) {
+      // S6.2: the blocked guardian cannot answer a meeting about that child —
+      // the staff member decides, the blocked guardian hears nothing.
+      if (await isParentBlockedForStudent(g.session.sub, appointment.studentId)) {
+        return fail("FORBIDDEN", "Not your appointment", 403)
+      }
       actor = "PARENT"
     }
     if (!actor && ADMIN_ROLES.some((r) => g.session.roles.includes(r))) actor = "ADMIN"
@@ -60,13 +65,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const updated = await db.appointment.update({ where: { id }, data })
 
     // Notify the counterpart(s): parent <-> teacher; admin actions notify both.
+    // S6.2: the blocked guardian receives no notice about the child.
+    const parentBlocked = await isParentBlockedForStudent(appointment.parentId, appointment.studentId)
     const notifyUserIds =
       actor === "TEACHER"
-        ? [appointment.parentId]
+        ? parentBlocked
+          ? []
+          : [appointment.parentId]
         : actor === "PARENT"
           ? [appointment.teacher.userId].filter((v): v is string => Boolean(v))
           : [appointment.parentId, appointment.teacher.userId].filter(
-              (v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i && v !== g.session.sub
+              (v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i && v !== g.session.sub && !(v === appointment.parentId && parentBlocked)
             )
     if (notifyUserIds.length > 0) {
       await db.notification.createMany({

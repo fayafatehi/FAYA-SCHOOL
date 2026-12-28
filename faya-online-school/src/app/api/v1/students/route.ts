@@ -6,8 +6,7 @@ import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } fr
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
 import { dateString } from "@/lib/validation"
-import { studentAccess, studentIdFilter } from "@/lib/student-access"
-import { hasPermission } from "@/lib/rbac"
+import { ownStudentIds, staffHasPermission, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const createSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -70,10 +69,15 @@ export async function GET(req: Request) {
     ])
 
     // S4: the guardian contact rides along only for guardians:read, or for a
-    // finance viewer who needs the main guardian's phone for billing. The
-    // photo rides along for everyone (library and transport screens need it).
-    const canReadGuardians = hasPermission(g.session.perms, "guardians:read")
-    const financeContact = hasPermission(g.session.perms, "finance:read") || hasPermission(g.session.perms, "finance:manage")
+    // finance viewer who needs the main guardian's phone for billing.
+    // S6.4: the finance viewer's decision looks at the STAFF roles only — a
+    // teacher who is also a parent must not receive every guardian's phone
+    // through the PARENT role. A PARENT keeps the phone for their OWN child's
+    // rows (their list is scoped to their children already); a STUDENT never
+    // saw it and still does not.
+    const canReadGuardians = staffHasPermission(g.session.roles, "guardians:read")
+    const financeContact = staffHasPermission(g.session.roles, "finance:read") || staffHasPermission(g.session.roles, "finance:manage")
+    const familyOwnIds = g.session.roles.includes("PARENT") ? await ownStudentIds(g.session) : []
 
     return ok({
       meta: listMeta(total, p),
@@ -87,7 +91,7 @@ export async function GET(req: Request) {
         className: s.currentClass?.name ?? null,
         gradeLevel: s.currentClass?.gradeLevel.level ?? null,
         photoUrl: s.photoUrl,
-        guardianPhone: canReadGuardians || financeContact ? (s.guardians[0]?.guardian.phone ?? null) : null,
+        guardianPhone: canReadGuardians || financeContact || familyOwnIds.includes(s.id) ? (s.guardians[0]?.guardian.phone ?? null) : null,
         createdAt: s.createdAt,
       })),
     })

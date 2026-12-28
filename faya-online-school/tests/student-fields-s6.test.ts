@@ -16,7 +16,7 @@
  *    their classes and the guardians' phones on the students list, because
  *    isFamily and hasPermission look at the PARENT role.
  */
-import { createTestDatabase, headersMock, removeTestDatabase, signInAs, jsonRequest } from "./helpers/test-db"
+import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
 // The page's client panels are stand-ins: their props stay in the returned
@@ -95,7 +95,10 @@ beforeAll(async () => {
 
   // A teacher who is also a parent, with their own child in their class.
   teacherParentUserId = await signInAs("TEACHER")
-  await signInAs("PARENT", teacherParentUserId) // adds the PARENT role to the same user
+  // signInAs(role, userId) only re-signs; the PARENT role row must be added
+  // for real, so getFreshSession derives both roles from the database.
+  const parentRole = await db.role.upsert({ where: { key: "PARENT" }, update: {}, create: { key: "PARENT", name: "PARENT", nameAr: "PARENT" } })
+  await db.userRole.create({ data: { userId: teacherParentUserId, roleId: parentRole.id } })
   const employee = await db.employee.create({
     data: { schoolId: s.schoolId, userId: teacherParentUserId, employeeNo: "E-TP", fullName: "Teacher Parent", fullNameAr: "Teacher Parent", position: "Teacher", hireDate: DAY, isTeacher: true },
   })
@@ -247,15 +250,13 @@ describe("S6.3 — GET students/[id] names the fields each viewer gets", () => {
     }
   })
 
-  it("the child's own student record keeps today's view too, minus notes and leaving fields", async () => {
+  it("the child's own student account is refused by this route, as today", async () => {
+    // The STUDENT role holds no students:read, so the family reads through
+    // portal/summary; "keeps what it gets today" for the student = the same
+    // refusal. The S6.3 family rule names the PARENT (guardian) viewer.
     await signInAs("STUDENT", s.own.studentUserId)
     const res = await call(studentGET, "/x", { params: { id: s.own.studentId } })
-    expect(res.status).toBe(200)
-    expect(Array.isArray(res.data.invoices)).toBe(true)
-    expect(res.data.guardians).toBeUndefined() // as today: no guardian rows for the student
-    for (const gone of ["notes", "leavingReason"]) {
-      expect([`the student has no ${gone}`, res.data[gone]]).toEqual([`the student has no ${gone}`, undefined])
-    }
+    expect(["the student's own record via this route", res.status]).toEqual(["the student's own record via this route", 403])
   })
 })
 
@@ -265,7 +266,7 @@ describe("S6.4 — a teacher who is also a parent keeps the family view for thei
     const res = await call(studentGET, "/x", { params: { id: neutralClassStudentId } })
     expect(res.status).toBe(200)
     expect(["no invoices for a class pupil", res.data.invoices]).toEqual(["no invoices for a class pupil", undefined])
-    expect(["guardians still come with the class pupil (guardians:read)", Array.isArray(res.data.guardians)]).toEqual(["guardians still come with the class pupil", true])
+    expect(["guardians still come with the class pupil", Array.isArray(res.data.guardians)]).toEqual(["guardians still come with the class pupil", true])
     const own = await call(studentGET, "/x", { params: { id: teacherChildId } })
     expect(["the own child keeps its invoices", Array.isArray(own.data.invoices)]).toEqual(["the own child keeps its invoices", true])
   })

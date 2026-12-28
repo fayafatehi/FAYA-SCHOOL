@@ -37,7 +37,7 @@ jest.mock("@/components/app/api-client", () => ({
 }))
 jest.mock("@/components/app/confirm", () => ({
   deleteResource: jest.fn(async () => true),
-  useConfirm: () => ({ confirm: ({ onConfirm }: { onConfirm: () => Promise<void> | void }) => void onConfirm(), confirmDialog: null }),
+  useConfirm: () => ({ confirm: ({ onConfirm }: { onConfirm: () => Promise<void> | void }) => onConfirm(), confirmDialog: null }),
 }))
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 jest.mock("@/components/app/locale-provider", () => ({
@@ -65,10 +65,12 @@ jest.mock("@/components/app/data-table", () => ({
   },
 }))
 jest.mock("@/components/ui/button", () => ({
-  Button: (props: { children?: unknown; onClick?: () => void; "aria-label"?: string }) => {
+  Button: (props: { children?: unknown; onClick?: () => void; "aria-label"?: string; asChild?: boolean }) => {
     if (props.onClick) {
       mockPresses.push({ label: String(Array.isArray(props.children) ? props.children[props.children.length - 1] : props.children), onClick: props.onClick, aria: props["aria-label"] })
     }
+    // asChild buttons render their child element (links), as the real one does.
+    if (props.asChild) return props.children
     return null
   },
 }))
@@ -84,11 +86,6 @@ import { db } from "@/lib/prisma"
 jest.mock("next/headers", () => headersMock)
 
 jest.setTimeout(240_000)
-
-const AFFECTED = {
-  homeroomClasses: [{ id: "r1", name: "1A", nameAr: "1A" }],
-  classSubjects: [{ classRoomId: "r1", classRoom: "1A", classRoomAr: "1A", subjectId: "s1", subject: "Art", subjectAr: "Art", slots: [{ dayOfWeek: 1, startTime: "08:00", endTime: "08:45" }] }],
-}
 
 let employeeId = ""
 let userId = ""
@@ -107,6 +104,9 @@ beforeAll(async () => {
   employeeId = employee.id
   await db.classSubject.create({ data: { classRoomId: room.id, subjectId: subject.id, teacherId: employee.id } })
   await db.classRoom.update({ where: { id: room.id }, data: { homeroomTeacherId: employee.id } })
+  // One timetable lesson, so the affected-teaching answer carries a slot.
+  const classSubject = await db.classSubject.findFirst({ where: { teacherId: employee.id } })
+  await db.timetableSlot.create({ data: { classRoomId: room.id, classSubjectId: classSubject!.id, dayOfWeek: 1, startTime: "08:00", endTime: "08:45" } })
   await signInAs("SCHOOL_ADMIN")
 })
 
@@ -116,6 +116,7 @@ afterAll(async () => {
 })
 
 function render() {
+  mockSlot = 0 // re-renders read the same state slots, as the house pattern does
   mockPresses.length = 0
   return renderToStaticMarkup(
     createElement(StaffClient, {
@@ -134,7 +135,7 @@ describe("S6.7 — the Staff screen shows the classes and lessons that still hol
     const answer = await call(staffDELETE, "/x", { params: { id: employeeId } })
     expect(["the route still answers with affectedTeaching", (answer.data as { affectedTeaching?: unknown }).affectedTeaching]).toEqual([
       "the route still answers with affectedTeaching",
-      { homeroomClasses: [{ id: expect.any(String), name: "1A", nameAr: "1A" }], classSubjects: [expect.objectContaining({ classRoom: "1A", subject: "Art", slots: [{ dayOfWeek: 1, startTime: expect.any(String), endTime: expect.any(String) }] })] },
+      { homeroomClasses: [{ id: expect.any(String), name: "1A", nameAr: "1A" }], classSubjects: [expect.objectContaining({ classRoom: "1A", subject: "Art", slots: [{ dayOfWeek: 1, startTime: "08:00", endTime: "08:45" }] })] },
     ])
 
     mockApiDelete = answer.data as { id: string; mode: string; affectedTeaching: unknown }
@@ -144,8 +145,8 @@ describe("S6.7 — the Staff screen shows the classes and lessons that still hol
     await del!.onClick()
     const after = render()
 
-    expect(["the screen shows the homeroom class that still holds the leaver", after.includes("1A")]).toEqual(["the screen shows the homeroom class", true])
-    expect(["the screen shows the subject still taught", after.includes("Art")]).toEqual(["the screen shows the subject", true])
+    expect(["the screen shows the homeroom class", after.includes("1A")]).toEqual(["the screen shows the homeroom class", true])
+    expect(["the screen shows the subject", after.includes("Art")]).toEqual(["the screen shows the subject", true])
     expect(["the screen shows a timetable slot", after.includes("08:00")]).toEqual(["the screen shows a timetable slot", true])
     expect(["the screen links to the timetable", after.includes("/admin/timetable")]).toEqual(["the screen links to the timetable", true])
     void markup

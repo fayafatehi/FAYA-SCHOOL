@@ -4,7 +4,8 @@
 
 export const DEMO_PASSWORD = "Faya@2026"
 
-const DEMO_EMAILS = [
+// S6.9: exported so tests and the sign-in page read the same list.
+export const DEMO_EMAILS = [
   "superadmin@faya.school",
   "admin@faya.school",
   "principal@faya.school",
@@ -16,6 +17,7 @@ const DEMO_EMAILS = [
   "admission@faya.school",
   "hr@faya.school",
   "librarian@faya.school",
+  "nurse@faya.school",
   "itsupport@faya.school",
 ]
 

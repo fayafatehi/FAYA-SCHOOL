@@ -277,11 +277,48 @@ The platform is multi-school from day one (per the plan recommendation).
   children. Guardian rows are returned only for guardians:read (a finance
   viewer gets the main guardian's name and phone; others none); invoices only
   for finance:read staff and the family; the librarian gets name, number,
-  class and photo. Student documents are readable only by documents:manage
+  class and photo (the full field allowlist is studentFieldAccess since S6,
+  which also the admin student page follows). Student documents are readable only by documents:manage
   holders, the principal and the family (src/lib/documents-access.ts). The
   Roles screen shows the effective matrix from src/lib/rbac.ts, read-only;
   PUT roles/[id] answers 409 — the server enforces the code, never database
   permission rows.
+
+- S6 (2026-12-29, branch `safety/s6-corrections`): the last places that skipped
+  the access rules were closed, and the field rules became ONE function.
+  `studentFieldAccess` (new src/lib/student-fields.ts) is the allowlist both
+  GET students/[id] and the admin student page follow, so the page and the API
+  cannot drift apart: a viewer outside studentAccess loads nothing
+  (ForbiddenScreen), the guardians/fees/documents cards render only for
+  viewers who get that data, and the block reason reaches the browser only for
+  guardians:manage. GET students/[id] grants fields by name — the librarian
+  gets id, number, names, class, photo; the health officer adds birth date and
+  gender; the accountant adds the main guardian's name and phone and the
+  invoices; address, nationality, previous school, notes and the leaving fields
+  stay with students:update holders, the principal and the academic manager;
+  a teacher keeps birth date, gender and guardians for the own classes; the
+  family keeps what it had minus notes and the leaving fields. A PARENT role
+  on a staff account no longer opens the school: invoices, guardian contacts
+  and the students-list phone ride on the STAFF roles (staffHasPermission)
+  plus the person's own children (ownStudentIds). A blocked guardian now hears
+  nothing about the child on the last three surfaces — the meetings list, the
+  meeting notices and the permission-request notice — and all nine
+  notification sites in src were swept once more: the absence decision, the
+  discipline notice and the homework grading already filtered blocked links;
+  the appointments POST cannot attach a blocked child; messages stay a staff
+  surface over the filtered contacts; invitations are about the login link;
+  notify.ts applies whatever list its caller passes (the S2 rules live there).
+  The dashboard's early-warning panel and POST students/[id]/discipline use
+  the same scoping as their API twins, so a teacher sees and writes only
+  inside their own classes. PUT staff/[id] closes the account only when the
+  status CHANGES to TERMINATED — a re-save never closes an account an
+  administrator reopened (prisma/changes/2026-12-28-leaver-accounts.ts heals
+  the pre-repair leavers; verified again: lists 1 → commit closes 1 → rerun
+  lists 0). The 307 that bounces portal-only roles from /admin now carries a
+  body without data outside the viewer's access — verified live per role: an
+  administrator gets the full page, a librarian only the base fields, a
+  teacher only what S4 allows for an own-class pupil, a parent on a foreign
+  child nothing at all.
 
 - S5 (2026-12-29, branch `safety/s5-money`): nobody moves money alone. A new
   `finance:approve` permission (SCHOOL_ADMIN and SUPER_ADMIN, never the
@@ -302,7 +339,8 @@ The platform is multi-school from day one (per the plan recommendation).
   and no payment request and reaches no family.
 
 - S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
-  guardian from one child (`StudentGuardian.accessBlocked`; the gate is
+  guardian from one child (the S6 corrections closed the last three surfaces:
+  the meetings list, the meeting notices and the permission-request notices) (`StudentGuardian.accessBlocked`; the gate is
   `getParentChildren` in src/lib/portal.ts and every direct guardian query).
   A blocked guardian receives nothing about that child — records, results,
   fees, documents, receipts, print pages, live classes, calendar entries,

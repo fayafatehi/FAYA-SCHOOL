@@ -8,16 +8,9 @@
 //
 // Permission: grades:read, plus a staff role. A teacher only sees their own
 // classes. The scoring itself is the pure, unit-tested assessStudent().
-import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import {
-  computeEarlyWarningRows,
-  loadAdminScopeStudents,
-  type EarlyWarningStudentRef,
-} from "@/lib/early-warning-server"
-import { getTeacherEmployee, getTeacherClassRoomIds, hasPortalAdminRole } from "@/lib/portal"
-
-type StudentRow = EarlyWarningStudentRef
+import { computeEarlyWarningRows, loadEarlyWarningStudents } from "@/lib/early-warning-server"
+import { hasPortalAdminRole } from "@/lib/portal"
 
 /** GET /api/v1/analytics/early-warning */
 export async function GET(req: Request) {
@@ -30,22 +23,14 @@ export async function GET(req: Request) {
     const now = new Date()
 
     // ---------------------------------------------------------- scoping
-    let students: StudentRow[]
-    if (roles.includes("TEACHER")) {
-      const employee = await getTeacherEmployee(userId)
-      const classIds = employee ? await getTeacherClassRoomIds(employee.id) : []
-      students = classIds.length
-        ? await db.student.findMany({
-            where: { status: "ACTIVE", enrollments: { some: { classRoomId: { in: classIds }, status: "ACTIVE" } } },
-            select: { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-            orderBy: { studentNo: "asc" },
-          })
-        : []
-    } else if (!hasPortalAdminRole(roles)) {
+    // S6.5: one function for the route and the dashboard — a teacher sees
+    // their classes only; the admin family sees the school. The staff check
+    // stays here: STUDENT and PARENT hold grades:read but are refused, as
+    // before.
+    if (!roles.includes("TEACHER") && !hasPortalAdminRole(roles)) {
       return fail("FORBIDDEN", "Early warnings are for staff", 403)
-    } else {
-      students = await loadAdminScopeStudents()
     }
+    const students = await loadEarlyWarningStudents({ sub: userId, roles })
 
     if (students.length === 0) {
       return ok({ role: roles[0] ?? "USER", generatedAt: now.toISOString(), summary: { total: 0, high: 0, medium: 0, low: 0 }, students: [] })

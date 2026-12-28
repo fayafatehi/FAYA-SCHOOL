@@ -485,6 +485,11 @@ const en = {
     stActive: "Active",
     stOnLeave: "On leave",
     stTerminated: "Terminated",
+    // S6.7: what still holds a leaver, shown on the Staff screen after the
+    // form or the delete ends their employment.
+    affectedTitle: "Still assigned after leaving",
+    affectedHint: "These classes and lessons still have this teacher. Give each one a new teacher on the timetable.",
+    viewTimetable: "Open the timetable",
   },
   academics: {
     title: "Academic Setup",
