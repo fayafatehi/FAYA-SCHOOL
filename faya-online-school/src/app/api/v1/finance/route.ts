@@ -1,9 +1,11 @@
 import { z } from "zod"
+import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
+import { nextReference } from "@/lib/seq"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const feeTypeSchema = z.object({
@@ -58,8 +60,17 @@ export async function GET(req: Request) {
     const studentId = url.searchParams.get("studentId") ?? ""
     if (studentId && !canReadStudent(access, studentId)) return fail("FORBIDDEN", "Not your child", 403)
 
+    // S5: a DRAFT invoice waits for approval — it is not a real bill yet, so it
+    // is in no list and no total. Staff ask for DRAFT rows explicitly (the
+    // waiting-for-approval list does); a family never sees a DRAFT at all.
+    const draftFree: Prisma.InvoiceWhereInput["status"] = access.all
+      ? status || { notIn: ["DRAFT"] }
+      : status
+        ? { equals: status, notIn: ["DRAFT"] }
+        : { notIn: ["DRAFT"] }
+
     const where = {
-      status: status || undefined,
+      status: draftFree,
       studentId: studentId || studentIdFilter(access),
       OR: p.search ? [{ invoiceNo: { contains: p.search } }, { student: { fullName: { contains: p.search } } }, { student: { studentNo: { contains: p.search } } }] : undefined,
     }
@@ -89,6 +100,8 @@ export async function GET(req: Request) {
         status: inv.status,
         subtotal: inv.subtotal,
         discount: inv.discount,
+        // S5: why the discount waits for approval — the approver reads it.
+        discountReason: inv.discountReason,
         total: inv.total,
         paid: inv.paid,
         balance: inv.total - inv.paid,
@@ -145,6 +158,9 @@ export async function POST(req: Request) {
           studentId: z.string(),
           dueDate: z.string().optional().or(z.literal("")),
           discount: z.number().min(0).default(0),
+          // S5: a discount must carry a reason — the approver reads it before
+          // deciding, and the pair is stored on the invoice.
+          discountReason: z.string().trim().max(500).optional().or(z.literal("")),
           notes: z.string().trim().max(500).optional().or(z.literal("")),
           items: z
             .array(
@@ -163,6 +179,18 @@ export async function POST(req: Request) {
       if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
       const subtotal = body.items.reduce((sum, it) => sum + it.quantity * it.unitAmount, 0)
+      // S5: a discount can never be more than the sum of the lines.
+      if (body.discount > subtotal + 0.001) {
+        return fail("VALIDATION_ERROR", "Discount exceeds the invoice lines", 422)
+      }
+      // S5: nobody grants a discount alone. A discounted invoice is saved as
+      // DRAFT ("waiting for approval") and somebody else with finance:approve
+      // turns it into ISSUED or CANCELLED (finance/invoices/[id]). An invoice
+      // without a discount is ISSUED at once, as before.
+      const wantsDiscount = body.discount > 0
+      if (wantsDiscount && !body.discountReason) {
+        return fail("VALIDATION_ERROR", "A discount needs a reason for the approver", 422)
+      }
       const total = Math.max(0, subtotal - body.discount)
       const count = await db.invoice.count()
       const invoiceNo = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`
@@ -174,10 +202,11 @@ export async function POST(req: Request) {
           invoiceNo,
           issueDate: new Date(),
           dueDate: body.dueDate ? new Date(body.dueDate) : null,
-          status: "ISSUED",
+          status: wantsDiscount ? "DRAFT" : "ISSUED",
           subtotal,
           discount: body.discount,
           total,
+          discountReason: wantsDiscount ? body.discountReason : null,
           createdById: g.session.sub,
           notes: body.notes || null,
           items: {
@@ -192,8 +221,8 @@ export async function POST(req: Request) {
         },
       })
 
-      await logAudit({ userId: g.session.sub, action: "CREATE", entity: "Invoice", entityId: invoice.id, meta: { invoiceNo, total }, ip: getClientIp(req) })
-      return ok({ id: invoice.id, invoiceNo, total }, 201)
+      await logAudit({ userId: g.session.sub, action: "CREATE", entity: "Invoice", entityId: invoice.id, meta: { invoiceNo, total, waitingApproval: wantsDiscount }, ip: getClientIp(req) })
+      return ok({ id: invoice.id, invoiceNo, total, status: invoice.status }, 201)
     }
 
     // ---------------------------------------------------------------- payment
@@ -207,48 +236,74 @@ export async function POST(req: Request) {
       })
       .parse(await req.json())
 
-    const invoice = await db.invoice.findUnique({ where: { id: body.invoiceId }, include: { payments: true } })
-    if (!invoice) return fail("NOT_FOUND", "Invoice not found", 404)
-    if (["PAID", "CANCELLED"].includes(invoice.status)) {
-      return fail("ALREADY_SETTLED", "Invoice already settled", 409)
-    }
-    const balance = invoice.total - invoice.paid
-    if (body.amount > balance + 0.001) {
-      return fail("OVER_PAYMENT", "Payment exceeds remaining balance", 422)
-    }
+    // S5: a click counts once. The invoice is re-read INSIDE the transaction
+    // and the change happens only if its paid amount and status are still the
+    // same as at that read — two clicks or two people can never book the same
+    // money twice, and the total paid never passes the invoice. nextReference
+    // (as fee-structures/generate does) retries the whole transaction when the
+    // receipt number collides, regenerating it from current data.
+    type PaymentOutcome =
+      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string }
+      | { ok: false; code: string; message: string; status: number }
+    const result = await nextReference(async (): Promise<PaymentOutcome> => {
+      return db.$transaction(async (tx): Promise<PaymentOutcome> => {
+        const invoice = await tx.invoice.findUnique({ where: { id: body.invoiceId } })
+        if (!invoice) return { ok: false, code: "NOT_FOUND", message: "Invoice not found", status: 404 }
+        // S5: a DRAFT takes no payment — it is not a real bill yet.
+        if (invoice.status === "DRAFT") return { ok: false, code: "DRAFT_INVOICE", message: "A draft invoice waits for approval and takes no payment", status: 409 }
+        if (["PAID", "CANCELLED"].includes(invoice.status)) {
+          return { ok: false, code: "ALREADY_SETTLED", message: "Invoice already settled", status: 409 }
+        }
+        const balance = invoice.total - invoice.paid
+        if (body.amount > balance + 0.001) {
+          return { ok: false, code: "OVER_PAYMENT", message: "Payment exceeds remaining balance", status: 422 }
+        }
 
-    const receiptCount = await db.payment.count()
-    const receiptNo = `RCP-${new Date().getFullYear()}-${String(receiptCount + 1).padStart(4, "0")}`
-    const newPaid = invoice.paid + body.amount
+        const receiptCount = await tx.payment.count()
+        const receiptNo = `RCP-${new Date().getFullYear()}-${String(receiptCount + 1).padStart(4, "0")}`
+        const newPaid = invoice.paid + body.amount
 
-    const payment = await db.payment.create({
-      data: {
-        invoiceId: invoice.id,
-        receiptNo,
-        amount: body.amount,
-        method: body.method,
-        reference: body.reference || null,
-        receivedById: g.session.sub,
-        note: body.note || null,
-      },
+        const payment = await tx.payment.create({
+          data: {
+            invoiceId: invoice.id,
+            receiptNo,
+            amount: body.amount,
+            method: body.method,
+            reference: body.reference || null,
+            receivedById: g.session.sub,
+            note: body.note || null,
+          },
+        })
+
+        const status = newPaid >= invoice.total - 0.001 ? "PAID" : invoice.status === "ISSUED" ? "PARTIALLY_PAID" : invoice.status
+        // Move the invoice only if nobody has touched it since the read above;
+        // on a loss the caller gets a clear answer and no second receipt.
+        const moved = await tx.invoice.updateMany({
+          where: { id: invoice.id, paid: invoice.paid, status: invoice.status },
+          data: { paid: newPaid, status },
+        })
+        if (moved.count === 0) {
+          return { ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 }
+        }
+        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId }
+      })
     })
 
-    const status = newPaid >= invoice.total - 0.001 ? "PAID" : invoice.status === "ISSUED" ? "PARTIALLY_PAID" : invoice.status
-    await db.invoice.update({ where: { id: invoice.id }, data: { paid: newPaid, status } })
+    if (!result.ok) return fail(result.code, result.message, result.status)
 
     // Non-fatal: emitWebhook contains its own errors (never breaks the response).
-    await emitWebhook(invoice.schoolId, "payment.recorded", { receiptNo, amount: body.amount, invoiceId: invoice.id })
+    await emitWebhook(result.schoolId, "payment.recorded", { receiptNo: result.receiptNo, amount: body.amount, invoiceId: body.invoiceId })
 
     await logAudit({
       userId: g.session.sub,
       action: "PAYMENT_RECORD",
       entity: "Payment",
-      entityId: payment.id,
-      meta: { invoiceNo: invoice.invoiceNo, amount: body.amount, method: body.method, receiptNo },
+      entityId: result.id,
+      meta: { invoiceNo: result.invoiceNo, amount: body.amount, method: body.method, receiptNo: result.receiptNo },
       ip: getClientIp(req),
     })
 
-    return ok({ id: payment.id, receiptNo, invoiceStatus: status }, 201)
+    return ok({ id: result.id, receiptNo: result.receiptNo, invoiceStatus: result.invoiceStatus }, 201)
   })
 }
 

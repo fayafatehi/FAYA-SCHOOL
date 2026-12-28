@@ -32,7 +32,8 @@ export async function GET(req: Request) {
 
     const [invoices, payments] = await Promise.all([
       db.invoice.findMany({
-        where: { studentId: child.studentId },
+        // S5: a DRAFT invoice waits for approval — the family never sees one.
+        where: { studentId: child.studentId, status: { notIn: ["DRAFT"] } },
         orderBy: { issueDate: "desc" },
         select: { id: true, invoiceNo: true, issueDate: true, dueDate: true, total: true, paid: true, status: true },
       }),

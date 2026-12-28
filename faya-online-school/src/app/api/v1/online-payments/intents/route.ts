@@ -176,6 +176,10 @@ export async function POST(req: Request) {
     if (studentIds && !studentIds.includes(invoice.studentId)) {
       return fail("FORBIDDEN", "Invoice is not linked to your account", 403)
     }
+    // S5: a DRAFT invoice waits for approval — it takes no payment request.
+    if (invoice.status === "DRAFT") {
+      return fail("DRAFT_INVOICE", "A draft invoice waits for approval and takes no payment request", 409)
+    }
     if (["PAID", "CANCELLED"].includes(invoice.status)) {
       return fail("ALREADY_SETTLED", "Invoice already settled", 409)
     }

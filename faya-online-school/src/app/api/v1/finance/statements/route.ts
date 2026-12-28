@@ -18,7 +18,8 @@ export async function GET(req: Request) {
     const studentId = url.searchParams.get("studentId")
     if (!studentId) return fail("VALIDATION_ERROR", "studentId is required", 422)
 
-    if (!canReadStudent(await studentAccess(g.session, "finance:read"), studentId)) {
+    const access = await studentAccess(g.session, "finance:read")
+    if (!canReadStudent(access, studentId)) {
       return fail("FORBIDDEN", "Not your child", 403)
     }
 
@@ -50,7 +51,10 @@ export async function GET(req: Request) {
       for (const pm of inv.payments) paymentsById.set(pm.id, pm)
     }
 
-    const activeInvoices = invoices.filter((inv) => inv.status !== "CANCELLED")
+    // S5: a DRAFT waits for approval — never in a total of what is owed, and
+    // a family's statement never shows one. Finance staff still see the row.
+    const activeInvoices = invoices.filter((inv) => inv.status !== "CANCELLED" && inv.status !== "DRAFT")
+    const visibleInvoices = access.all ? invoices : activeInvoices
 
     // Approved/paid refunds, grouped per payment so each payment's refundable
     // total is counted exactly once.
@@ -80,7 +84,7 @@ export async function GET(req: Request) {
         studentNo: student.studentNo,
         status: student.status,
       },
-      invoices: invoices.map((inv) => ({
+      invoices: visibleInvoices.map((inv) => ({
         id: inv.id,
         invoiceNo: inv.invoiceNo,
         issueDate: inv.issueDate,

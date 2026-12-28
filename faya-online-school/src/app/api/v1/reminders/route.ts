@@ -111,7 +111,8 @@ async function studentsOfClass(classIds: string[]) {
 async function collectRows(kind: ReminderKind, schoolId: string, win: { start: Date; end: Date }): Promise<TargetRow[]> {
   if (kind === "FEES") {
     const invoices = await db.invoice.findMany({
-      where: { schoolId, status: { notIn: ["PAID", "CANCELLED"] }, dueDate: { gte: win.start, lte: win.end } },
+      // S5: a DRAFT waits for approval — no reminder goes out for one.
+      where: { schoolId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] }, dueDate: { gte: win.start, lte: win.end } },
       select: {
         studentId: true,
         total: true,
