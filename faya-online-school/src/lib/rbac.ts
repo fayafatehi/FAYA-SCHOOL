@@ -76,6 +76,10 @@ export const PERMISSIONS: PermissionDef[] = [
 
   { key: "finance:read", name: "View finance", nameAr: "عرض المالية", category: "finance" },
   { key: "finance:manage", name: "Manage finance", nameAr: "إدارة المالية", category: "finance" },
+  // S5: approving or rejecting a refund and a discounted invoice. Held by the
+  // school administrator and the super administrator — never by the accountant,
+  // and never by the person who asked for the refund or made the invoice.
+  { key: "finance:approve", name: "Approve refunds and discounts", nameAr: "اعتماد المرتجعات والخصومات", category: "finance" },
   { key: "finance:export", name: "Export finance", nameAr: "تصدير المالية", category: "finance" },
 
   { key: "library:read", name: "View library", nameAr: "عرض المكتبة", category: "operations" },
@@ -140,7 +144,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "grades:read", "grades:manage",
     "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
-    "finance:read", "finance:manage", "finance:export",
+    "finance:read", "finance:manage", "finance:approve", "finance:export",
     "library:read", "library:manage", "transport:read", "transport:manage",
     "hr:read", "hr:manage",
     "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",

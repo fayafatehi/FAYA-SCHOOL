@@ -150,6 +150,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   discussionPosts     DiscussionPost[]       @relation("PostAuthor")
   refundsRequested    Refund[]               @relation("RefundRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
+  invoicesDecided     Invoice[]              @relation("InvoiceDecider")
   deliveries          NotificationDelivery[]
   badgeAwards         StudentBadge[]         @relation("BadgeAwards")
   badgeRevocations    StudentBadge[]         @relation("BadgeRevocations")
@@ -1106,9 +1107,16 @@ model Invoice {
   notes       String?
   createdById String?
   createdAt   DateTime  @default(now())
+  // S5: an invoice with a discount is saved as DRAFT ("waiting for approval")
+  // and must be approved or rejected by somebody else holding finance:approve.
+  // The reason is required with the discount; who decided and when is stored.
+  discountReason String?
+  decidedById    String?
+  decidedAt      DateTime?
 
   school   School        @relation(fields: [schoolId], references: [id])
   student  Student       @relation(fields: [studentId], references: [id])
+  decided  User?         @relation("InvoiceDecider", fields: [decidedById], references: [id])
   items    InvoiceItem[]
   payments Payment[]
   paymentIntents PaymentIntent[]
