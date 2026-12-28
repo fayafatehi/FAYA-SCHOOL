@@ -3,6 +3,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { staffHasPermission } from "@/lib/student-access"
 
 const patchSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED", "PAID"]),
@@ -16,10 +17,23 @@ const TRANSITIONS: Record<string, string[]> = {
   PAID: [],
 }
 
-/** PATCH /api/v1/finance/refunds/[id] — decide (approve/reject) or mark paid. */
+type RefundOutcome = { ok: true; status: string } | { ok: false; code: string; message: string; status: number }
+
+/**
+ * PATCH /api/v1/finance/refunds/[id] — decide (approve/reject) or mark paid.
+ *
+ * S5: nobody moves money alone. Approving and rejecting need finance:approve
+ * (school administrator, super administrator — the accountant has none), and
+ * the person who asked for the refund cannot decide it, whatever their role
+ * is, super administrator included. Marking an approved refund as paid needs
+ * finance:manage. At the approval the limit is checked again, in the same
+ * transaction, so that all approved and paid refunds of a payment never pass
+ * its amount — and only one decision lands on a PENDING refund.
+ */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return handle(async () => {
-    const g = await guard(req, "finance:manage")
+    // guard() only authenticates here; the permission follows the action.
+    const g = await guard(req)
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
@@ -31,24 +45,67 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       return fail("VALIDATION_ERROR", `Cannot move refund from ${refund.status} to ${body.status}`, 422)
     }
 
-    const updated = await db.refund.update({
-      where: { id },
-      data: {
-        status: body.status,
-        decidedById: g.session.sub,
-        decidedAt: new Date(),
-      },
+    if (body.status === "APPROVED" || body.status === "REJECTED") {
+      if (!staffHasPermission(g.session.roles, "finance:approve")) {
+        return fail("FORBIDDEN", "Insufficient permissions", 403)
+      }
+      if (refund.requestedById && refund.requestedById === g.session.sub) {
+        return fail("FORBIDDEN", "The person who asked for the refund cannot decide it", 403)
+      }
+    } else {
+      // Marking an approved refund as paid is a finance-office action.
+      if (!staffHasPermission(g.session.roles, "finance:manage")) {
+        return fail("FORBIDDEN", "Insufficient permissions", 403)
+      }
+    }
+
+    const result = await db.$transaction(async (tx): Promise<RefundOutcome> => {
+      const fresh = await tx.refund.findUnique({ where: { id } })
+      if (!fresh) return { ok: false, code: "NOT_FOUND", message: "Refund not found", status: 404 }
+      if (fresh.status !== refund.status) {
+        return { ok: false, code: "CONFLICT", message: "The refund was decided at the same moment. Refresh and try again.", status: 409 }
+      }
+
+      if (body.status === "APPROVED") {
+        // Serialise concurrent approvals of the same payment: this no-op write
+        // takes the payment's row lock, so a second approval waits here, then
+        // re-reads the siblings below and refuses.
+        const payment = await tx.payment.findUnique({ where: { id: fresh.paymentId } })
+        if (!payment) return { ok: false, code: "NOT_FOUND", message: "Payment not found", status: 404 }
+        await tx.payment.update({ where: { id: payment.id }, data: { receiptNo: payment.receiptNo } })
+        // S5: the limit is checked again at the approval, in the same
+        // transaction — approved and paid refunds of a payment never pass it.
+        const siblings = await tx.refund.findMany({
+          where: { paymentId: fresh.paymentId, status: { in: ["APPROVED", "PAID"] } },
+          select: { amount: true },
+        })
+        const taken = siblings.reduce((sum, r) => sum + r.amount, 0)
+        if (taken + fresh.amount > payment.amount + 0.001) {
+          return { ok: false, code: "VALIDATION_ERROR", message: "Approving this refund would pass the payment's amount", status: 422 }
+        }
+      }
+
+      const moved = await tx.refund.updateMany({
+        where: { id, status: fresh.status },
+        data: { status: body.status, decidedById: g.session.sub, decidedAt: new Date() },
+      })
+      if (moved.count === 0) {
+        return { ok: false, code: "CONCURRENT_UPDATE", message: "The refund was decided at the same moment. Refresh and try again.", status: 409 }
+      }
+      return { ok: true, status: body.status }
     })
+
+    if (!result.ok) return fail(result.code, result.message, result.status)
 
     await logAudit({
       userId: g.session.sub,
       action: "UPDATE",
       entity: "Refund",
       entityId: id,
-      meta: { from: refund.status, to: body.status },
+      meta: { from: refund.status, to: result.status },
       ip: getClientIp(req),
     })
 
-    return ok({ id: updated.id, status: updated.status })
+    return ok({ id, status: result.status })
   })
 }
