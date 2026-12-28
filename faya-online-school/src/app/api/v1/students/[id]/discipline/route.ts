@@ -72,7 +72,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Notify guardians of moderate/severe incidents that are flagged.
     if (body.parentNotified) {
       const guardianUsers = await db.studentGuardian.findMany({
-        where: { studentId: id },
+        // S2: no discipline notice about this child to a blocked guardian.
+        where: { studentId: id, accessBlocked: false },
         include: { guardian: { include: { user: true } } },
       })
       const notifications = guardianUsers

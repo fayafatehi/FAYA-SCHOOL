@@ -2,6 +2,39 @@
 
 ## [Unreleased] — Fix list
 
+- **S2 — the school can block a guardian, and it works everywhere (branch
+  `safety/s2-blocked-guardian`, stacked on S1, 2026-12-28):** custody (SOLE /
+  JOINT / NONE) was only a note — a guardian with NONE still read the child.
+  StudentGuardian gains `accessBlocked` (default false), `blockedReason`,
+  `blockedAt`, `blockedById` (SCHEMA CHANGE: prisma/changes/
+  2026-12-28-blocked-guardian.{sqlite,postgresql}.sql; fresh DB via
+  `prisma db push`; the SQLite file was tested on a copy of a database built
+  from e3f76dc — columns added, all 40 students and 41 links intact, every
+  link starts unblocked; PostgreSQL NOT run by this agent). Blocking needs a
+  reason (422 without one) and only changes what the switch changes — custody
+  stays informational and NONE never blocks. `getParentChildren` in
+  src/lib/portal.ts is the gate: the blocked child disappears from every
+  parent surface with no message about a block; other children of the same
+  guardian are untouched. Per-site decisions for the direct queries: fee /
+  exam / homework reminders per child (blocked link dropped), event reminders
+  and ALL_PARENTS broadcasts exclude a guardian only when EVERY child is
+  blocked, absence decision, discipline notice and homework feedback notices
+  drop the blocked link, teacher contacts exclude the guardian through the
+  blocked child (an unblocked child in the same class still lists them), the
+  admin contacts directory is unchanged (staff may talk to the guardian
+  directly), permission-requests GET hides requests about the blocked child,
+  reports/students CSV and integrations/channels counts unchanged (staff
+  surfaces). An invitation, a sibling enrollment or joining guardian records
+  never removes or inherits a block. On the student page,
+  guardians-panel.tsx gains the "Block access" switch with a required reason
+  (guardians:manage); guardians:read sees the "Access blocked" badge but not
+  the reason; a line says clearly that custody is only a note; blocking and
+  unblocking land in the audit log WITHOUT the reason. Tests:
+  tests/blocked-guardian.test.ts (12) and tests/family-privacy.test.ts
+  extended with a blocked-guardian sweep over every GET route (8) — 17 of the
+  20 new tests fail on e3f76dc with the fault (child readable from 214 route
+  calls, notices still sent); e2e/guardians-block.spec.ts walks the panel in
+  English and Arabic at 360 px (chromium).
 - **S1 — someone who leaves loses access the same day (branch
   `safety/s1-leavers`, 2026-12-28):** PUT/DELETE `staff/[id]` set the employee
   to TERMINATED but left the linked account open, so the person kept reading

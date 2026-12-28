@@ -32,7 +32,16 @@ export async function GET(req: Request) {
 
     const rows = await db.permissionRequest.findMany({
       where: {
-        ...(isAdmin ? {} : { requestedById: g.session.sub }),
+        ...(isAdmin
+          ? {}
+          : {
+              requestedById: g.session.sub,
+              // S2: a blocked guardian gets nothing about that child — also
+              // not the permission requests they made for them earlier.
+              student: {
+                guardians: { none: { accessBlocked: true, guardian: { userId: g.session.sub } } },
+              },
+            }),
         status: status || undefined,
       },
       orderBy: { createdAt: "desc" },

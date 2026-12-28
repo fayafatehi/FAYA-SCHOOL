@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
 const addSchema = z.object({
@@ -21,6 +21,10 @@ const patchSchema = z.object({
   isPrimary: z.boolean().optional(),
   custody: z.enum(["SOLE", "JOINT", "NONE"]).optional(),
   isEmergency: z.boolean().optional(),
+  // S2: the "Block access" switch. Blocking needs a reason; unblocking clears
+  // it. Custody is a separate, informational field and never blocks.
+  accessBlocked: z.boolean().optional(),
+  blockedReason: z.string().trim().max(300).optional().or(z.literal("")),
 })
 
 /** PATCH — update custody / primary / emergency-contact flags on a guardian link. */
@@ -39,12 +43,29 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       await db.studentGuardian.updateMany({ where: { studentId: id, id: { not: link.id } }, data: { isPrimary: false } })
     }
 
+    // S2: blocking and unblocking. The reason is REQUIRED to block (422
+    // without one) and is stored on the link only — it never goes into the
+    // audit log, which records only THAT the switch changed. Unblocking
+    // clears the reason, the time and the blocker.
+    let blockData: Record<string, unknown> = {}
+    if (body.accessBlocked !== undefined) {
+      if (body.accessBlocked) {
+        if (!body.blockedReason || body.blockedReason.trim().length === 0) {
+          return fail("VALIDATION_ERROR", "A reason is required to block a guardian", 422)
+        }
+        blockData = { accessBlocked: true, blockedReason: body.blockedReason.trim(), blockedAt: new Date(), blockedById: g.session.sub }
+      } else {
+        blockData = { accessBlocked: false, blockedReason: null, blockedAt: null, blockedById: null }
+      }
+    }
+
     await db.studentGuardian.update({
       where: { id: link.id },
       data: {
         isPrimary: body.isPrimary ?? undefined,
         custody: body.custody ?? undefined,
         isEmergency: body.isEmergency ?? undefined,
+        ...blockData,
       },
     })
 
@@ -53,11 +74,19 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       action: "UPDATE",
       entity: "StudentGuardian",
       entityId: link.id,
-      meta: { studentId: id, ...body },
+      // The audit log says that access changed — never why. The reason stays
+      // on the link, visible only to guardians:manage (S2e).
+      meta: {
+        studentId: id,
+        isPrimary: body.isPrimary,
+        custody: body.custody,
+        isEmergency: body.isEmergency,
+        accessBlocked: body.accessBlocked,
+      },
       ip: getClientIp(req),
     })
 
-    return ok({ id: link.id })
+    return ok({ id: link.id, accessBlocked: body.accessBlocked ?? undefined })
   })
 }
 

@@ -43,6 +43,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const canSeeMedical = hasPermission(g.session.perms, "students:update")
     const { medicalNotes, ...rest } = student
 
+    // S2: every guardian:read viewer sees THAT a guardian is blocked; only
+    // guardians:manage sees the reason. Custody stays informational.
+    const canManageGuardians = hasPermission(g.session.perms, "guardians:manage")
+
     return ok({
       ...rest,
       medicalNotes: canSeeMedical ? medicalNotes : null,
@@ -57,6 +61,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         email: sg.guardian.email,
         occupation: sg.guardian.occupation,
         hasLogin: !!sg.guardian.userId,
+        accessBlocked: sg.accessBlocked,
+        blockedReason: canManageGuardians ? sg.blockedReason : null,
       })),
     })
   })

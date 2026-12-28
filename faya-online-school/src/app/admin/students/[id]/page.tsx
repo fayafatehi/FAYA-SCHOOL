@@ -139,8 +139,11 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
                 email: sg.guardian.email,
                 occupation: sg.guardian.occupation,
                 hasLogin: !!sg.guardian.userId,
+                accessBlocked: sg.accessBlocked,
+                blockedReason: sg.blockedReason,
               }))}
               canInvite={canInvite(session.perms, "GUARDIAN")}
+              canManage={hasPermission(session.perms, "guardians:manage")}
             />
           </CardContent>
         </Card>

@@ -78,12 +78,14 @@ type GuardianLink = {
   guardian: { id: string; fullName: string; phone: string | null; email: string | null; userId: string | null }
 }
 
-/** Guardians grouped per student, for the "student + their guardians" target model. */
+/** Guardians grouped per student, for the "student + their guardians" target model.
+ *  S2: a guardian blocked from that child (accessBlocked) is never a target
+ *  for the child's reminders; their other, unblocked children still reach them. */
 async function guardiansByStudent(studentIds: string[]): Promise<Map<string, GuardianLink[]>> {
   const map = new Map<string, GuardianLink[]>()
   if (studentIds.length === 0) return map
   const links = await db.studentGuardian.findMany({
-    where: { studentId: { in: studentIds } },
+    where: { studentId: { in: studentIds }, accessBlocked: false },
     select: {
       studentId: true,
       guardian: { select: { id: true, fullName: true, phone: true, email: true, userId: true } },
@@ -207,7 +209,12 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
     where: { schoolId, startAt: { gte: win.start, lte: win.end }, ...eventsForAudiences(["ALL", "PARENTS"]) },
     select: { id: true, title: true, titleAr: true, startAt: true },
   })
+  // S2: "all guardians" event notices still reach a guardian whose only
+  // children are blocked ONLY IF another, unblocked child (or no child at
+  // all) keeps them a parent here — a hand-sent mail to all parents must not
+  // reach the blocked family through a blocked child alone.
   const guardians = await db.guardian.findMany({
+    where: { OR: [{ students: { none: {} } }, { students: { some: { accessBlocked: false } } }] },
     select: { id: true, fullName: true, email: true, userId: true },
   })
   return events.flatMap((event) =>

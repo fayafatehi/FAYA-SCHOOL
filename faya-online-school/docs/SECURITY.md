@@ -258,6 +258,19 @@ The platform is multi-school from day one (per the plan recommendation).
   and from audit log diffs (only "medical record updated" events are logged, without content).
 - Parents do not see medical fields in 0.1.0; selective disclosure is planned.
 
+- S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
+  guardian from one child (`StudentGuardian.accessBlocked`; the gate is
+  `getParentChildren` in src/lib/portal.ts and every direct guardian query).
+  A blocked guardian receives nothing about that child — records, results,
+  fees, documents, receipts, print pages, live classes, calendar entries,
+  meetings, permission requests, messages with the child's teachers — and no
+  notice, email, WhatsApp, SMS or push about the child, including hand-sent
+  mail to all parents when the blocked child is their only one. Custody
+  (SOLE/JOINT/NONE) stays informational and never blocks. The block reason is
+  stored on the link only for guardians:manage and is NEVER written to the
+  audit log, which records only that access changed. Blocking needs a reason;
+  a family never learns about a court order from a screen.
+
 ### 7.3 Soft Delete
 
 - Domain records use soft deletion (`deleted_at` timestamp) rather than destructive deletes.

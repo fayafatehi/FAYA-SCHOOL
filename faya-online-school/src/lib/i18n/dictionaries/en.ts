@@ -163,6 +163,17 @@ const en = {
     other: "Other",
     primary: "Primary",
     addGuardian: "Add guardian",
+    // S2: blocking a guardian from one child.
+    blockAccess: "Block access",
+    unblockAccess: "Unblock access",
+    accessBlocked: "Access blocked",
+    blockReason: "Reason (required)",
+    blockReasonPlaceholder: "Why is this guardian blocked from this child?",
+    blockConfirmTitle: "Block this guardian from this child?",
+    blockConfirmBody: "They stop seeing this child everywhere and receive nothing about them. Other children are not affected. The reason is stored here, not in the audit log.",
+    unblockConfirmBody: "They will see this child again. Their roles and login do not change.",
+    custodyNote: "Custody is only a note. It never changes what a guardian can see. Blocking access is the switch that does.",
+
     guardianName: "Guardian name",
     guardianPhone: "Guardian phone",
     guardianEmail: "Guardian email",

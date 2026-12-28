@@ -158,6 +158,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
   passkeys            PasskeyCredential[]
+  blockedGuardianLinks StudentGuardian[]     @relation("GuardianBlocker")
 }
 
 // FUT-03 batch 1: WebAuthn passkey credentials for biometric authentication.
@@ -489,9 +490,17 @@ model StudentGuardian {
   isPrimary   Boolean @default(false)
   custody     String  @default("NONE") // SOLE | JOINT | NONE
   isEmergency Boolean @default(false)
+  // S2: the school can block this guardian from this child. Custody stays as
+  // it is, for information only — NONE is the default for every link and must
+  // never act as a block.
+  accessBlocked Boolean   @default(false)
+  blockedReason String?
+  blockedAt     DateTime?
+  blockedById   String?
 
   student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  blockedBy User?   @relation("GuardianBlocker", fields: [blockedById], references: [id])
 
   @@unique([studentId, guardianId])
   @@index([guardianId])

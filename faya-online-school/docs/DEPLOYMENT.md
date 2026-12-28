@@ -245,6 +245,12 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    backup: `npx tsx prisma/changes/2026-12-28-leaver-accounts.ts` (dry run — lists the
    accounts it would close, changes nothing), then with `--commit` to actually close the
    accounts of employees whose employment already ended. Safe to run twice.
+   The S2 repair adds columns to StudentGuardian: on an existing database run
+   `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Every existing link starts unblocked, so no family is locked out. The SQLite file was
+   tested on a copy of a database built from e3f76dc; PostgreSQL was NOT run by the agent.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

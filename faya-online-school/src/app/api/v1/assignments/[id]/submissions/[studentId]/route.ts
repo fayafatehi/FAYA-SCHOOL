@@ -120,7 +120,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string; s
     const recipients = new Set<string>()
     if (student.userId) recipients.add(student.userId)
     const links = await db.studentGuardian.findMany({
-      where: { studentId },
+      // S2: homework feedback about this child never reaches a blocked guardian.
+      where: { studentId, accessBlocked: false },
       include: { guardian: { select: { userId: true } } },
     })
     for (const link of links) {

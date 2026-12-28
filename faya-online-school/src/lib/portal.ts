@@ -94,12 +94,19 @@ export async function getTeacherClassSubjects(employeeId: string) {
   })
 }
 
-/** Children visible to a PARENT (guardian) session user. */
+/** Children visible to a PARENT (guardian) session user.
+ *
+ * S2: this is the main gate. A guardian whose link to a child is blocked
+ * (accessBlocked, the "Block access" switch on the student's page) gets
+ * NOTHING about that child here — the child simply disappears, with no
+ * message about a block. Other children of the same guardian are not
+ * affected, and custody (SOLE/JOINT/NONE) is only a note: NONE never blocks.
+ */
 export async function getParentChildren(userId: string): Promise<ChildScope[]> {
   const guardian = await db.guardian.findUnique({ where: { userId }, select: { id: true } })
   if (!guardian) return []
   const links = await db.studentGuardian.findMany({
-    where: { guardianId: guardian.id },
+    where: { guardianId: guardian.id, accessBlocked: false },
     include: {
       student: {
         select: {
