@@ -114,7 +114,7 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | Role | Main areas of the system |
 |---|---|
 | Super Administrator | Everything, including platform-wide settings |
-| School Administrator | Students, guardians, staff, finance, users, settings |
+| School Administrator | Students, guardians, staff, finance, users, settings; approves refunds and discounted invoices |
 | Principal | Supervision views, reports, announcements, approvals |
 | Academic Manager | Academic setup, students, attendance reports |
 | Teacher | Assigned classes, attendance marking, student lists |
@@ -124,6 +124,17 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | IT Support | Users, roles, audit log, technical support |
 | Health Officer | The students' health card: blood type and medical notes (read + edit) |
 | Student / Parent | Own portal only (see Sections 4.13 and 4.14) |
+
+Two money rules need two people (branch `safety/s5-money`): a refund can only
+be approved or rejected by a Super Administrator or School Administrator holding
+the `finance:approve` permission — and never by the person who asked for it —
+and an invoice with a discount is saved as a draft ("waiting for approval") with
+a required reason, which the same approvers issue or cancel; the accountant who
+made it cannot decide it. The Finance screen shows the "Waiting for approval"
+list to those approvers only. A draft invoice takes no payment and is invisible
+to the family until it is issued. Recording a payment twice on the same bill is
+refused — the second click answers that the invoice changed and no second
+receipt is written.
 
 ---
 

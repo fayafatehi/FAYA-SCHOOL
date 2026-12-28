@@ -255,6 +255,17 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
    Every existing link starts unblocked, so no family is locked out. The SQLite file was
    tested on a copy of a database built from e3f76dc; PostgreSQL was NOT run by the agent.
+   The S5 repair adds three columns to Invoice (a discounted invoice's approval reason and
+   who decided it and when): on an existing database run
+   `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   The columns start empty and nothing is rewritten, so old invoices with a discount and
+   old refunds stay as they are. The SQLite file was tested on a copy of a database built
+   from e3f76dc (42 invoices, 13 users and 40 students intact); PostgreSQL was NOT run by
+   the agent. Run the change files oldest first: the blocked-guardian file, then the
+   health-officer script, then the leavers script (dry run, then `--commit`), then the
+   invoice-approval file.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

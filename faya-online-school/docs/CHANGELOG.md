@@ -2,6 +2,52 @@
 
 ## [Unreleased] — Fix list
 
+- **S5 — nobody moves money alone, and a click counts once (branch
+  `safety/s5-money`, stacked on S4, 2026-12-29):** an accountant could ask for
+  a refund, approve it and mark it paid; the same person granted a 90 %
+  discount alone; two refunds of the full amount on one payment were both
+  approved; three quick clicks on "record payment" made two full payments on
+  one invoice. New permission `finance:approve` for SCHOOL_ADMIN and
+  SUPER_ADMIN — never the accountant (src/lib/rbac.ts). Refunds: approve/reject
+  need finance:approve and the person who asked cannot decide, super
+  administrator included; marking an approved refund paid stays finance:manage;
+  the limit is checked again at the approval inside the same transaction (with
+  a payment-row lock), so approved+paid refunds of a payment never pass its
+  amount. Discounts: an invoice with a discount needs a reason and is saved as
+  DRAFT ("waiting for approval"); somebody else with finance:approve approves
+  it (ISSUED) or rejects it (CANCELLED) through the new PATCH
+  finance/invoices/[id]; who and when is stored; the maker cannot decide; a
+  discount can never exceed the sum of the lines; an invoice without a
+  discount is ISSUED at once, as before. A DRAFT takes no payment and no
+  payment request, is shown to no family and is in no total of what is owed —
+  checked and fixed in the finance invoice list, online-payments/intents,
+  finance/statements, portal/fees and the fee reminders (reports and the
+  dashboard already left DRAFT out). Recording a payment (POST finance) and
+  confirming a payment request re-read the state inside the transaction and
+  change it only if it is still the same (conditional updates +
+  nextReference for the numbers, as fee-structures/generate does) — the second
+  click gets a clear answer and no second receipt. The Finance screen gains a
+  "Waiting for approval" tab for finance:approve and hides every button the
+  viewer may not use (the server refuses them too). Old invoices with a
+  discount and old refunds stay as they are. SCHEMA CHANGE: Invoice gains
+  discountReason/decidedById/decidedAt (prisma/changes/
+  2026-12-29-invoice-approval.{sqlite,postgresql}.sql — the SQLite file tested
+  on a copy of a database built from e3f76dc: columns added, 42 invoices / 13
+  users / 40 students intact, old rows carry no approval data; PostgreSQL NOT
+  run by the agent). Tests: tests/money-approval.test.ts (11) and
+  tests/money-race.test.ts (3) — 11 fail on e3f76dc exactly on the faults
+  (on single-connection SQLite the same-moment POST run is saved by
+  receipt-number uniqueness, so it stays as the fixed-branch invariant; the
+  deterministic double-booking evidence is the confirmations tests, which
+  booked five and two payments on e3f76dc); tests/money-invoice-approval.test.ts
+  (6) covers the new route, which does not exist on e3f76dc. Live trial on the
+  demo school: accountant self-approval 403, super-administrator self-approval
+  403, invoice maker 403, second refund over the payment 422, discount without
+  a reason 422, DRAFT payment and payment request 409 DRAFT_INVOICE, five
+  clicks booked exactly one payment (the busy clicks got the house 503 BUSY
+  envelope on SQLite), family sees no DRAFT, parent/teacher/accountant normal
+  work untouched. Gates: tsc 0, lint 0 errors (40 warnings), jest 820/820
+  (103 suites), build ✓. No new package.
 - **S4 — staff see only the students and the data their work needs (branch
   `safety/s4-own-classes`, stacked on S3, 2026-12-28):** studentAccess gave
   { all: true } to every staff role with the permission. Now, when the ONLY

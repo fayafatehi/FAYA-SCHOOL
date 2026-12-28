@@ -282,6 +282,25 @@ The platform is multi-school from day one (per the plan recommendation).
   Roles screen shows the effective matrix from src/lib/rbac.ts, read-only;
   PUT roles/[id] answers 409 — the server enforces the code, never database
   permission rows.
+
+- S5 (2026-12-29, branch `safety/s5-money`): nobody moves money alone. A new
+  `finance:approve` permission (SCHOOL_ADMIN and SUPER_ADMIN, never the
+  accountant) gates every refund approval/rejection and every discounted
+  invoice decision, and the person who asked for the refund or made the
+  invoice cannot decide their own question — whatever their role is, super
+  administrator included. The refund limit (approved + paid refunds of a
+  payment never pass its amount) is re-checked at the approval inside the
+  same transaction with a payment-row lock, and only one decision lands on a
+  pending refund (conditional update). A discounted invoice is saved as DRAFT
+  with a required reason and needs a second person to become ISSUED; who and
+  when is stored on the invoice, never the reason's wording in the audit log —
+  the audit line says that the invoice was decided, not what the discount was
+  for. Payment recording and payment-request confirmation re-read the balance
+  and the state inside the transaction and move them only if they are still
+  the same, so no double click and no second person can book money twice, and
+  the total paid never passes the invoice. A DRAFT invoice takes no payment
+  and no payment request and reaches no family.
+
 - S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
   guardian from one child (`StudentGuardian.accessBlocked`; the gate is
   `getParentChildren` in src/lib/portal.ts and every direct guardian query).
