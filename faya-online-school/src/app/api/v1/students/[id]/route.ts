@@ -50,9 +50,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     delete rest.bloodType
     delete rest.medicalNotes
 
-    return ok({
-      ...rest,
-      guardians: student.guardians.map((sg) => ({
+    // S4: the answer carries what the permission allows.
+    //  - full guardian rows only for guardians:read; a finance viewer without
+    //    guardians:read gets the main guardian's name and phone (billing needs
+    //    it); everyone else gets no guardian rows at all;
+    //  - invoices only for staff with finance:read and for the family.
+    const canReadGuardians = hasPermission(g.session.perms, "guardians:read")
+    const financeContact = hasPermission(g.session.perms, "finance:read") || hasPermission(g.session.perms, "finance:manage")
+    const isFamily = g.session.roles.some((r) => r === "PARENT" || r === "STUDENT")
+    const mainGuardian = student.guardians.find((sg) => sg.isPrimary) ?? student.guardians[0]
+
+    let guardiansField: unknown = null
+    if (canReadGuardians) {
+      guardiansField = student.guardians.map((sg) => ({
         id: sg.id,
         guardianId: sg.guardianId,
         isPrimary: sg.isPrimary,
@@ -65,8 +75,33 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         hasLogin: !!sg.guardian.userId,
         accessBlocked: sg.accessBlocked,
         blockedReason: canManageGuardians ? sg.blockedReason : null,
-      })),
-    })
+      }))
+    } else if (financeContact && mainGuardian) {
+      guardiansField = [
+        {
+          id: mainGuardian.id,
+          guardianId: mainGuardian.guardianId,
+          isPrimary: mainGuardian.isPrimary,
+          fullName: mainGuardian.guardian.fullName,
+          fullNameAr: mainGuardian.guardian.fullNameAr,
+          relationship: mainGuardian.guardian.relationship,
+          phone: mainGuardian.guardian.phone,
+          email: null,
+          occupation: null,
+          hasLogin: !!mainGuardian.guardian.userId,
+          accessBlocked: mainGuardian.accessBlocked,
+          blockedReason: null,
+        },
+      ]
+    }
+
+    const keepInvoices = hasPermission(g.session.perms, "finance:read") || isFamily
+    const out: Record<string, unknown> = { ...rest }
+    if (guardiansField !== null) out.guardians = guardiansField
+    else delete out.guardians
+    if (!keepInvoices) delete out.invoices
+
+    return ok(out)
   })
 }
 

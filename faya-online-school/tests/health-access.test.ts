@@ -9,7 +9,7 @@
 import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
-import { call, createSchool, type TestSchool } from "./helpers/school"
+import { call, createSchool, DAY, type TestSchool } from "./helpers/school"
 import { GET as studentsGET, POST as studentsPOST } from "@/app/api/v1/students/route"
 import { GET as studentGET } from "@/app/api/v1/students/[id]/route"
 import { db } from "@/lib/prisma"
@@ -62,8 +62,17 @@ describe("S3a — only the health officer and the super administrator hold the h
 
 describe("S3c — bloodType and medicalNotes leave the server only for health:read", () => {
   it("a teacher, a librarian and an accountant get no blood type from GET students/[id]", async () => {
+    // S4: a teacher reads the students of their own classes — give this
+    // teacher the fixture class so the read itself is allowed.
+    const teacherUserId = await signInAs("TEACHER")
+    const emp = await db.employee.create({
+      data: { schoolId: s.schoolId, userId: teacherUserId, employeeNo: `EH-${Date.now()}`, fullName: "Health test teacher", position: "Teacher", hireDate: DAY, isTeacher: true },
+    })
+    const subj = await db.subject.create({ data: { schoolId: s.schoolId, code: `HT-${Date.now() % 100000}`, name: "Health test subject", nameAr: "مادة اختبار" } })
+    await db.classSubject.create({ data: { classRoomId: s.classRoomId, subjectId: subj.id, teacherId: emp.id } })
     for (const role of ["TEACHER", "LIBRARIAN", "ACCOUNTANT"]) {
-      await signInAs(role)
+      if (role === "TEACHER") await signInAs("TEACHER", teacherUserId)
+      else await signInAs(role)
       const res = await call(studentGET, "/x", { params: { id: s.own.studentId } })
       expect([`${role} reads the student`, res.status]).toEqual([`${role} reads the student`, 200])
       expect([`${role} receives the blood type`, res.data.bloodType]).toEqual([`${role} receives the blood type`, undefined])

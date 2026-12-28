@@ -270,6 +270,18 @@ The platform is multi-school from day one (per the plan recommendation).
   existing database (safe to run twice). Parents do not see medical fields; selective
   disclosure is planned.
 
+- S4 (2026-12-28, branch `safety/s4-own-classes`): a staff role holding a
+  permission no longer means "all students" when that role is TEACHER and the
+  only one holding it — a teacher reads the students of their own classes
+  (homeroom or taught subject, current or ACTIVE enrolment) plus their own
+  children. Guardian rows are returned only for guardians:read (a finance
+  viewer gets the main guardian's name and phone; others none); invoices only
+  for finance:read staff and the family; the librarian gets name, number,
+  class and photo. Student documents are readable only by documents:manage
+  holders, the principal and the family (src/lib/documents-access.ts). The
+  Roles screen shows the effective matrix from src/lib/rbac.ts, read-only;
+  PUT roles/[id] answers 409 — the server enforces the code, never database
+  permission rows.
 - S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
   guardian from one child (`StudentGuardian.accessBlocked`; the gate is
   `getParentChildren` in src/lib/portal.ts and every direct guardian query).

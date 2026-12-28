@@ -166,7 +166,10 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
 - Create/Edit: School Administrator, Academic Manager, and Admission Officer can add or edit
   students. Deleting (deactivation) is restricted and is audit-logged.
 - Roles: Administrators, Principal, Academic Manager, and Admission Officer manage; Teachers
-  view students in their assigned classes.
+  view the students of their own classes (homeroom or a subject they teach) and their own
+  children. Guardians are shown only to viewers with `guardians:read`; a finance viewer gets
+  the main guardian's name and phone; the librarian gets name, number, class and photo.
+  Student documents are visible to the document managers, the principal and the family.
 - Health card: blood type and medical notes moved to their own card on the student page.
   Only the Health Officer and the Super Administrator can open it (permissions `health:read`
   and `health:manage`); every open is recorded in the audit log. They are never included in
@@ -221,6 +224,8 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   deactivate accounts.
 - Permissions model: permissions use `module:action` keys (for example `students:create`) and
   are attached to roles. A user with multiple roles receives the union of their permissions.
+  The Roles screen shows the permissions the code grants to each role — it is read-only, and
+  saving changes there is refused (the server reads permissions from the code, rbac.ts).
   New with the health repair: `health:read` and `health:manage` belong only to the
   Health Officer role and the Super Administrator. A school administrator can assign the
   Health Officer role without holding those permissions themselves (they never see the data).

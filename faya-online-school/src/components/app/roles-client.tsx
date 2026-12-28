@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Save, ShieldCheck } from "lucide-react"
+import { ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -38,8 +38,6 @@ export function RolesClient() {
   const [catalog, setCatalog] = useState<PermissionDef[]>([])
   const [roles, setRoles] = useState<RoleRow[]>([])
   const [selected, setSelected] = useState<RoleRow | null>(null)
-  const [checked, setChecked] = useState<Set<string>>(new Set())
-  const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     apiRequest<{ catalog: PermissionDef[]; roles: RoleRow[] }>("/api/v1/roles")
@@ -52,23 +50,6 @@ export function RolesClient() {
 
   function openRole(role: RoleRow) {
     setSelected(role)
-    setChecked(new Set(role.permissionKeys))
-  }
-
-  async function savePermissions() {
-    if (!selected) return
-    setSaving(true)
-    try {
-      await apiRequest(`/api/v1/roles/${selected.id}`, { method: "PUT", body: JSON.stringify({ permissionKeys: Array.from(checked) }) })
-      toast.success(r.saved)
-      setSelected(null)
-      const d = await apiRequest<{ catalog: PermissionDef[]; roles: RoleRow[] }>("/api/v1/roles")
-      setRoles(d.roles)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
-    } finally {
-      setSaving(false)
-    }
   }
 
   const categories = Array.from(new Set(catalog.map((p) => p.category)))
@@ -112,43 +93,29 @@ export function RolesClient() {
             <p className="text-muted-foreground rounded-md bg-muted px-3 py-4 text-center text-sm">* wildcard — all permissions granted</p>
           ) : (
             <div className="space-y-4">
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setChecked(new Set(catalog.map((p) => p.key)))}
-                >
-                  {r.enableAll}
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => setChecked(new Set())}>
-                  {r.clearAll}
-                </Button>
-              </div>
               {categories.map((cat) => (
                 <div key={cat}>
                   <div className="text-muted-foreground mb-1.5 text-xs font-semibold uppercase tracking-wide">{cat}</div>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {catalog
                       .filter((p) => p.category === cat)
-                      .map((p) => (
-                        <label key={p.key} className="hover:bg-accent/50 flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
-                          <Checkbox
-                            checked={checked.has(p.key)}
-                            onCheckedChange={(c) =>
-                              setChecked((prev) => {
-                                const next = new Set(prev)
-                                if (c) next.add(p.key)
-                                else next.delete(p.key)
-                                return next
-                              })
+                      .map((p) => {
+                        const held = selected?.permissionKeys.includes(p.key)
+                        return (
+                          <div
+                            key={p.key}
+                            className={
+                              "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm " + (held ? "bg-accent/50" : "opacity-60")
                             }
-                          />
-                          <span className="min-w-0 truncate">{locale === "ar" ? p.nameAr : p.name}</span>
-                          <span className="text-muted-foreground ms-auto font-mono text-xs" dir="ltr">
-                            {p.key}
-                          </span>
-                        </label>
-                      ))}
+                          >
+                            <Checkbox checked={!!held} disabled />
+                            <span className={"min-w-0 truncate " + (held ? "font-medium" : "")}>{locale === "ar" ? p.nameAr : p.name}</span>
+                            <span className="text-muted-foreground ms-auto font-mono text-xs" dir="ltr">
+                              {p.key}
+                            </span>
+                          </div>
+                        )
+                      })}
                   </div>
                 </div>
               ))}
@@ -156,11 +123,7 @@ export function RolesClient() {
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setSelected(null)}>
-              {t.common.cancel}
-            </Button>
-            <Button onClick={savePermissions} disabled={saving || selected?.key === "SUPER_ADMIN"}>
-              <Save className="size-4" />
-              {saving ? t.common.saving : t.common.save}
+              {t.common.close}
             </Button>
           </DialogFooter>
         </DialogContent>

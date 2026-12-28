@@ -2,6 +2,43 @@
 
 ## [Unreleased] — Fix list
 
+- **S4 — staff see only the students and the data their work needs (branch
+  `safety/s4-own-classes`, stacked on S3, 2026-12-28):** studentAccess gave
+  { all: true } to every staff role with the permission. Now, when the ONLY
+  staff role holding the permission is TEACHER, the teacher reads the students
+  of their own classes (homeroom or a subject they teach, in the class now or
+  with an ACTIVE enrolment there) plus their own children; another staff role
+  with the same permission counts as before. Field gating: GET students/[id]
+  carries full guardian rows only for guardians:read, the main guardian's name
+  and phone for a finance viewer without guardians:read, and nothing for
+  others; invoices only for staff with finance:read and for the family; the
+  students list gates the guardian phone the same way and now carries the
+  photo URL (library/transport screens keep working — the librarian gets
+  name, number, class and photo, nothing else). Documents (GET
+  students/[id]/documents and documents/[id]/file) are for documents:manage
+  holders, the principal and the child's own family — not teachers (new
+  src/lib/documents-access.ts; upload/delete stay behind documents:manage).
+  The Roles screen now shows the REAL permission matrix from src/lib/rbac.ts,
+  read-only, with a line saying so; PUT roles/[id] answers 409 for everyone —
+  the server still reads permissions from the code, never from the database.
+  Route survey (S4a): attendance/sessions, attendance/summary, finance,
+  finance/refunds, finance/statements, online-payments/intents,
+  print/receipt/[id], students, students/[id], students/[id]/discipline,
+  students/[id]/documents, documents/[id]/file go through studentAccess (auto
+  scoped); attendance/records/[id] already confined teachers to their own
+  classes; attendance/absences needs attendance:approve (a teacher cannot
+  call it); students/promote needs students:update (same); analytics
+  attendance (+export), early-warning, grades feed/analytics, assignments,
+  exams, report-cards, messages, appointments and the badge routes already
+  scope teachers through getTeacherClassRoomIds or portfolioRights. Tests:
+  tests/student-access-s4.test.ts — the 13-role table (own class / other
+  class / own child per role), teacher+parent and teacher+accountant rows,
+  librarian/accountant/family field rows, documents rows, roles rows; 8 fail
+  on e3f76dc (TEACHER reads the other class; the librarian gets guardians and
+  invoices; the teacher opens documents; PUT roles "saves"). Two tests that
+  asserted the old contracts were updated on purpose (admin-rights role-edit
+  now 409; the health teacher viewer now needs an employee). e2e
+  roles-readonly.spec.ts EN+AR at 360 px.
 - **S3 — health data is for the health officer only (branch
   `safety/s3-health`, stacked on S2, 2026-12-28):** every teacher, librarian
   and accountant could read the blood type from GET students/[id], and the

@@ -7,6 +7,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
 import { dateString } from "@/lib/validation"
 import { studentAccess, studentIdFilter } from "@/lib/student-access"
+import { hasPermission } from "@/lib/rbac"
 
 const createSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -68,6 +69,12 @@ export async function GET(req: Request) {
       }),
     ])
 
+    // S4: the guardian contact rides along only for guardians:read, or for a
+    // finance viewer who needs the main guardian's phone for billing. The
+    // photo rides along for everyone (library and transport screens need it).
+    const canReadGuardians = hasPermission(g.session.perms, "guardians:read")
+    const financeContact = hasPermission(g.session.perms, "finance:read") || hasPermission(g.session.perms, "finance:manage")
+
     return ok({
       meta: listMeta(total, p),
       items: rows.map((s) => ({
@@ -79,7 +86,8 @@ export async function GET(req: Request) {
         status: s.status,
         className: s.currentClass?.name ?? null,
         gradeLevel: s.currentClass?.gradeLevel.level ?? null,
-        guardianPhone: s.guardians[0]?.guardian.phone ?? null,
+        photoUrl: s.photoUrl,
+        guardianPhone: canReadGuardians || financeContact ? (s.guardians[0]?.guardian.phone ?? null) : null,
         createdAt: s.createdAt,
       })),
     })

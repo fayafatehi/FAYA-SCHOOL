@@ -794,7 +794,7 @@ const en = {
     permissionsFor: "Permissions for",
     members: "Users",
     saved: "Permissions updated",
-    readOnlyHint: "System roles provide a baseline; you can duplicate and adjust them.",
+    readOnlyHint: "The server reads permissions from the code (rbac.ts). This list is what the code grants today — it is read-only, and saving is refused.",
     enableAll: "Enable all",
     clearAll: "Clear all",
   },
