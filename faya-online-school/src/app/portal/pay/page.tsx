@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { db } from "@/lib/prisma"
 import { getStudentScope, getParentChildren } from "@/lib/portal"
@@ -11,7 +11,7 @@ import { PortalPayClient } from "@/components/app/portal-pay-client"
 // Fix task 3: the card option is offered only when a REAL gateway (HTTP
 // provider with URL + API key) is configured; bank details alone hide it.
 export default async function PortalPayPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/pay")
 
   const isStudent = session.roles.includes("STUDENT")

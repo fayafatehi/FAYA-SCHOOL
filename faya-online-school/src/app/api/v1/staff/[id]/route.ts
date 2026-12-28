@@ -1,8 +1,10 @@
 import { z } from "zod"
+import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { terminationProblem } from "@/lib/role-rules"
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
@@ -18,6 +20,83 @@ const updateSchema = z.object({
   isTeacher: z.boolean().optional(),
   status: z.enum(["ACTIVE", "ON_LEAVE", "TERMINATED"]).optional(),
 })
+
+/**
+ * S1: what remains assigned to this teacher after they leave. The classes and
+ * timetable slots are REPORTED, never reassigned — the school decides who takes
+ * them. Homeroom classes, the class-subjects they teach and the timetable
+ * lessons built on those subjects.
+ */
+async function remainingTeaching(employeeId: string) {
+  const [homeroomClasses, classSubjects] = await Promise.all([
+    db.classRoom.findMany({
+      where: { homeroomTeacherId: employeeId },
+      select: { id: true, name: true, nameAr: true },
+      orderBy: { name: "asc" },
+    }),
+    db.classSubject.findMany({
+      where: { teacherId: employeeId },
+      select: {
+        classRoom: { select: { id: true, name: true, nameAr: true } },
+        subject: { select: { id: true, name: true, nameAr: true } },
+        timetable: { select: { dayOfWeek: true, startTime: true, endTime: true }, orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
+      },
+      orderBy: { id: "asc" },
+    }),
+  ])
+  return {
+    homeroomClasses,
+    classSubjects: classSubjects.map((cs) => ({
+      classRoomId: cs.classRoom.id,
+      classRoom: cs.classRoom.name,
+      classRoomAr: cs.classRoom.nameAr,
+      subjectId: cs.subject.id,
+      subject: cs.subject.name,
+      subjectAr: cs.subject.nameAr,
+      slots: cs.timetable,
+    })),
+  }
+}
+
+/**
+ * S1: when an employee becomes TERMINATED their account is closed in the same
+ * transaction — isActive false, the calendar token cleared, push subscriptions
+ * deleted. An employee who is also a parent or a student here keeps the account
+ * (the family side must keep working) but loses every staff role and keeps
+ * only PARENT or STUDENT. Setting the person back to ACTIVE never reopens the
+ * account; an administrator does that on the Users screen and gives roles back.
+ * The caller has already applied the role rules (nobody ends their own
+ * employment; only a super administrator ends a super administrator's).
+ * Returns what was done so the audit line can say that something changed.
+ */
+async function closeLeaverAccount(tx: Prisma.TransactionClient, userId: string) {
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: {
+      isActive: true,
+      guardian: { select: { id: true } },
+      student: { select: { id: true } },
+      roles: { select: { role: { select: { key: true } } } },
+    },
+  })
+  if (!user) return null
+  const roleKeys = user.roles.map((r) => r.role.key)
+  const familyRoles: string[] = roleKeys.filter((k) => k === "PARENT" || k === "STUDENT")
+  const hasFamilyProfile = !!user.guardian || !!user.student
+
+  if (hasFamilyProfile) {
+    if (roleKeys.length !== familyRoles.length) {
+      await tx.userRole.deleteMany({
+        where: { userId, role: { key: { notIn: ["PARENT", "STUDENT"] } } },
+      })
+    }
+    return { accountAction: "staff-roles-removed" as const, removedRoles: roleKeys.filter((k) => !familyRoles.includes(k)) }
+  }
+
+  await tx.user.update({ where: { id: userId }, data: { isActive: false, calendarToken: null } })
+  await tx.pushSubscription.deleteMany({ where: { userId } })
+  return { accountAction: "closed" as const, removedRoles: [] as string[] }
+}
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return handle(async () => {
@@ -41,6 +120,20 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const { id } = await ctx.params
     const body = updateSchema.parse(await req.json())
 
+    const existing = await db.employee.findUnique({
+      where: { id },
+      select: { status: true, userId: true, user: { select: { isActive: true, roles: { select: { role: { select: { key: true } } } } } } },
+    })
+    if (!existing) return fail("NOT_FOUND", "Employee not found", 404)
+
+    // Every termination closes the account, even a repeated one — an employee
+    // left open by an earlier run of the old code heals here too.
+    const ending = body.status === "TERMINATED"
+    if (ending) {
+      const problem = terminationProblem(g.session, existing.user?.roles.map((r) => r.role.key) ?? [], existing.userId)
+      if (problem) return fail("FORBIDDEN", problem, 403)
+    }
+
     const data: Record<string, unknown> = {}
     for (const k of ["fullName", "fullNameAr", "gender", "position", "departmentId", "qualification", "specialization", "phone", "email", "isTeacher", "status"] as const) {
       if (body[k] !== undefined) {
@@ -49,18 +142,26 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     }
     if (body.hireDate) data.hireDate = new Date(body.hireDate)
 
-    const employee = await db.employee.update({ where: { id }, data })
+    let accountAction: string | null = null
+    const employee = await db.$transaction(async (tx) => {
+      const updated = await tx.employee.update({ where: { id }, data })
+      if (ending && existing.userId) {
+        const closed = await closeLeaverAccount(tx, existing.userId)
+        accountAction = closed?.accountAction ?? null
+      }
+      return updated
+    })
 
     await logAudit({
       userId: g.session.sub,
       action: "UPDATE",
       entity: "Employee",
       entityId: id,
-      meta: { fields: Object.keys(data) },
+      meta: { fields: Object.keys(data), accountAction },
       ip: getClientIp(req),
     })
 
-    return ok({ id: employee.id })
+    return ok({ id: employee.id, ...(ending ? { affectedTeaching: await remainingTeaching(id) } : {}) })
   })
 }
 
@@ -70,21 +171,34 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
 
-    const employee = await db.employee.findUnique({ where: { id } })
+    const employee = await db.employee.findUnique({
+      where: { id },
+      select: { userId: true, status: true, employeeNo: true, user: { select: { roles: { select: { role: { select: { key: true } } } } } } },
+    })
     if (!employee) return fail("NOT_FOUND", "Employee not found", 404)
 
-    // Soft delete: keep payroll and academic assignment history.
-    await db.employee.update({ where: { id }, data: { status: "TERMINATED", isTeacher: false } })
+    const problem = terminationProblem(g.session, employee.user?.roles.map((r) => r.role.key) ?? [], employee.userId)
+    if (problem) return fail("FORBIDDEN", problem, 403)
+
+    let accountAction: string | null = null
+    await db.$transaction(async (tx) => {
+      // Soft delete: keep payroll and academic assignment history.
+      await tx.employee.update({ where: { id }, data: { status: "TERMINATED", isTeacher: false } })
+      if (employee.userId) {
+        const closed = await closeLeaverAccount(tx, employee.userId)
+        accountAction = closed?.accountAction ?? null
+      }
+    })
 
     await logAudit({
       userId: g.session.sub,
       action: "DELETE",
       entity: "Employee",
       entityId: id,
-      meta: { employeeNo: employee.employeeNo, mode: "soft" },
+      meta: { employeeNo: employee.employeeNo, mode: "soft", accountAction },
       ip: getClientIp(req),
     })
 
-    return ok({ id, mode: "soft" })
+    return ok({ id, mode: "soft", affectedTeaching: await remainingTeaching(id) })
   })
 }

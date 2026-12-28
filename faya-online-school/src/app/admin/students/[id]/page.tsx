@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
 import { staffHasPermission } from "@/lib/student-access"
@@ -29,7 +29,7 @@ const INVOICE_VARIANT: Record<string, "success" | "warning" | "destructive" | "i
 
 export default async function StudentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !staffHasPermission(session.roles, "students:read")) return <ForbiddenScreen />
 
   const locale = await getLocale()

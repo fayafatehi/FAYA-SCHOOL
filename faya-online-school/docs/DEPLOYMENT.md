@@ -241,7 +241,10 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    regenerates a migration history and switches to `prisma migrate deploy`.
    When upgrading an existing database, run the files in `prisma/changes/` that are newer
    than your last release, oldest first, before starting the new version. Each file holds
-   its own command and keeps existing data.
+   its own command and keeps existing data. After the S1 repair also run, once, after a
+   backup: `npx tsx prisma/changes/2026-12-28-leaver-accounts.ts` (dry run — lists the
+   accounts it would close, changes nothing), then with `--commit` to actually close the
+   accounts of employees whose employment already ended. Safe to run twice.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

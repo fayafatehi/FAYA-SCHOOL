@@ -4,7 +4,7 @@ import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
 import { ThemeSwitcher } from "@/components/app/theme-switcher"
 import { Card, CardContent } from "@/components/ui/card"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { openInvitation } from "@/lib/invitations"
 import { db } from "@/lib/prisma"
@@ -17,7 +17,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const { token } = await params
   const locale = await getLocale()
   const t = getDictionary(locale).invitations
-  const [invitation, session, school] = await Promise.all([openInvitation(token), getSession(), db.school.findFirst()])
+  const [invitation, session, school] = await Promise.all([openInvitation(token), getFreshSession(), db.school.findFirst()])
   const me = session ? await db.user.findUnique({ where: { id: session.sub }, select: { id: true, email: true, isActive: true } }) : null
   const mayUseMine = me?.isActive && invitation && invitation.kind !== "STUDENT" && me.id !== invitation.createdById
 

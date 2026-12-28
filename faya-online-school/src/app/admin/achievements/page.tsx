@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { hasPortalAdminRole } from "@/lib/portal"
 import { staffHasPermission } from "@/lib/student-access"
@@ -6,7 +6,7 @@ import { AchievementsAdminClient } from "@/components/app/achievements-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 export default async function AchievementsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   // Anyone who can read the academic setup or manage a portfolio may open the
   // screen; write actions are gated per tab inside the client.
   if (!session || !(staffHasPermission(session.roles, "academic:read"))) {

@@ -8,7 +8,7 @@ import { redirect } from "next/navigation"
 import QRCode from "qrcode"
 
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale } from "@/lib/i18n"
 import { hasPortalAdminRole, getTeacherEmployee, getTeacherClassRoomIds } from "@/lib/portal"
 import { letterFromPct, gpaFromPct } from "@/lib/grading"
@@ -18,7 +18,7 @@ import { buildSubjectLines, ensurePublishedSnapshot, newestVersion, parseVersion
 import { PrintButton } from "@/components/app/print-button"
 
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login")
   const { id } = await params
   const locale = await getLocale()

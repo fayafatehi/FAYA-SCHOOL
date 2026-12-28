@@ -1,12 +1,12 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { SettingsClient } from "@/components/app/settings-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function SettingsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !hasPermission(session.perms, "settings:read")) return <ForbiddenScreen />
 
   const school = await db.school.findFirst()

@@ -64,6 +64,15 @@ from the beginning, not an add-on.
 - A token revocation list is planned for 1.0.0; until then, role changes take effect at next
   sign-in, and disabling an account is enforced by the API guard re-checking account status
   on every request.
+- S1 (2026-12-28, branch `safety/s1-leavers`): the same database re-check (`getFreshSession`,
+  signature + account active + today's roles) now backs **every page and layout** too, so a
+  closed account is refused everywhere within the same day; terminating an employee
+  (PUT/DELETE `staff/[id]`) closes their account in the same transaction (active=false,
+  calendar token cleared, push subscriptions deleted; an employee who is also a parent or
+  student keeps the account but loses every staff role), nobody can end their own employment,
+  only a super administrator ends a super administrator's, the calendar feed answers 404 for
+  closed accounts, and `prisma/changes/2026-12-28-leaver-accounts.ts` closes accounts that
+  were left open before the repair (dry run by default).
 
 ### 3.3 Account Lockout
 

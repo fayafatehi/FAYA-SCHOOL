@@ -34,3 +34,16 @@ export function roleChangeProblem(actor: Actor, targetUserId: string | null, cur
   if (tooStrong.length > 0) return `You cannot give a role that can do more than your own: ${tooStrong.join(", ")}`
   return null
 }
+
+/**
+ * S1: ending an employment follows the same family of rules as changing roles.
+ * Nobody ends their own employment here, and only a super administrator ends a
+ * super administrator's. Returns the reason, or null when it may go ahead.
+ */
+export function terminationProblem(actor: Actor, targetRoles: string[], targetUserId: string | null): string | null {
+  if (targetUserId === actor.sub) return "You cannot end your own employment here"
+  if (targetRoles.includes(SUPER_ADMIN) && !actor.roles.includes(SUPER_ADMIN)) {
+    return "Only a super administrator can end a super administrator's employment"
+  }
+  return null
+}

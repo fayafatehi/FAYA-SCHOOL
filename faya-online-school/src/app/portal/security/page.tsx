@@ -2,7 +2,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -15,7 +15,7 @@ import { PasskeyManager } from "@/components/app/portal/passkey-manager"
  * admin users can reach it too; linked from the portal header.
  */
 export default async function PortalSecurityPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/security")
 
   const locale = await getLocale()

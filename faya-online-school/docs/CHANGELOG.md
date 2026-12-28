@@ -2,6 +2,27 @@
 
 ## [Unreleased] — Fix list
 
+- **S1 — someone who leaves loses access the same day (branch
+  `safety/s1-leavers`, 2026-12-28):** PUT/DELETE `staff/[id]` set the employee
+  to TERMINATED but left the linked account open, so the person kept reading
+  students for the rest of the 8-hour session. Now the termination closes the
+  account in the same transaction (isActive false, calendar token cleared, push
+  subscriptions deleted); an employee who is also a parent or student keeps the
+  account but loses every staff role (only PARENT/STUDENT remain). The
+  role-rules hold for terminations too: nobody ends their own employment and
+  only a super administrator ends a super administrator's. Setting the person
+  back to ACTIVE never reopens the account — an administrator does that on the
+  Users screen. One fresh-session function (signature + account active +
+  today's roles) now backs `guard()` and every page and layout, so a closed
+  account is refused on every surface at once; only the sign-out route still
+  reads the bare token. The calendar feed answers 404 for closed accounts.
+  The termination answer lists the classes and timetable lessons that still
+  have this teacher (reported, never reassigned).
+  `prisma/changes/2026-12-28-leaver-accounts.ts` closes accounts left open
+  before the repair — dry run by default, `--commit` to close, prints numbers
+  and employee numbers only. Tests: `tests/staff-leaver-access.test.ts` (10,
+  all fail on e3f76dc with the fault) and `tests/leaver-script.test.ts`.
+
 - **Mobile P1 — last fixes before the phone test (branch `app/p1-last-fixes`,
   2026-12-27):** student app: (1) a hand-in on a slow connection could go out
   again after the student had left the exam and signed out, in the name of the

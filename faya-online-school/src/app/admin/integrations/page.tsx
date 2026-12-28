@@ -1,10 +1,10 @@
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { IntegrationsClient } from "@/components/app/integrations-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 export default async function IntegrationsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !hasPermission(session.perms, "notify:read")) return <ForbiddenScreen />
 
   return (

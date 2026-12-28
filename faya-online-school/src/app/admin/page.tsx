@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { listVisibleAnnouncements } from "@/lib/announcements"
 import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
@@ -12,7 +12,7 @@ import { computeEarlyWarningRows, loadAdminScopeStudents } from "@/lib/early-war
 
 
 export default async function AdminDashboardPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   const locale = await getLocale()
   const dict = getDictionary(locale)
 
