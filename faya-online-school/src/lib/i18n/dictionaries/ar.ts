@@ -1370,6 +1370,17 @@ const ar: typeof en = {
     skipReportTitle: "الطلاب المتجاوزون",
     skipAllBilled: "جميع الرسوم مُصدرة مسبقاً",
     saved: "تم الحفظ",
+    // S5: قائمة انتظار الاعتماد (finance:approve) ومسار الفاتورة ذات الخصم.
+    tabApprovals: "بانتظار الاعتماد",
+    approvalsEmpty: "لا يوجد شيء بانتظار الاعتماد",
+    waitingSign: "بانتظار الاعتماد",
+    discountReason: "سبب الخصم",
+    discountReasonHint: "الفاتورة ذات الخصم تُحفظ كمسودة وتبقى بانتظار اعتماد شخص آخر.",
+    discountReasonRequired: "الخصم يحتاج سببًا للاعتماد",
+    approveInvoice: "اعتماد الفاتورة",
+    rejectInvoice: "رفض الفاتورة",
+    invoiceWaiting: "أُنشئت الفاتورة — بانتظار الاعتماد",
+    approvalsDiscount: "الخصم",
   },
   notifyCenter: {
     title: "مركز الإشعارات",

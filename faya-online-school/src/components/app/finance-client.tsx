@@ -5,7 +5,7 @@ import { Plus, Trash2, Wallet, Receipt, Landmark, Wand2, Pencil, Check, X, Bankn
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
@@ -42,6 +42,8 @@ interface InvoiceRow {
   status: string
   subtotal: number
   discount: number
+  // S5: why the discount waits for approval — shown on the waiting list.
+  discountReason: string | null
   total: number
   paid: number
   balance: number
@@ -141,11 +143,14 @@ export function FinanceClient({
   academicYears,
   gradeLevels,
   canManage,
+  canApprove,
 }: {
   students: StudentOption[]
   academicYears: AcademicYearOption[]
   gradeLevels: GradeLevelOption[]
   canManage: boolean
+  // S5: finance:approve — sees the waiting-for-approval list and its buttons.
+  canApprove: boolean
 }) {
   const t = useT()
   const f = t.finance
@@ -166,7 +171,7 @@ export function FinanceClient({
   const [feeDialog, setFeeDialog] = useState(false)
   const [feeForm, setFeeForm] = useState({ code: "", name: "", nameAr: "", amount: 0, frequency: "ANNUAL" })
   const [invoiceDialog, setInvoiceDialog] = useState(false)
-  const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+  const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, discountReason: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
   const [payDialog, setPayDialog] = useState<InvoiceRow | null>(null)
   const [payForm, setPayForm] = useState({ amount: 0, method: "CASH", reference: "" })
   const [receipt, setReceipt] = useState<{ receiptNo: string; invoice: InvoiceRow; amount: number; method: string; paidAt: string } | null>(null)
@@ -191,6 +196,9 @@ export function FinanceClient({
   const [refundDialog, setRefundDialog] = useState(false)
   const [refundForm, setRefundForm] = useState({ paymentId: "", amount: 0, reason: "" })
   const [paymentOptions, setPaymentOptions] = useState<PaymentOption[]>([])
+  // S5: the waiting-for-approval lists, for finance:approve holders.
+  const [waitingInvoices, setWaitingInvoices] = useState<InvoiceRow[]>([])
+  const [pendingRefunds, setPendingRefunds] = useState<RefundRow[]>([])
 
   const loadAll = useCallback(
     async (page = 1) => {
@@ -212,13 +220,22 @@ export function FinanceClient({
         setInvMeta(inv.meta)
         setExpenses(ex)
         setRefunds(rf.items)
+        if (canApprove) {
+          // S5: what waits for a decision — DRAFT invoices and PENDING refunds.
+          const [wi, pr] = await Promise.all([
+            apiRequest<{ items: InvoiceRow[] }>("/api/v1/finance?status=DRAFT&pageSize=100"),
+            apiRequest<{ items: RefundRow[] }>("/api/v1/finance/refunds?status=PENDING"),
+          ])
+          setWaitingInvoices(wi.items)
+          setPendingRefunds(pr.items)
+        }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
       } finally {
         setLoading(false)
       }
     },
-    [invSearch, invStatus, t]
+    [invSearch, invStatus, t, canApprove]
   )
 
   useEffect(() => {
@@ -257,20 +274,26 @@ export function FinanceClient({
     })
   }
 
-  async function createInvoice(e: React.FormEvent) {
-    e.preventDefault()
+  async function createInvoice(ev: React.FormEvent) {
+    ev.preventDefault()
     if (invForm.items.every((i) => !i.description)) {
       toast.error(f.noItems)
+      return
+    }
+    // S5: a discount waits for another person's approval and needs a reason.
+    const discount = Number(invForm.discount) || 0
+    if (discount > 0 && !invForm.discountReason.trim()) {
+      toast.error(e.discountReasonRequired)
       return
     }
     setSaving(true)
     try {
       const items = invForm.items.filter((i) => i.description && i.unitAmount > 0)
-      await apiRequest("/api/v1/finance?kind=invoice", {
+      const created = await apiRequest<{ status?: string }>("/api/v1/finance?kind=invoice", {
         method: "POST",
-        body: JSON.stringify({ ...invForm, items, discount: Number(invForm.discount) || 0 }),
+        body: JSON.stringify({ ...invForm, items, discount, discountReason: invForm.discountReason.trim() }),
       })
-      toast.success(f.invoiceCreated)
+      toast.success(created?.status === "DRAFT" ? e.invoiceWaiting : f.invoiceCreated)
       setInvoiceDialog(false)
       loadAll()
     } catch (err) {
@@ -278,6 +301,30 @@ export function FinanceClient({
     } finally {
       setSaving(false)
     }
+  }
+
+  // S5: approve or reject a waiting (DRAFT) invoice — finance:approve only.
+  async function decideInvoice(inv: InvoiceRow, action: "APPROVE" | "REJECT") {
+    try {
+      await apiRequest(`/api/v1/finance/invoices/${inv.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action }),
+      })
+      toast.success(e.saved)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    }
+  }
+
+  function rejectInvoice(inv: InvoiceRow) {
+    confirm({
+      title: e.rejectInvoice,
+      description: inv.invoiceNo,
+      onConfirm: async () => {
+        await decideInvoice(inv, "REJECT")
+      },
+    })
   }
 
   async function recordPayment(e: React.FormEvent) {
@@ -598,6 +645,7 @@ export function FinanceClient({
       <Tabs defaultValue="invoices">
         <TabsList>
           <TabsTrigger value="invoices">{f.invoices}</TabsTrigger>
+          {canApprove && <TabsTrigger value="approvals">{e.tabApprovals}</TabsTrigger>}
           <TabsTrigger value="fees">{f.fees}</TabsTrigger>
           <TabsTrigger value="expenses">{f.expenses}</TabsTrigger>
           <TabsTrigger value="structures">{e.tabStructures}</TabsTrigger>
@@ -610,7 +658,7 @@ export function FinanceClient({
             {canManage && (
               <Button
                 onClick={() => {
-                  setInvForm({ studentId: "", dueDate: "", discount: 0, items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+                  setInvForm({ studentId: "", dueDate: "", discount: 0, discountReason: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
                   setInvoiceDialog(true)
                 }}
               >
@@ -667,7 +715,13 @@ export function FinanceClient({
                   {
                     key: "status",
                     header: t.common.status,
-                    render: (r) => <Badge variant={INV_VARIANT[r.status] ?? "secondary"}>{STATUS_LABELS[r.status] ?? r.status}</Badge>,
+                    render: (r) => (
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge variant={INV_VARIANT[r.status] ?? "secondary"}>{STATUS_LABELS[r.status] ?? r.status}</Badge>
+                        {/* S5: the "waiting for approval" sign on a discounted draft. */}
+                        {r.status === "DRAFT" && <Badge variant="warning">{e.waitingSign}</Badge>}
+                      </div>
+                    ),
                   },
                   {
                     key: "actions",
@@ -675,7 +729,8 @@ export function FinanceClient({
                     className: "w-28",
                     render: (r) => (
                       <div className="flex flex-col items-start gap-1">
-                        {canManage && r.balance > 0 ? (
+                        {/* S5: a DRAFT takes no payment — no pay button on one. */}
+                        {canManage && r.balance > 0 && r.status !== "DRAFT" ? (
                           <Button
                             size="sm"
                             variant="outline"
@@ -706,6 +761,73 @@ export function FinanceClient({
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ------------------------------- S5: waiting for approval (finance:approve) */}
+        {canApprove && (
+          <TabsContent value="approvals" className="space-y-3">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">{e.tabApprovals}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium">{f.invoices}</p>
+                  {waitingInvoices.length === 0 && <p className="text-muted-foreground text-sm">{e.approvalsEmpty}</p>}
+                  <div className="space-y-2">
+                    {waitingInvoices.map((inv) => (
+                      <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                        <div>
+                          <span className="font-mono text-xs" dir="ltr">{inv.invoiceNo}</span>
+                          <div className="text-muted-foreground text-xs">
+                            {locale === "ar" && inv.studentNameAr ? inv.studentNameAr : inv.studentName} · {formatMoney(inv.subtotal, locale)}
+                          </div>
+                          {inv.discountReason && <div className="text-muted-foreground mt-0.5 max-w-72 truncate text-xs" title={inv.discountReason}>{inv.discountReason}</div>}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{formatMoney(inv.total, locale)}</span>
+                          <span className="text-muted-foreground text-xs">{e.approvalsDiscount}: {formatMoney(inv.discount, locale)}</span>
+                          <Badge variant="secondary">{e.waitingSign}</Badge>
+                          <Button size="sm" variant="outline" onClick={() => decideInvoice(inv, "APPROVE")}>
+                            <Check className="size-3.5" /> {e.approveInvoice}
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectInvoice(inv)}>
+                            <X className="size-3.5" /> {e.rejectInvoice}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium">{e.tabRefunds}</p>
+                  {pendingRefunds.length === 0 && <p className="text-muted-foreground text-sm">{e.approvalsEmpty}</p>}
+                  <div className="space-y-2">
+                    {pendingRefunds.map((r) => (
+                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                        <div>
+                          <span className="font-mono text-xs" dir="ltr">{r.payment.receiptNo}</span>
+                          <div className="text-muted-foreground text-xs">
+                            {locale === "ar" && r.payment.studentNameAr ? r.payment.studentNameAr : r.payment.studentName} · {formatMoney(r.amount, locale)}
+                          </div>
+                          <div className="text-muted-foreground mt-0.5 max-w-72 truncate text-xs" title={r.reason}>{r.reason}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant={REFUND_VARIANT[r.status] ?? "secondary"}>{r.status}</Badge>
+                          <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
+                            <Check className="size-3.5" /> {e.approveRefund}
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
+                            <X className="size-3.5" /> {e.rejectRefund}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
 
         {/* ----------------------------------------------- fee types */}
         <TabsContent value="fees" className="space-y-3">
@@ -971,23 +1093,25 @@ export function FinanceClient({
                           )}
                         </td>
                         <td className="px-3 py-2.5">
-                          {canManage && (
+                          {/* S5: buttons only for the person who may use them —
+                              the server refuses the others anyway. Approve and
+                              reject need finance:approve; marking an approved
+                              refund as paid stays a finance:manage action. */}
+                          {r.status === "PENDING" && canApprove && (
                             <div className="flex flex-wrap gap-1">
-                              {r.status === "PENDING" && (
-                                <>
-                                  <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
-                                    <Check className="size-3.5" /> {e.approveRefund}
-                                  </Button>
-                                  <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
-                                    <X className="size-3.5" /> {e.rejectRefund}
-                                  </Button>
-                                </>
-                              )}
-                              {r.status === "APPROVED" && (
-                                <Button size="sm" variant="outline" onClick={() => decideRefund(r, "PAID")}>
-                                  <Banknote className="size-3.5" /> {e.markPaid}
-                                </Button>
-                              )}
+                              <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
+                                <Check className="size-3.5" /> {e.approveRefund}
+                              </Button>
+                              <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
+                                <X className="size-3.5" /> {e.rejectRefund}
+                              </Button>
+                            </div>
+                          )}
+                          {r.status === "APPROVED" && canManage && (
+                            <div className="flex flex-wrap gap-1">
+                              <Button size="sm" variant="outline" onClick={() => decideRefund(r, "PAID")}>
+                                <Banknote className="size-3.5" /> {e.markPaid}
+                              </Button>
                             </div>
                           )}
                         </td>
@@ -1137,6 +1261,18 @@ export function FinanceClient({
             <div className="space-y-1.5">
               <Label>{f.discount}</Label>
               <Input type="number" min={0} dir="ltr" value={invForm.discount} onChange={(e) => setInvForm({ ...invForm, discount: Number(e.target.value) })} />
+              {/* S5: a discounted invoice waits for another person's approval. */}
+              {invForm.discount > 0 && (
+                <>
+                  <p className="text-muted-foreground text-xs">{e.discountReasonHint}</p>
+                  <Input
+                    required
+                    placeholder={e.discountReason}
+                    value={invForm.discountReason}
+                    onChange={(e) => setInvForm({ ...invForm, discountReason: e.target.value })}
+                  />
+                </>
+              )}
             </div>
 
             <div className="bg-muted rounded-md px-3 py-2 text-sm">

@@ -32,6 +32,8 @@ export default async function FinancePage() {
       academicYears={academicYears}
       gradeLevels={gradeLevels}
       canManage={hasPermission(session.perms, "finance:manage")}
+      // S5: the waiting-for-approval list and its buttons need finance:approve.
+      canApprove={staffHasPermission(session.roles, "finance:approve")}
     />
   )
 }

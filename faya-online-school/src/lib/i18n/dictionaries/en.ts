@@ -1368,6 +1368,18 @@ const en = {
     skipReportTitle: "Skipped students",
     skipAllBilled: "All fees already billed",
     saved: "Saved",
+    // S5: the waiting-for-approval list (finance:approve) and the discounted
+    // invoice flow.
+    tabApprovals: "Waiting for approval",
+    approvalsEmpty: "Nothing is waiting for approval",
+    waitingSign: "Waiting for approval",
+    discountReason: "Discount reason",
+    discountReasonHint: "A discounted invoice is saved as a draft and waits for another person's approval.",
+    discountReasonRequired: "A discount needs a reason for the approver",
+    approveInvoice: "Approve invoice",
+    rejectInvoice: "Reject invoice",
+    invoiceWaiting: "Invoice created — waiting for approval",
+    approvalsDiscount: "Discount",
   },
   notifyCenter: {
     title: "Notification center",
