@@ -245,6 +245,10 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    backup: `npx tsx prisma/changes/2026-12-28-leaver-accounts.ts` (dry run — lists the
    accounts it would close, changes nothing), then with `--commit` to actually close the
    accounts of employees whose employment already ended. Safe to run twice.
+   The S3 repair adds no columns. After it, run once on an existing database:
+   `npx tsx prisma/changes/2026-12-28-health-officer.ts` — adds the HEALTH_OFFICER role and
+   the two health permissions from src/lib/rbac.ts (safe to run twice). The demo nurse
+   user exists only through `npm run seed` (demo data, never production).
    The S2 repair adds columns to StudentGuardian: on an existing database run
    `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.sqlite.sql --schema prisma/schema.prisma`
    (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.postgresql.sql --schema prisma/schema.prisma`

@@ -131,8 +131,11 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
         dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
         nationality: s.nationality ?? "",
         address: s.address ?? "",
-        bloodType: s.bloodType ?? "",
-        medicalNotes: s.medicalNotes ?? "",
+        // S3: bloodType/medicalNotes are not editable here — they live on the
+        // student page's health card (health:manage). The PUT no longer sends
+        // them, so editing a student can never empty the health card.
+        bloodType: "",
+        medicalNotes: "",
         status: (s.status as string) ?? "ACTIVE",
         classRoomId: s.currentClassRoomId ?? "",
         guardianName: "",
@@ -158,8 +161,6 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
             dateOfBirth: form.dateOfBirth,
             nationality: form.nationality,
             address: form.address,
-            bloodType: form.bloodType,
-            medicalNotes: form.medicalNotes,
             status: form.status,
             classRoomId: form.classRoomId,
           }),
@@ -348,10 +349,12 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
               <Label htmlFor="nationality">{t.students.nationality}</Label>
               <Input id="nationality" value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="blood">{t.students.bloodType}</Label>
-              <Input id="blood" dir="ltr" maxLength={5} value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })} />
-            </div>
+            {!editingId && (
+              <div className="space-y-1.5">
+                <Label htmlFor="blood">{t.students.bloodType}</Label>
+                <Input id="blood" dir="ltr" maxLength={5} value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })} />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="class">{t.students.classLabel}</Label>
               <Select value={form.classRoomId || "none"} onValueChange={(v) => setForm({ ...form, classRoomId: v === "none" ? "" : v })}>
@@ -399,7 +402,7 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
                 </div>
               </>
             )}
-            {can.update && (
+            {!editingId && can.update && (
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="medical">{t.students.medical}</Label>
                 <Textarea id="medical" rows={2} value={form.medicalNotes} onChange={(e) => setForm({ ...form, medicalNotes: e.target.value })} />

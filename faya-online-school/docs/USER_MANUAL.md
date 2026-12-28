@@ -92,6 +92,7 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | admission@faya.school | Admission Officer | Enrollment pipeline and student creation |
 | hr@faya.school | HR Manager | Staff records |
 | librarian@faya.school | Librarian | Staff-level access (library module planned) |
+| nurse@faya.school | Health Officer / School Nurse | Student health card (blood type, medical notes) |
 | itsupport@faya.school | IT Support | Users, roles, audit log, monitoring |
 
 > **Warning — demo credentials only.** These accounts exist for the preview environment.
@@ -121,6 +122,7 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | Admission Officer | New students and the enrollment pipeline |
 | HR Manager | Staff records |
 | IT Support | Users, roles, audit log, technical support |
+| Health Officer | The students' health card: blood type and medical notes (read + edit) |
 | Student / Parent | Own portal only (see Sections 4.13 and 4.14) |
 
 ---
@@ -165,8 +167,11 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   students. Deleting (deactivation) is restricted and is audit-logged.
 - Roles: Administrators, Principal, Academic Manager, and Admission Officer manage; Teachers
   view students in their assigned classes.
-- Restricted fields: medical notes are visible only to roles with special permission and are
-  never included in CSV exports.
+- Health card: blood type and medical notes moved to their own card on the student page.
+  Only the Health Officer and the Super Administrator can open it (permissions `health:read`
+  and `health:manage`); every open is recorded in the audit log. They are never included in
+  CSV exports, and saving the student's other data can never empty them. An admission
+  officer may type them once when registering a student and cannot read them back.
 
 ### 4.3 Guardians (أولياء الأمور)
 
@@ -216,6 +221,9 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   deactivate accounts.
 - Permissions model: permissions use `module:action` keys (for example `students:create`) and
   are attached to roles. A user with multiple roles receives the union of their permissions.
+  New with the health repair: `health:read` and `health:manage` belong only to the
+  Health Officer role and the Super Administrator. A school administrator can assign the
+  Health Officer role without holding those permissions themselves (they never see the data).
 - Roles: School Administrator manages; IT Support manages accounts and reviews the audit log;
   Super Administrator controls platform-wide settings.
 

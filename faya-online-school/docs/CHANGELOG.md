@@ -2,6 +2,32 @@
 
 ## [Unreleased] — Fix list
 
+- **S3 — health data is for the health officer only (branch
+  `safety/s3-health`, stacked on S2, 2026-12-28):** every teacher, librarian
+  and accountant could read the blood type from GET students/[id], and the
+  medical note was open to everyone with students:update, with no record of
+  who looked. New permissions `health:read` / `health:manage` and a new
+  HEALTH_OFFICER role ("Health Officer / School Nurse" /
+  "مسؤول الصحة / الممرض المدرسي") holding exactly dashboard:read,
+  students:read, health:read, health:manage — rbac.ts + seed (demo user
+  nurse@faya.school, demo data only) + prisma/changes/
+  2026-12-28-health-officer.ts (adds role and permissions to an existing
+  database, safe to run twice — verified on a copy of a database built from
+  e3f76dc). canGrantRole gained a clear exception: a school administrator can
+  hand this role to someone without holding the two health permissions
+  themselves — the only two permissions with that exception. bloodType and
+  medicalNotes left GET students/[id], the students list, the edit form and
+  the general PUT (saving other data can never empty them); they move to
+  their own card on the student page with their own route
+  GET/PUT students/[id]/health — GET needs health:read and writes an audit
+  line (who, when, which student, never the content), PUT needs
+  health:manage. An admission officer may still type them once at
+  registration and cannot read them back. Exports and prints never carried
+  them (verified by search). Tests: tests/health-access.test.ts (6, four
+  fail on e3f76dc — the blood type reaches TEACHER/LIBRARIAN/ACCOUNTANT) and
+  tests/health-card.test.ts (4, route-only). e2e health-card.spec.ts walks
+  the card at 360 px in English and Arabic (chromium) and proves a school
+  administrator sees no card at all.
 - **S2 — the school can block a guardian, and it works everywhere (branch
   `safety/s2-blocked-guardian`, stacked on S1, 2026-12-28):** custody (SOLE /
   JOINT / NONE) was only a note — a guardian with NONE still read the child.

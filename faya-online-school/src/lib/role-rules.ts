@@ -8,12 +8,24 @@ type Actor = { sub: string; roles: string[] }
 
 export const SUPER_ADMIN = "SUPER_ADMIN"
 
+/**
+ * S3: a school administrator must be able to hand the health role to someone
+ * without seeing the data themselves. These two permissions are the ONLY ones
+ * an actor may grant without holding them — every other gap still refuses the
+ * grant (nobody hands out a role that can do more than they can, except here,
+ * on purpose, for the health card).
+ */
+const GRANT_WITHOUT_HOLDING = new Set(["health:read", "health:manage"])
+
 /** True when the actor holds every permission the role gives. */
 export function canGrantRole(actorRoles: string[], roleKey: string): boolean {
   if (actorRoles.includes(SUPER_ADMIN)) return true
   if (roleKey === SUPER_ADMIN) return false
   const own = resolveRolePerms(actorRoles)
-  return resolveRolePerms([roleKey]).every((permission) => hasPermission(own, permission))
+  const missing = resolveRolePerms([roleKey]).filter(
+    (permission) => !GRANT_WITHOUT_HOLDING.has(permission) && !hasPermission(own, permission)
+  )
+  return missing.length === 0
 }
 
 /** Reason this account may not be edited by the actor, or null. */

@@ -7,11 +7,12 @@ import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
 import { staffHasPermission } from "@/lib/student-access"
-import { formatDate, formatMoney, toDateString } from "@/lib/utils"
+import { formatDate, formatMoney } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GuardiansPanel } from "@/components/app/guardians-panel"
+import { HealthCard } from "@/components/app/health-card"
 import { InviteButton } from "@/components/app/invite-button"
 import { canInvite } from "@/lib/invitations"
 import { DocumentsPanel, DisciplinePanel, StatusActions } from "@/components/app/student-documents-discipline"
@@ -47,7 +48,6 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
   })
   if (!student) notFound()
 
-  const canSeeMedical = hasPermission(session.perms, "students:update")
   const canManageStatus = hasPermission(session.perms, "students:update")
   const canManageDocs = hasPermission(session.perms, "documents:manage")
   const canManageDiscipline = hasPermission(session.perms, "discipline:manage")
@@ -92,15 +92,23 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             <Info label={t.classLabel} value={student.currentClass ? (locale === "ar" ? student.currentClass.nameAr : student.currentClass.name) : "—"} />
             <Info label={t.nationality} value={student.nationality ?? "—"} />
             <Info label={t.enrollDate} value={student.enrolledAt ? formatDate(student.enrolledAt, locale) : "—"} />
-            <Info label={t.bloodType} value={student.bloodType ?? "—"} />
-            {canSeeMedical && (
-              <div className="col-span-2">
-                <Info label={t.medical} value={student.medicalNotes ?? "—"} />
-                <p className="text-muted-foreground mt-1 text-xs">{t.medicalHint}</p>
-              </div>
-            )}
           </CardContent>
         </Card>
+
+        {hasPermission(session.perms, "health:read") && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{t.healthCard}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <HealthCard
+                studentId={student.id}
+                canRead
+                canManage={hasPermission(session.perms, "health:manage")}
+              />
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

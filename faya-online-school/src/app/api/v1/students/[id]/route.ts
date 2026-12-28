@@ -6,6 +6,10 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { hasPermission } from "@/lib/rbac"
 import { canReadStudent, studentAccess } from "@/lib/student-access"
 
+// S3: bloodType and medicalNotes live ONLY on the health card route
+// (students/[id]/health, health:read/manage, audit-logged). They never leave
+// the server through this route any more — not even for privileged roles.
+
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
@@ -13,8 +17,6 @@ const updateSchema = z.object({
   dateOfBirth: z.string().optional(),
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
   address: z.string().trim().max(200).optional().or(z.literal("")),
-  bloodType: z.string().trim().max(5).optional().or(z.literal("")),
-  medicalNotes: z.string().trim().max(500).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN", "TRANSFERRED"]).optional(),
   classRoomId: z.string().optional().or(z.literal("")),
 })
@@ -39,17 +41,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     // Parents may only view their own children
     if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
 
-    // Restricted medical data: only for privileged roles
-    const canSeeMedical = hasPermission(g.session.perms, "students:update")
-    const { medicalNotes, ...rest } = student
-
     // S2: every guardian:read viewer sees THAT a guardian is blocked; only
     // guardians:manage sees the reason. Custody stays informational.
     const canManageGuardians = hasPermission(g.session.perms, "guardians:manage")
 
+    // S3: the health fields are stripped before the answer leaves the server.
+    const rest: Record<string, unknown> = { ...student }
+    delete rest.bloodType
+    delete rest.medicalNotes
+
     return ok({
       ...rest,
-      medicalNotes: canSeeMedical ? medicalNotes : null,
       guardians: student.guardians.map((sg) => ({
         id: sg.id,
         guardianId: sg.guardianId,
@@ -85,8 +87,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (body.dateOfBirth) data.dateOfBirth = new Date(body.dateOfBirth)
     if (body.nationality !== undefined) data.nationality = body.nationality || null
     if (body.address !== undefined) data.address = body.address || null
-    if (body.bloodType !== undefined) data.bloodType = body.bloodType || null
-    if (body.medicalNotes !== undefined) data.medicalNotes = body.medicalNotes || null
+    // S3: bloodType and medicalNotes are NOT writable here — they live on the
+    // health card route only, so saving the student's other data can never
+    // empty them.
     if (body.status !== undefined) data.status = body.status
 
     if (body.classRoomId !== undefined && body.classRoomId !== existing.currentClassRoomId) {

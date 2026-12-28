@@ -251,12 +251,24 @@ The platform is multi-school from day one (per the plan recommendation).
 
 ### 7.2 Restricted Medical Fields
 
-- Student medical notes and condition fields are stored in dedicated restricted columns and
-  are returned **only** to roles granted `students:medical:read` (School Administrator and
-  Super Administrator by default).
-- Medical fields are excluded from general CSV exports, from teacher and accountant payloads,
-  and from audit log diffs (only "medical record updated" events are logged, without content).
-- Parents do not see medical fields in 0.1.0; selective disclosure is planned.
+- S3 (2026-12-28, branch `safety/s3-health`): blood type and medical notes live behind
+  their own route, `GET/PUT /api/v1/students/[id]/health`. They leave the server **only**
+  for holders of `health:read` — by default exactly the HEALTH_OFFICER role ("Health
+  Officer / School Nurse" / "مسؤول الصحة / الممرض المدرسي") and the Super Administrator.
+  Writing needs `health:manage`.
+- **Every open of a health card is audit-logged** (action READ on entity StudentHealth)
+  with who, when and which student — never the content. Writes are audit-logged the same
+  way.
+- Health fields are excluded from the student list, GET students/[id], CSV exports and
+  print pages; they left the general edit form, so saving a student's other data can never
+  empty them. An admission officer may type them once at registration (write-only) and
+  cannot read them back.
+- A school administrator can grant the HEALTH_OFFICER role without holding the health
+  permissions themselves (the only two permissions with this exception, in
+  src/lib/role-rules.ts).
+- `prisma/changes/2026-12-28-health-officer.ts` adds the role and the two permissions to an
+  existing database (safe to run twice). Parents do not see medical fields; selective
+  disclosure is planned.
 
 - S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
   guardian from one child (`StudentGuardian.accessBlocked`; the gate is

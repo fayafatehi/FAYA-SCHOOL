@@ -35,6 +35,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "admissions:read", name: "View admissions", nameAr: "عرض الطلبات التسجيل", category: "students" },
   { key: "admissions:manage", name: "Manage admissions", nameAr: "إدارة الطلبات التسجيل", category: "students" },
   { key: "documents:manage", name: "Manage student documents", nameAr: "إدارة مستندات الطلاب", category: "students" },
+  { key: "health:read", name: "View student health data", nameAr: "عرض البيانات الصحية للطالب", category: "students" },
+  { key: "health:manage", name: "Manage student health data", nameAr: "إدارة البيانات الصحية للطالب", category: "students" },
   { key: "discipline:read", name: "View discipline records", nameAr: "عرض السجلات السلوكية", category: "students" },
   { key: "discipline:manage", name: "Manage discipline records", nameAr: "إدارة السجلات السلوكية", category: "students" },
 
@@ -119,6 +121,7 @@ export const ROLES: { key: string; name: string; nameAr: string; description: st
   { key: "ADMISSION_OFFICER", name: "Admission Officer", nameAr: "مسؤول القبول", description: "Applications and enrollment" },
   { key: "HR_MANAGER", name: "HR Manager", nameAr: "مدير الموارد البشرية", description: "Staff and payroll" },
   { key: "LIBRARIAN", name: "Librarian", nameAr: "أمين المكتبة", description: "Books and library operations" },
+  { key: "HEALTH_OFFICER", name: "Health Officer / School Nurse", nameAr: "مسؤول الصحة / الممرض المدرسي", description: "Student health card: blood type and medical notes" },
   { key: "IT_SUPPORT", name: "IT Support", nameAr: "الدعم الفني", description: "Users, permissions, monitoring" },
 ]
 
@@ -212,6 +215,10 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   LIBRARIAN: [
     "dashboard:read",
     "students:read", "library:read", "library:manage", "reports:read", "announcements:read",
+  ],
+  HEALTH_OFFICER: [
+    "dashboard:read",
+    "students:read", "health:read", "health:manage",
   ],
   IT_SUPPORT: [
     "dashboard:read",
