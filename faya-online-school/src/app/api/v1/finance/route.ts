@@ -5,7 +5,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
-import { nextReference } from "@/lib/seq"
+import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const feeTypeSchema = z.object({
@@ -245,7 +245,7 @@ export async function POST(req: Request) {
     type PaymentOutcome =
       | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string }
       | { ok: false; code: string; message: string; status: number }
-    const result = await nextReference(async (): Promise<PaymentOutcome> => {
+    const result = await undoable(() => nextReference(async (): Promise<PaymentOutcome> => {
       return db.$transaction(async (tx): Promise<PaymentOutcome> => {
         const invoice = await tx.invoice.findUnique({ where: { id: body.invoiceId } })
         if (!invoice) return { ok: false, code: "NOT_FOUND", message: "Invoice not found", status: 404 }
@@ -283,11 +283,12 @@ export async function POST(req: Request) {
           data: { paid: newPaid, status },
         })
         if (moved.count === 0) {
-          return { ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 }
+          // Thrown, not returned: the receipt created above must be undone.
+          throw new RolledBack<PaymentOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 })
         }
         return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId }
       })
-    })
+    }))
 
     if (!result.ok) return fail(result.code, result.message, result.status)
 

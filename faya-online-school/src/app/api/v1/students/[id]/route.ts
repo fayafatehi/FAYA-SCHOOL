@@ -112,7 +112,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         },
       ]
     }
-    if (fields.invoices) out.invoices = student.invoices
+    // A family never sees an invoice that still waits for approval (S5c).
+    if (fields.invoices) out.invoices = student.invoices.filter((i) => fields.draftInvoices || i.status !== "DRAFT")
 
     return ok(out)
   })

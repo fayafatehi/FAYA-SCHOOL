@@ -12,7 +12,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { sendInApp } from "@/lib/notify"
-import { nextReference } from "@/lib/seq"
+import { nextReference, RolledBack, undoable } from "@/lib/seq"
 
 type ConfirmOutcome =
   | { ok: true; paymentId: string; receiptNo: string; invoiceStatus: string }
@@ -36,7 +36,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     })
     if (!intent) return fail("NOT_FOUND", "Payment intent not found", 404)
 
-    const result = await nextReference(async (): Promise<ConfirmOutcome> => {
+    const result = await undoable(() => nextReference(async (): Promise<ConfirmOutcome> => {
       return db.$transaction(async (tx): Promise<ConfirmOutcome> => {
         // The state is read again inside the transaction: only an intent still
         // awaiting confirmation, on an invoice that can still take the money.
@@ -93,7 +93,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           data: { paid: newPaid, status: invoiceStatus },
         })
         if (moved.count === 0) {
-          return { ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Refresh and try again.", status: 409 }
+          // Thrown, not returned: the receipt created above must be undone.
+          throw new RolledBack<ConfirmOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Refresh and try again.", status: 409 })
         }
 
         // Close the intent only if it is still awaiting confirmation; on a
@@ -103,7 +104,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           data: { status: "COMPLETED", completedAt: new Date() },
         })
         if (closed.count === 0) {
-          return { ok: false, code: "ALREADY_CONFIRMED", message: "This payment request was already confirmed — nothing was booked twice.", status: 409 }
+          throw new RolledBack<ConfirmOutcome>({ ok: false, code: "ALREADY_CONFIRMED", message: "This payment request was already confirmed — nothing was booked twice.", status: 409 })
         }
 
         // Keep the receipt link in gatewayPayload so the intents list can offer
@@ -127,7 +128,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
         return { ok: true, paymentId: payment.id, receiptNo, invoiceStatus }
       })
-    })
+    }))
 
     if (!result.ok) return fail(result.code, result.message, result.status, result.details)
 

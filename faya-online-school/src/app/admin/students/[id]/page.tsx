@@ -55,8 +55,12 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
 
   const canManageStatus = staffHasPermission(session.roles, "students:update")
   const canManageDiscipline = staffHasPermission(session.roles, "discipline:read")
-  const invoiceTotal = student.invoices.reduce((s, i) => s + i.total, 0)
-  const outstanding = student.invoices.reduce((s, i) => s + (i.total - i.paid), 0)
+  // A waiting (DRAFT) invoice is shown to finance staff only, and neither it
+  // nor a cancelled one is money that somebody owes (S5c).
+  const shownInvoices = student.invoices.filter((i) => fields.draftInvoices || i.status !== "DRAFT")
+  const owed = student.invoices.filter((i) => i.status !== "DRAFT" && i.status !== "CANCELLED")
+  const invoiceTotal = owed.reduce((s, i) => s + i.total, 0)
+  const outstanding = owed.reduce((s, i) => s + (i.total - i.paid), 0)
 
   return (
     <div className="space-y-6">
@@ -197,8 +201,8 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {student.invoices.length === 0 && <p className="text-muted-foreground text-sm">{dict.common.noResults}</p>}
-              {student.invoices.map((inv) => (
+              {shownInvoices.length === 0 && <p className="text-muted-foreground text-sm">{dict.common.noResults}</p>}
+              {shownInvoices.map((inv) => (
                 <div key={inv.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
                   <div>
                     <span className="font-mono text-xs" dir="ltr">
@@ -221,7 +225,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
           </Card>
         )}
 
-        {fields.documents && <DocumentsPanel studentId={student.id} canManage={fields.documents} />}
+        {fields.documents && <DocumentsPanel studentId={student.id} canManage={staffHasPermission(session.roles, "documents:manage")} />}
         {canManageDiscipline && <DisciplinePanel studentId={student.id} canManage={staffHasPermission(session.roles, "discipline:manage")} />}
       </div>
     </div>

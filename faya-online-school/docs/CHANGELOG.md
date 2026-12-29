@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **S7 — last fixes from the review of S5 and S6 (branch
+  `safety/s7-last-fixes`, stacked on S6, 2026-12-29):** (1) on PostgreSQL a
+  click that lost the race at the last step answered "nothing was booked
+  twice" but left a second receipt in the database: the refusal was returned
+  inside the transaction, and Prisma commits a transaction that returns. Both
+  payment routes now throw `RolledBack` (src/lib/seq.ts), so nothing stays
+  behind. (2) A family no longer gets an invoice that still waits for approval
+  in GET students/[id]. (3) The student page counts neither waiting nor
+  cancelled invoices as owed, and shows the document buttons only for
+  documents:manage. (4) On the admin home page the list of students at risk
+  follows the staff roles, so an accountant who is also a parent no longer
+  gets the whole school. Tests: tests/last-fixes-s7.test.ts (8, seven fail on
+  S6). No schema change, no new package.
+
 - **S6 — nine corrections to S1–S4 (branch `safety/s6-corrections`, stacked on
   S5, 2026-12-29):**
   - **1. The admin student page decides before it reads.** The page read the

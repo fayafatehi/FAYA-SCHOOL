@@ -43,6 +43,8 @@ export interface StudentFieldAccess {
   guardiansFull: boolean
   guardianContact: boolean
   invoices: boolean
+  /** An invoice still waiting for approval (DRAFT) — finance staff only, never the family. */
+  draftInvoices: boolean
   blockedReason: boolean
   documents: boolean
 }
@@ -62,7 +64,7 @@ export async function studentFieldAccess(viewer: { sub: string; roles: string[] 
   const documents = canRead ? canReadStudent(await documentsAccess(viewer), studentId) : false
 
   if (!canRead) {
-    return { canRead, base: false, birth: false, details: false, notes: false, leaving: false, guardiansFull: false, guardianContact: false, invoices: false, blockedReason: false, documents }
+    return { canRead, base: false, birth: false, details: false, notes: false, leaving: false, guardiansFull: false, guardianContact: false, invoices: false, draftInvoices: false, blockedReason: false, documents }
   }
 
   return {
@@ -77,6 +79,7 @@ export async function studentFieldAccess(viewer: { sub: string; roles: string[] 
     // it had — a PARENT for their own child (a STUDENT never saw it).
     guardianContact: staffHasPermission(viewer.roles, "finance:read") || (isOwnChild && viewer.roles.includes("PARENT")),
     invoices: staffHasPermission(viewer.roles, "finance:read") || isOwnChild,
+    draftInvoices: staffHasPermission(viewer.roles, "finance:read"),
     blockedReason: staffHasPermission(viewer.roles, "guardians:manage"),
     documents,
   }
