@@ -936,6 +936,8 @@ const en = {
     empty: "Nothing to practise right now",
     emptyHint: "Questions come back on their repeat day (1, 3, then 7 days), and new practice questions appear here as teachers add them.",
     score: "Score: {earned} / {total} points",
+    difficultyHint: "Tuned to your practice results — starting with {level}.",
+    difficultyLevel: { EASY: "easier questions", MEDIUM: "middle-difficulty questions", HARD: "harder questions" },
     correct: "Correct!",
     incorrect: "Incorrect — correct answer: {answer}",
     error: "Something went wrong. Please try again.",
