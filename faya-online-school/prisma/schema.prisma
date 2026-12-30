@@ -1500,11 +1500,31 @@ model Vehicle {
   driverName  String?
   driverPhone String?
   isActive    Boolean @default(true)
+  // FUT-10: the GPS device's secret, set through the rotate endpoint; a
+  // device posts pings with it and no session.
+  deviceKey   String? @unique
 
-  school School           @relation(fields: [schoolId], references: [id])
+  school School                @relation(fields: [schoolId], references: [id])
   routes TransportRoute[]
+  pings  VehicleLocationPing[]
 
   @@index([schoolId])
+}
+
+model VehicleLocationPing {
+  id         String   @id @default(cuid())
+  vehicleId  String
+  lat        Float
+  lng        Float
+  speedKmh   Float?
+  headingDeg Float?
+  recordedAt DateTime
+  receivedAt DateTime @default(now())
+  source     String   @default("DEVICE")
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, recordedAt])
 }
 
 model TransportRoute {

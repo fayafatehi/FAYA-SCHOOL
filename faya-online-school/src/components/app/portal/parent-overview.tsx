@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
 import { AchievementsCards } from "@/components/app/portal/achievements-cards"
+import { FamilyTransportCard } from "@/components/app/portal/family-transport-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { formatDate } from "@/lib/utils"
 import {
@@ -181,6 +182,9 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
 
       {/* FUT-09: badge shelf + digital portfolio per child */}
       <AchievementsCards />
+
+      {/* FUT-10: where is my child's bus */}
+      <FamilyTransportCard />
 
       <AppointmentRequestDialog
         open={appointmentFor !== null}
