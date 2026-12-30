@@ -921,6 +921,17 @@ const ar: typeof en = {
     empty: "لا يوجد نقل مدرسي",
     emptyHint: "لا يوجد خط باص لهذا الطالب بعد.",
   },
+  transportSignatures: {
+    title: "تواقيع التسليم والاستلام",
+    subtitle: "توقيع عند صعود الطالب الحافلة أو تسليمه لولي الأمر — من جهاز السائق.",
+    pickup: "استلام",
+    dropoff: "تسليم",
+    signedBy: "وقّع",
+    signatureAlt: "توقيع التسليم",
+    refresh: "تحديث",
+    requestError: "تعذر تحميل التواقيع — حاول مرة أخرى.",
+    empty: "لا توجد تواقيع تسليم بعد",
+  },
   studyCoach: {
     title: "مرشد الدراسة",
     empty: "لا توجد ملاحظات",

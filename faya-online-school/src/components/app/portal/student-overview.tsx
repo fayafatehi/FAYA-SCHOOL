@@ -11,6 +11,7 @@ import { StudyChatCard } from "@/components/app/portal/study-chat-card"
 import { PracticeQuizCard } from "@/components/app/portal/practice-quiz-card"
 import { AchievementsCards } from "@/components/app/portal/achievements-cards"
 import { FamilyTransportCard } from "@/components/app/portal/family-transport-card"
+import { FamilyHandoverCard } from "@/components/app/portal/family-handover-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import {
   DateText,
@@ -135,6 +136,9 @@ export function StudentOverview({
 
       {/* FUT-10: where is my bus */}
       <FamilyTransportCard />
+
+      {/* FUT-10 batch 2: my signed handover records */}
+      <FamilyHandoverCard />
 
       {/* stat cards */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

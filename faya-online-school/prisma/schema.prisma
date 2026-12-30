@@ -56,6 +56,7 @@ model School {
   lessonPlans        LessonPlan[]
   books              Book[]
   vehicles           Vehicle[]
+  handoverSignatures TransportHandoverSignature[]
   routes             TransportRoute[]
   payrollRuns        PayrollRun[]
   questionBanks      QuestionBank[]
@@ -461,6 +462,7 @@ permissionRequests   PermissionRequest[]
   badges               StudentBadge[]
   portfolioItems       PortfolioItem[]
   practiceAttempts     PracticeQuizAttempt[]
+  handoverSignatures   TransportHandoverSignature[]
 
   @@index([schoolId])
   @@index([status])
@@ -1507,6 +1509,7 @@ model Vehicle {
   school School                @relation(fields: [schoolId], references: [id])
   routes TransportRoute[]
   pings  VehicleLocationPing[]
+  handoverSignatures TransportHandoverSignature[]
 
   @@index([schoolId])
 }
@@ -1538,8 +1541,37 @@ model TransportRoute {
   school   School             @relation(fields: [schoolId], references: [id])
   vehicle  Vehicle?           @relation(fields: [vehicleId], references: [id])
   students StudentTransport[]
+  handoverSignatures TransportHandoverSignature[]
 
   @@index([schoolId])
+}
+
+// FUT-10 batch 2: the handover signature — when the bus hands a student to
+// their guardian (DROPOFF) or takes them aboard (PICKUP), the responsible
+// adult signs on the driver's device. The image is kept verbatim; deleting
+// the vehicle is refused while signatures exist (they are the record).
+model TransportHandoverSignature {
+  id            String   @id @default(cuid())
+  schoolId      String
+  vehicleId     String
+  routeId       String
+  studentId     String
+  direction     String // "PICKUP" | "DROPOFF"
+  stopName      String?
+  signedByName  String
+  signatureData String
+  capturedAt    DateTime
+  receivedAt    DateTime @default(now())
+  source        String   @default("DEVICE")
+
+  school  School         @relation(fields: [schoolId], references: [id])
+  vehicle Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  route   TransportRoute @relation(fields: [routeId], references: [id])
+  student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, capturedAt])
+  @@index([studentId, capturedAt])
+  @@index([schoolId, capturedAt])
 }
 
 model StudentTransport {

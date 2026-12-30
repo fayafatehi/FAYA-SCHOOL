@@ -11,6 +11,7 @@
  * Run: npx tsx prisma/seed.ts
  */
 import { PrismaClient } from "@prisma/client"
+import { deflateSync } from "zlib"
 import bcrypt from "bcryptjs"
 import { DEMO_PASSWORD } from "../src/lib/demo"
 import { newJitsiRoomUrl } from "../src/lib/live"
@@ -47,6 +48,64 @@ const daysAhead = (n: number, h = 9) => {
   d.setDate(d.getDate() + n)
   d.setHours(h, 0, 0, 0)
   return d
+}
+
+// FUT-10 batch 2 demo: draw a small handover-signature PNG by hand (a white
+// canvas with a dark-blue squiggle, like a finger stroke on a pad) so the
+// demo signatures are a real PNG image, exactly what a driver's device
+// would post — not a placeholder.
+function demoSignaturePng(): string {
+  const W = 300
+  const H = 120
+  const px = Buffer.alloc(W * H * 4, 255) // RGBA, white
+  const ink = (x: number, y: number) => {
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      const i = ((y + dy) * W + (x + dx)) * 4
+      if (x + dx < W && y + dy < H) {
+        px[i] = 28
+        px[i + 1] = 52
+        px[i + 2] = 120
+        px[i + 3] = 255
+      }
+    }
+  }
+  // a looped squiggle, then an underline
+  for (let t = 0; t <= 1.001; t += 0.0015) {
+    ink(Math.round(28 + t * 210), Math.round(58 + Math.sin(t * 23) * 20 * Math.sin(t * 3.3) + Math.sin(t * 57) * 6))
+  }
+  for (let x = 28; x <= 250; x++) ink(x, 94)
+
+  const raw = Buffer.alloc(H * (1 + W * 4))
+  for (let y = 0; y < H; y++) {
+    raw[y * (1 + W * 4)] = 0 // filter: none
+    px.copy(raw, y * (1 + W * 4) + 1, y * W * 4, (y + 1) * W * 4)
+  }
+  const table = new Int32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    table[n] = c
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = 0xffffffff
+    for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(4)
+    head.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([head, body, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(W, 0)
+  ihdr.writeUInt32BE(H, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 6 // RGBA
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+  return `data:image/png;base64,${png.toString("base64")}`
 }
 
 const USERS: [string, string, string, string, string][] = [
@@ -1323,6 +1382,21 @@ async function main() {
         { vehicleId: vehicle.id, lat: 15.34120, lng: 44.19340, speedKmh: 34, headingDeg: 40, recordedAt: new Date(nowMs - 75_000) },
         { vehicleId: vehicle.id, lat: 15.34510, lng: 44.19690, speedKmh: 29, headingDeg: 55, recordedAt: new Date(nowMs - 35_000) },
         { vehicleId: vehicle.id, lat: 15.34860, lng: 44.20110, speedKmh: 24, headingDeg: 70, recordedAt: new Date(nowMs - 10_000) },
+      ],
+    })
+  }
+
+  // FUT-10 batch 2 demo: Route 1 has real handover signatures, so the
+  // signatures panel and the family card have something true to show — this
+  // morning's pickup and yesterday afternoon's drop-off. Route 2 has no
+  // device yet, so it honestly has none.
+  {
+    const png = demoSignaturePng()
+    const nowMs = Date.now()
+    await db.transportHandoverSignature.createMany({
+      data: [
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "PICKUP", stopName: "Hadda center", signedByName: "Khalid Mohammed", signatureData: png, capturedAt: new Date(nowMs - 95 * 60_000) },
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "DROPOFF", stopName: "Hadda center", signedByName: "Khalid Mohammed", signatureData: png, capturedAt: new Date(nowMs - 20 * 60 * 60_000) },
       ],
     })
   }

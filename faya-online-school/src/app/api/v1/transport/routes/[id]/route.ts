@@ -66,6 +66,11 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const studentCount = await db.studentTransport.count({ where: { routeId: id } })
     if (studentCount > 0) return fail("IN_USE", "Route has students assigned", 409)
 
+    // FUT-10: signatures are the record of a handover — a route they were
+    // captured on cannot quietly vanish.
+    const handoverCount = await db.transportHandoverSignature.count({ where: { routeId: id } })
+    if (handoverCount > 0) return fail("IN_USE", "Route has recorded handover signatures", 409)
+
     await db.transportRoute.delete({ where: { id } })
 
     await logAudit({

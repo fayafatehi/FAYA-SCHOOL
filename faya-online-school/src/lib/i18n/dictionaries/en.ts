@@ -921,6 +921,17 @@ const en = {
     empty: "No transport assignment",
     emptyHint: "This student has no bus route yet.",
   },
+  transportSignatures: {
+    title: "Handover signatures",
+    subtitle: "Signed when the bus takes a student aboard or hands them back — from the driver's device.",
+    pickup: "Pickup",
+    dropoff: "Drop-off",
+    signedBy: "Signed by",
+    signatureAlt: "Handover signature",
+    refresh: "Refresh",
+    requestError: "The signatures could not be loaded — try again.",
+    empty: "No handover signatures yet",
+  },
   studyCoach: {
     title: "Study coach",
     empty: "Nothing to flag",

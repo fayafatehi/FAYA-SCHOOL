@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
 import { AchievementsCards } from "@/components/app/portal/achievements-cards"
 import { FamilyTransportCard } from "@/components/app/portal/family-transport-card"
+import { FamilyHandoverCard } from "@/components/app/portal/family-handover-card"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { formatDate } from "@/lib/utils"
 import {
@@ -185,6 +186,9 @@ export function ParentOverview({ selected, allChildren }: { selected: ChildSumma
 
       {/* FUT-10: where is my child's bus */}
       <FamilyTransportCard />
+
+      {/* FUT-10 batch 2: signed handover records */}
+      <FamilyHandoverCard />
 
       <AppointmentRequestDialog
         open={appointmentFor !== null}
