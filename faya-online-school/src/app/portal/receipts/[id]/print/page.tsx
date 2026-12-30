@@ -5,14 +5,14 @@
 import { redirect } from "next/navigation"
 
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale } from "@/lib/i18n"
 import { docCode } from "@/lib/verify"
 import { ownStudentIds } from "@/lib/student-access"
 import { ReceiptPrint } from "@/components/app/receipt-print"
 
 export default async function ReceiptPrintPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login")
   const { id } = await params
   const locale = await getLocale()

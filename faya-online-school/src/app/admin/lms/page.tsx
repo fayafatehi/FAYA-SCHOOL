@@ -1,5 +1,5 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { staffHasPermission } from "@/lib/student-access"
 import { LmsClient } from "@/components/app/lms-client"
@@ -7,7 +7,7 @@ import { ForbiddenScreen } from "@/components/app/forbidden"
 
 /** Phase 6: LMS & examinations administration (courses, question bank, exams, grading, report cards). */
 export default async function LmsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   // R5: staff open this screen when their rights cover reading the LMS or
   // managing exams/grades. A super administrator could always open it (the
   // "*" wildcard); school admin and academic manager hold exams:manage /

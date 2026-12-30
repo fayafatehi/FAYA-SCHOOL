@@ -25,11 +25,14 @@ export async function GET(req: Request) {
         description: r.description,
         isSystem: r.isSystem,
         userCount: r._count.users,
-        // system baseline roles show the effective matrix from code
+        // S4: the effective matrix ALWAYS comes from the code — the database
+        // links are not what the server enforces, so the screen must not
+        // show them.
         permissionKeys:
-          r.isSystem && ROLE_PERMISSIONS[r.key] === "*"
+          ROLE_PERMISSIONS[r.key] === "*"
             ? PERMISSIONS.map((p) => p.key)
-            : r.permissions.map((rp) => rp.permission.key),
+            : (ROLE_PERMISSIONS[r.key] as string[] | undefined) ?? [],
+        permissionsSource: "rbac.ts (read-only)",
       })),
     })
   })

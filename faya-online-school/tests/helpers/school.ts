@@ -40,6 +40,14 @@ async function family(tag: string, base: { schoolId: string; classRoomId: string
   const document = await db.studentDocument.create({ data: { studentId: student.id, title: `Passport ${tag}`, fileUrl: ".data/uploads/none.pdf" } })
   await db.disciplineRecord.create({ data: { schoolId: base.schoolId, studentId: student.id, date: DAY, description: `Incident ${tag}` } })
   await db.permissionRequest.create({ data: { schoolId: base.schoolId, studentId: student.id, requestedById: parentUserId, details: `Pickup ${tag}` } })
+  // S6.2: every family has a parent-teacher meeting whose reason carries the
+  // family's word, so the family-privacy sweep and the blocked-guardian tests
+  // see the appointments surface for real.
+  const teacherEmployee = await db.employee.findFirst({ where: { userId: { not: null } }, select: { id: true } })
+  if (!teacherEmployee) throw new Error("createSchool needs an employee before the families")
+  await db.appointment.create({
+    data: { schoolId: base.schoolId, teacherId: teacherEmployee.id, parentId: parentUserId, studentId: student.id, preferredAt: new Date(DAY.getTime() + 86400000), reason: `Meeting ${tag}`, status: "PENDING" },
+  })
 
   // C5: every family also has a badge, a portfolio item WITH a real file on
   // disk, and a comment on that item — so the privacy test can check the

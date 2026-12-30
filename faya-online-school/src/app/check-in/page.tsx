@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { LogIn, GraduationCap, ShieldAlert } from "lucide-react"
 
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { Card, CardContent } from "@/components/ui/card"
@@ -17,7 +17,7 @@ export default async function CheckinPage({
   searchParams: Promise<{ token?: string }>
 }) {
   const { token } = await searchParams
-  const session = await getSession()
+  const session = await getFreshSession()
   const locale = await getLocale()
   const dict = getDictionary(locale)
   const c = dict.checkin

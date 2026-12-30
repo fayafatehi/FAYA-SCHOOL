@@ -35,6 +35,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "admissions:read", name: "View admissions", nameAr: "عرض الطلبات التسجيل", category: "students" },
   { key: "admissions:manage", name: "Manage admissions", nameAr: "إدارة الطلبات التسجيل", category: "students" },
   { key: "documents:manage", name: "Manage student documents", nameAr: "إدارة مستندات الطلاب", category: "students" },
+  { key: "health:read", name: "View student health data", nameAr: "عرض البيانات الصحية للطالب", category: "students" },
+  { key: "health:manage", name: "Manage student health data", nameAr: "إدارة البيانات الصحية للطالب", category: "students" },
   { key: "discipline:read", name: "View discipline records", nameAr: "عرض السجلات السلوكية", category: "students" },
   { key: "discipline:manage", name: "Manage discipline records", nameAr: "إدارة السجلات السلوكية", category: "students" },
 
@@ -74,6 +76,10 @@ export const PERMISSIONS: PermissionDef[] = [
 
   { key: "finance:read", name: "View finance", nameAr: "عرض المالية", category: "finance" },
   { key: "finance:manage", name: "Manage finance", nameAr: "إدارة المالية", category: "finance" },
+  // S5: approving or rejecting a refund and a discounted invoice. Held by the
+  // school administrator and the super administrator — never by the accountant,
+  // and never by the person who asked for the refund or made the invoice.
+  { key: "finance:approve", name: "Approve refunds and discounts", nameAr: "اعتماد المرتجعات والخصومات", category: "finance" },
   { key: "finance:export", name: "Export finance", nameAr: "تصدير المالية", category: "finance" },
 
   { key: "library:read", name: "View library", nameAr: "عرض المكتبة", category: "operations" },
@@ -119,6 +125,7 @@ export const ROLES: { key: string; name: string; nameAr: string; description: st
   { key: "ADMISSION_OFFICER", name: "Admission Officer", nameAr: "مسؤول القبول", description: "Applications and enrollment" },
   { key: "HR_MANAGER", name: "HR Manager", nameAr: "مدير الموارد البشرية", description: "Staff and payroll" },
   { key: "LIBRARIAN", name: "Librarian", nameAr: "أمين المكتبة", description: "Books and library operations" },
+  { key: "HEALTH_OFFICER", name: "Health Officer / School Nurse", nameAr: "مسؤول الصحة / الممرض المدرسي", description: "Student health card: blood type and medical notes" },
   { key: "IT_SUPPORT", name: "IT Support", nameAr: "الدعم الفني", description: "Users, permissions, monitoring" },
 ]
 
@@ -137,7 +144,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "subjects:read", "subjects:manage", "timetable:read", "timetable:manage",
     "exams:read", "grades:read", "grades:manage",
     "attendance:read", "attendance:mark", "attendance:approve", "attendance:export",
-    "finance:read", "finance:manage", "finance:export",
+    "finance:read", "finance:manage", "finance:approve", "finance:export",
     "library:read", "library:manage", "transport:read", "transport:manage",
     "hr:read", "hr:manage",
     "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",
@@ -212,6 +219,10 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   LIBRARIAN: [
     "dashboard:read",
     "students:read", "library:read", "library:manage", "reports:read", "announcements:read",
+  ],
+  HEALTH_OFFICER: [
+    "dashboard:read",
+    "students:read", "health:read", "health:manage",
   ],
   IT_SUPPORT: [
     "dashboard:read",

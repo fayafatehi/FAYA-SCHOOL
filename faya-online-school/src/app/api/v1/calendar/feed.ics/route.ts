@@ -33,10 +33,13 @@ export async function GET(req: Request) {
   const user = token
     ? await db.user.findUnique({
         where: { calendarToken: token },
-        select: { id: true, roles: { select: { role: { select: { key: true } } } } },
+        select: { id: true, isActive: true, roles: { select: { role: { select: { key: true } } } } },
       })
     : null
-  if (!user) {
+  // S1: a closed account owns no calendar — its token answers 404 like any
+  // unknown token. An account that kept the family side (S1a exception) still
+  // works and gets today's roles from the database below.
+  if (!user || !user.isActive) {
     return new Response("Invalid token", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } })
   }
 

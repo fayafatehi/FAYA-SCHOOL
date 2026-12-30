@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import Link from "next/link"
 
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { db } from "@/lib/prisma"
 import { hasAnyPermission } from "@/lib/rbac"
 import { BrandMark } from "@/components/brand/logo"
@@ -10,7 +10,7 @@ import { SidebarContent } from "@/components/app/nav"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login?next=/admin")
 
   // Phase 9 security remediation (F-5): the admin area is staff-only. Portal-only

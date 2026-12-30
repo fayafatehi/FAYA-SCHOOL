@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Plus, Pencil, Trash2 } from "lucide-react"
+import Link from "next/link"
+import { Plus, Pencil, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -17,7 +18,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { StaffAttendancePanel, LeaveRequestsPanel } from "@/components/app/staff-attendance-panels"
 import { useT, useLocale } from "@/components/app/locale-provider"
-import { useConfirm, deleteResource } from "@/components/app/confirm"
+import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { InviteButton, type RoleOption } from "@/components/app/invite-button"
 
@@ -33,6 +34,13 @@ interface StaffRow {
   email: string | null
   status: string
   hasLogin: boolean
+}
+
+// S6.7: what the termination answers — the classes and lessons that still
+// have this teacher (reported, never reassigned).
+interface AffectedTeaching {
+  homeroomClasses: { id: string; name: string; nameAr: string }[]
+  classSubjects: { classRoomId: string; subjectId: string; classRoom: string; classRoomAr: string | null; subject: string; subjectAr: string | null; slots: { dayOfWeek: number; startTime: string; endTime: string }[] }[]
 }
 
 interface DepartmentOption {
@@ -80,6 +88,9 @@ export function StaffClient({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
+  // S6.7: the classes and lessons that still hold the leaver, shown after the
+  // form or the delete ends their employment.
+  const [affectedTeaching, setAffectedTeaching] = useState<AffectedTeaching | null>(null)
 
   const load = useCallback(
     async (page = 1) => {
@@ -133,7 +144,8 @@ export function StaffClient({
     setSaving(true)
     try {
       if (editingId) {
-        await apiRequest(`/api/v1/staff/${editingId}`, { method: "PUT", body: JSON.stringify(form) })
+        const res = await apiRequest<{ affectedTeaching?: AffectedTeaching }>(`/api/v1/staff/${editingId}`, { method: "PUT", body: JSON.stringify(form) })
+        if (res?.affectedTeaching) setAffectedTeaching(res.affectedTeaching)
       } else {
         await apiRequest("/api/v1/staff", { method: "POST", body: JSON.stringify(form) })
       }
@@ -151,8 +163,16 @@ export function StaffClient({
     confirm({
       description: t.staff.deleteConfirm,
       onConfirm: async () => {
-        const success = await deleteResource(`/api/v1/staff/${row.id}`, t.common.deleted, t.common.errorGeneric)
-        if (success) load(meta.page)
+        try {
+          // S6.7: the delete answers with the classes and lessons that still
+          // hold the teacher — the screen shows them instead of hiding it.
+          const res = await apiRequest<{ affectedTeaching?: AffectedTeaching }>(`/api/v1/staff/${row.id}`, { method: "DELETE" })
+          if (res?.affectedTeaching) setAffectedTeaching(res.affectedTeaching)
+          toast.success(t.common.deleted)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+        }
+        load(meta.page)
       },
     })
   }
@@ -268,6 +288,56 @@ export function StaffClient({
           </TabsContent>
         )}
       </Tabs>
+
+      {/* S6.7: what still holds the leaver, after the form or the delete ends
+          their employment. The server answers with it; the screen shows it
+          with a link to the timetable where a new teacher is assigned. */}
+      {affectedTeaching && (
+        <Card className="border-destructive/40">
+          <CardContent className="space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="font-medium">{t.staff.affectedTitle}</p>
+                <p className="text-muted-foreground mt-0.5 text-xs">{t.staff.affectedHint}</p>
+              </div>
+              <Button variant="ghost" size="icon" className="size-7" aria-label={t.common.close} onClick={() => setAffectedTeaching(null)}>
+                <X className="size-4" />
+              </Button>
+            </div>
+            {affectedTeaching.homeroomClasses.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {affectedTeaching.homeroomClasses.map((c) => (
+                  <Badge key={c.id} variant="warning">
+                    {locale === "ar" && c.nameAr ? c.nameAr : c.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            <div className="space-y-2">
+              {affectedTeaching.classSubjects.map((cs) => (
+                <div key={`${cs.classRoomId}-${cs.subjectId}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                  <div>
+                    <span className="font-medium">
+                      {locale === "ar" && cs.classRoomAr ? cs.classRoomAr : cs.classRoom} — {locale === "ar" && cs.subjectAr ? cs.subjectAr : cs.subject}
+                    </span>
+                    <div className="text-muted-foreground text-xs" dir="ltr">
+                      {cs.slots.map((s) => `${s.startTime}–${s.endTime}`).join(" · ") || "—"}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {affectedTeaching.homeroomClasses.length === 0 && affectedTeaching.classSubjects.length === 0 && (
+                <p className="text-muted-foreground text-sm">{t.common.noResults}</p>
+              )}
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/timetable">
+                {t.staff.viewTimetable}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">

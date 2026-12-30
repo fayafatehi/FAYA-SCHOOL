@@ -21,3 +21,25 @@ export async function nextReference<T>(fn: (attempt: number) => Promise<T>, atte
   }
   throw lastError
 }
+
+/**
+ * Throw this inside db.$transaction to undo everything the transaction wrote
+ * and still give the caller an ordinary answer. Returning a refusal is not
+ * enough: Prisma commits a transaction whose callback returns normally, so a
+ * payment created before the refusal would stay in the database.
+ */
+export class RolledBack<T> extends Error {
+  constructor(readonly outcome: T) {
+    super("The transaction was undone")
+  }
+}
+
+/** Runs fn and turns a RolledBack into the outcome it carries. */
+export async function undoable<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (e instanceof RolledBack) return e.outcome as T
+    throw e
+  }
+}

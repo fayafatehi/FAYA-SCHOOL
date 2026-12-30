@@ -64,6 +64,15 @@ from the beginning, not an add-on.
 - A token revocation list is planned for 1.0.0; until then, role changes take effect at next
   sign-in, and disabling an account is enforced by the API guard re-checking account status
   on every request.
+- S1 (2026-12-28, branch `safety/s1-leavers`): the same database re-check (`getFreshSession`,
+  signature + account active + today's roles) now backs **every page and layout** too, so a
+  closed account is refused everywhere within the same day; terminating an employee
+  (PUT/DELETE `staff/[id]`) closes their account in the same transaction (active=false,
+  calendar token cleared, push subscriptions deleted; an employee who is also a parent or
+  student keeps the account but loses every staff role), nobody can end their own employment,
+  only a super administrator ends a super administrator's, the calendar feed answers 404 for
+  closed accounts, and `prisma/changes/2026-12-28-leaver-accounts.ts` closes accounts that
+  were left open before the repair (dry run by default).
 
 ### 3.3 Account Lockout
 
@@ -242,12 +251,106 @@ The platform is multi-school from day one (per the plan recommendation).
 
 ### 7.2 Restricted Medical Fields
 
-- Student medical notes and condition fields are stored in dedicated restricted columns and
-  are returned **only** to roles granted `students:medical:read` (School Administrator and
-  Super Administrator by default).
-- Medical fields are excluded from general CSV exports, from teacher and accountant payloads,
-  and from audit log diffs (only "medical record updated" events are logged, without content).
-- Parents do not see medical fields in 0.1.0; selective disclosure is planned.
+- S3 (2026-12-28, branch `safety/s3-health`): blood type and medical notes live behind
+  their own route, `GET/PUT /api/v1/students/[id]/health`. They leave the server **only**
+  for holders of `health:read` — by default exactly the HEALTH_OFFICER role ("Health
+  Officer / School Nurse" / "مسؤول الصحة / الممرض المدرسي") and the Super Administrator.
+  Writing needs `health:manage`.
+- **Every open of a health card is audit-logged** (action READ on entity StudentHealth)
+  with who, when and which student — never the content. Writes are audit-logged the same
+  way.
+- Health fields are excluded from the student list, GET students/[id], CSV exports and
+  print pages; they left the general edit form, so saving a student's other data can never
+  empty them. An admission officer may type them once at registration (write-only) and
+  cannot read them back.
+- A school administrator can grant the HEALTH_OFFICER role without holding the health
+  permissions themselves (the only two permissions with this exception, in
+  src/lib/role-rules.ts).
+- `prisma/changes/2026-12-28-health-officer.ts` adds the role and the two permissions to an
+  existing database (safe to run twice). Parents do not see medical fields; selective
+  disclosure is planned.
+
+- S4 (2026-12-28, branch `safety/s4-own-classes`): a staff role holding a
+  permission no longer means "all students" when that role is TEACHER and the
+  only one holding it — a teacher reads the students of their own classes
+  (homeroom or taught subject, current or ACTIVE enrolment) plus their own
+  children. Guardian rows are returned only for guardians:read (a finance
+  viewer gets the main guardian's name and phone; others none); invoices only
+  for finance:read staff and the family; the librarian gets name, number,
+  class and photo (the full field allowlist is studentFieldAccess since S6,
+  which also the admin student page follows). Student documents are readable only by documents:manage
+  holders, the principal and the family (src/lib/documents-access.ts). The
+  Roles screen shows the effective matrix from src/lib/rbac.ts, read-only;
+  PUT roles/[id] answers 409 — the server enforces the code, never database
+  permission rows.
+
+- S6 (2026-12-29, branch `safety/s6-corrections`): the last places that skipped
+  the access rules were closed, and the field rules became ONE function.
+  `studentFieldAccess` (new src/lib/student-fields.ts) is the allowlist both
+  GET students/[id] and the admin student page follow, so the page and the API
+  cannot drift apart: a viewer outside studentAccess loads nothing
+  (ForbiddenScreen), the guardians/fees/documents cards render only for
+  viewers who get that data, and the block reason reaches the browser only for
+  guardians:manage. GET students/[id] grants fields by name — the librarian
+  gets id, number, names, class, photo; the health officer adds birth date and
+  gender; the accountant adds the main guardian's name and phone and the
+  invoices; address, nationality, previous school, notes and the leaving fields
+  stay with students:update holders, the principal and the academic manager;
+  a teacher keeps birth date, gender and guardians for the own classes; the
+  family keeps what it had minus notes and the leaving fields. A PARENT role
+  on a staff account no longer opens the school: invoices, guardian contacts
+  and the students-list phone ride on the STAFF roles (staffHasPermission)
+  plus the person's own children (ownStudentIds). A blocked guardian now hears
+  nothing about the child on the last three surfaces — the meetings list, the
+  meeting notices and the permission-request notice — and all nine
+  notification sites in src were swept once more: the absence decision, the
+  discipline notice and the homework grading already filtered blocked links;
+  the appointments POST cannot attach a blocked child; messages stay a staff
+  surface over the filtered contacts; invitations are about the login link;
+  notify.ts applies whatever list its caller passes (the S2 rules live there).
+  The dashboard's early-warning panel and POST students/[id]/discipline use
+  the same scoping as their API twins, so a teacher sees and writes only
+  inside their own classes. PUT staff/[id] closes the account only when the
+  status CHANGES to TERMINATED — a re-save never closes an account an
+  administrator reopened (prisma/changes/2026-12-28-leaver-accounts.ts heals
+  the pre-repair leavers; verified again: lists 1 → commit closes 1 → rerun
+  lists 0). The 307 that bounces portal-only roles from /admin now carries a
+  body without data outside the viewer's access — verified live per role: an
+  administrator gets the full page, a librarian only the base fields, a
+  teacher only what S4 allows for an own-class pupil, a parent on a foreign
+  child nothing at all.
+
+- S5 (2026-12-29, branch `safety/s5-money`): nobody moves money alone. A new
+  `finance:approve` permission (SCHOOL_ADMIN and SUPER_ADMIN, never the
+  accountant) gates every refund approval/rejection and every discounted
+  invoice decision, and the person who asked for the refund or made the
+  invoice cannot decide their own question — whatever their role is, super
+  administrator included. The refund limit (approved + paid refunds of a
+  payment never pass its amount) is re-checked at the approval inside the
+  same transaction with a payment-row lock, and only one decision lands on a
+  pending refund (conditional update). A discounted invoice is saved as DRAFT
+  with a required reason and needs a second person to become ISSUED; who and
+  when is stored on the invoice, never the reason's wording in the audit log —
+  the audit line says that the invoice was decided, not what the discount was
+  for. Payment recording and payment-request confirmation re-read the balance
+  and the state inside the transaction and move them only if they are still
+  the same, so no double click and no second person can book money twice, and
+  the total paid never passes the invoice. A DRAFT invoice takes no payment
+  and no payment request and reaches no family.
+
+- S2 (2026-12-28, branch `safety/s2-blocked-guardian`): the school can block a
+  guardian from one child (the S6 corrections closed the last three surfaces:
+  the meetings list, the meeting notices and the permission-request notices) (`StudentGuardian.accessBlocked`; the gate is
+  `getParentChildren` in src/lib/portal.ts and every direct guardian query).
+  A blocked guardian receives nothing about that child — records, results,
+  fees, documents, receipts, print pages, live classes, calendar entries,
+  meetings, permission requests, messages with the child's teachers — and no
+  notice, email, WhatsApp, SMS or push about the child, including hand-sent
+  mail to all parents when the blocked child is their only one. Custody
+  (SOLE/JOINT/NONE) stays informational and never blocks. The block reason is
+  stored on the link only for guardians:manage and is NEVER written to the
+  audit log, which records only that access changed. Blocking needs a reason;
+  a family never learns about a court order from a screen.
 
 ### 7.3 Soft Delete
 

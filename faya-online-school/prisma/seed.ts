@@ -61,6 +61,7 @@ const USERS: [string, string, string, string, string][] = [
   ["admission@faya.school", "Hana Qassem", "هناء قاسم", "ADMISSION_OFFICER", "admission"],
   ["hr@faya.school", "Maha Saleh", "مها صالح", "HR_MANAGER", "hr"],
   ["librarian@faya.school", "Yusuf Ali", "يوسف علي", "LIBRARIAN", "librarian"],
+  ["nurse@faya.school", "Nadia Health", "نادية الصحة", "HEALTH_OFFICER", "nurse"],
   ["itsupport@faya.school", "Tariq Idris", "طارق إدريس", "IT_SUPPORT", "it"],
 ]
 
@@ -368,6 +369,14 @@ async function main() {
         nationality: "Yemeni",
         address: "Sana'a",
         bloodType: pick(["A+", "B+", "O+", "AB+", "A-"]),
+        // S3 demo data: a medical note on two students so the health card
+        // shows something real for the health officer.
+        medicalNotes:
+          i === 0
+            ? "Mild asthma — inhaler as needed.\nربو خفيف — يستخدم البخاخ عند الحاجة."
+            : i === 3
+              ? "Allergic to peanuts.\nحساسية من الفول السوداني."
+              : null,
         status,
         enrolledAt: daysAgo(120),
         currentClassRoomId: status === "ACTIVE" ? cls.id : null,

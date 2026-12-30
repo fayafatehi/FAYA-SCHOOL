@@ -1,10 +1,11 @@
 import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
-import { call, createSchool, getRoutes, OTHER, type TestSchool } from "./helpers/school"
+import { call, createSchool, getRoutes, DAY, OTHER, type TestSchool } from "./helpers/school"
 import { POST as portfolioPOST, } from "@/app/api/v1/students/[id]/portfolio/route"
 import { PATCH as portfolioPATCH, DELETE as portfolioDELETE } from "@/app/api/v1/students/[id]/portfolio/[itemId]/route"
 import { POST as portfolioCommentsPOST } from "@/app/api/v1/students/[id]/portfolio/[itemId]/comments/route"
+import { PATCH as guardiansPATCH } from "@/app/api/v1/students/[id]/guardians/route"
 import { db } from "@/lib/prisma"
 import { canReadStudent, staffHasPermission, studentAccess } from "@/lib/student-access"
 
@@ -13,6 +14,8 @@ import { canReadStudent, staffHasPermission, studentAccess } from "@/lib/student
 jest.setTimeout(120_000)
 
 let s: TestSchool
+// The second child of the blocked guardian, created in the S2 beforeAll.
+let s2siblingId = ""
 const routes = getRoutes()
 const route = (name: string) => {
   const found = routes.find((r) => r.route === name)
@@ -202,5 +205,102 @@ describe("staff", () => {
     expect(canReadStudent(fees, s.own.studentId)).toBe(true)
     expect(canReadStudent(fees, s.other.studentId)).toBe(false)
     expect(staffHasPermission(["PARENT", "STUDENT"], "students:read")).toBe(false)
+  })
+})
+
+describe("S2 — a guardian blocked from their child", () => {
+  const blockPatch = async () => {
+    // Staff block the other family's guardian from their child through the
+    // real route. On e3f76dc the PATCH answers 200 but cannot block — the
+    // sweeps below then fail because the child is still readable, which IS
+    // the fault (the school has no way to stop a guardian from reading).
+    await signInAs("SCHOOL_ADMIN")
+    return call(guardiansPATCH, "/x", {
+      method: "PATCH",
+      params: { id: s.other.studentId },
+      body: { guardianId: s.other.guardianId, accessBlocked: true, blockedReason: "Recorded on the link only — never in the audit log" },
+    })
+  }
+
+  beforeAll(async () => {
+    await blockPatch()
+    // A second child of the same guardian, NOT blocked (enroll-style link
+    // creation must never remove the block or inherit it).
+    const student = await db.student.create({
+      data: {
+        schoolId: s.schoolId,
+        studentNo: "NO-ZSIB",
+        fullName: "ZSIBLING",
+        fullNameAr: "ZSIBLING",
+        gender: "FEMALE",
+        dateOfBirth: DAY,
+        currentClassRoomId: s.classRoomId,
+      },
+    })
+    await db.enrollment.create({ data: { studentId: student.id, classRoomId: s.classRoomId, academicYearId: s.yearId } })
+    await db.studentGuardian.create({ data: { studentId: student.id, guardianId: s.other.guardianId, isPrimary: false } })
+    s2siblingId = student.id
+  })
+
+  it("their blocked child disappears from every GET route, with no message about a block", async () => {
+    await signInAs("PARENT", s.other.parentUserId)
+    const queries = [
+      "",
+      "?pageSize=100",
+      `?studentId=${s.other.studentId}`,
+      `?studentId=${s.other.studentId}&termId=${s.termId}&classRoomId=${s.classRoomId}&date=2026-12-01&month=2026-12`,
+      `?classRoomId=${s.classRoomId}&date=2026-12-01&month=2026-12`,
+      `?classId=${s.classRoomId}&search=${OTHER}&pageSize=100`,
+      ...["invoices", "summary", "expenses", "fee-types"].map((kind) => `?kind=${kind}&pageSize=100`),
+    ]
+    const leaks: string[] = []
+    for (const { route: name, GET } of routes) {
+      const params = name.includes("[") ? idFor(name) : {}
+      for (const query of queries) {
+        const res = await call(GET, `/api/v1/${name}${query}`, { params })
+        const echoed = res.text.replaceAll(`search=${OTHER}`, "")
+        if (echoed.includes(OTHER) || res.text.includes(s.other.studentId)) leaks.push(`GET ${name}${query} returned data about the blocked child`)
+        if (res.status === 200 && /block|محظور|إيقاف الوصول/i.test(res.text)) leaks.push(`GET ${name}${query} tells the family about the block`)
+        if (res.status >= 500) leaks.push(`GET ${name}${query} answered ${res.status}`)
+      }
+    }
+    expect(leaks).toEqual([])
+  })
+
+  it("portal/summary answers 200 with an empty children list — the child just disappears", async () => {
+    await signInAs("PARENT", s.other.parentUserId)
+    const res = await call(route("portal/summary"), "/x")
+    expect([res.status, res.text.includes(s.other.studentId)]).toEqual([200, false])
+    expect(/block|محظور|إيقاف/i.test(res.text)).toBe(false)
+  })
+
+  it("another child who is not blocked still reaches the same guardian", async () => {
+    await signInAs("PARENT", s.other.parentUserId)
+    expect((await call(route("students/[id]"), "/x", { params: { id: s2siblingId } })).status).toBe(200)
+    const summary = await call(route("portal/summary"), "/x")
+    expect(summary.text).toContain("ZSIBLING")
+    expect(summary.text).not.toContain(s.other.studentId)
+    // The blocked child itself stays refused.
+    expect((await call(route("students/[id]"), "/x", { params: { id: s.other.studentId } })).status).toBe(403)
+  })
+
+  it("custody is only a note: writing SOLE custody changes nothing about the block", async () => {
+    await signInAs("SCHOOL_ADMIN")
+    expect((await call(guardiansPATCH, "/x", { method: "PATCH", params: { id: s.other.studentId }, body: { guardianId: s.other.guardianId, custody: "SOLE" } })).status).toBe(200)
+    await signInAs("PARENT", s.other.parentUserId)
+    expect((await call(route("portal/summary"), "/x")).text).not.toContain(s.other.studentId)
+    expect((await call(route("students/[id]"), "/x", { params: { id: s.other.studentId } })).status).toBe(403)
+  })
+
+  it("a guardians:read viewer sees THAT the guardian is blocked but not the reason; guardians:manage sees the reason", async () => {
+    await signInAs("TEACHER", s.teacherA.userId)
+    const asTeacher = await call(route("students/[id]"), "/x", { params: { id: s.other.studentId } })
+    expect([asTeacher.status, asTeacher.data.guardians[0].accessBlocked]).toEqual([200, true])
+    expect(asTeacher.data.guardians[0].blockedReason).toBeNull()
+
+    await signInAs("SCHOOL_ADMIN")
+    const asAdmin = await call(route("students/[id]"), "/x", { params: { id: s.other.studentId } })
+    expect(asAdmin.data.guardians[0].accessBlocked).toBe(true)
+    expect(asAdmin.data.guardians[0].blockedReason).toContain("Recorded on the link only")
   })
 })

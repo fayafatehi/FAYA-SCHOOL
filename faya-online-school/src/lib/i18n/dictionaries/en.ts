@@ -154,6 +154,10 @@ const en = {
     feesTab: "Fees",
     medical: "Medical notes",
     medicalHint: "Restricted access — visible only to authorized roles",
+    healthCard: "Health card",
+    healthEdit: "Edit health card",
+    healthHint: "Only the health officer and super administrators can open this card. Every open is recorded in the audit log.",
+    healthUnavailable: "The health card is not available.",
     bloodType: "Blood type",
     deleteConfirm: "Delete this student? This action is logged and cannot be undone.",
     guardian: "Guardian",
@@ -163,6 +167,17 @@ const en = {
     other: "Other",
     primary: "Primary",
     addGuardian: "Add guardian",
+    // S2: blocking a guardian from one child.
+    blockAccess: "Block access",
+    unblockAccess: "Unblock access",
+    accessBlocked: "Access blocked",
+    blockReason: "Reason (required)",
+    blockReasonPlaceholder: "Why is this guardian blocked from this child?",
+    blockConfirmTitle: "Block this guardian from this child?",
+    blockConfirmBody: "They stop seeing this child everywhere and receive nothing about them. Other children are not affected. The reason is stored here, not in the audit log.",
+    unblockConfirmBody: "They will see this child again. Their roles and login do not change.",
+    custodyNote: "Custody is only a note. It never changes what a guardian can see. Blocking access is the switch that does.",
+
     guardianName: "Guardian name",
     guardianPhone: "Guardian phone",
     guardianEmail: "Guardian email",
@@ -470,6 +485,11 @@ const en = {
     stActive: "Active",
     stOnLeave: "On leave",
     stTerminated: "Terminated",
+    // S6.7: what still holds a leaver, shown on the Staff screen after the
+    // form or the delete ends their employment.
+    affectedTitle: "Still assigned after leaving",
+    affectedHint: "These classes and lessons still have this teacher. Give each one a new teacher on the timetable.",
+    viewTimetable: "Open the timetable",
   },
   academics: {
     title: "Academic Setup",
@@ -779,7 +799,7 @@ const en = {
     permissionsFor: "Permissions for",
     members: "Users",
     saved: "Permissions updated",
-    readOnlyHint: "System roles provide a baseline; you can duplicate and adjust them.",
+    readOnlyHint: "The server reads permissions from the code (rbac.ts). This list is what the code grants today — it is read-only, and saving is refused.",
     enableAll: "Enable all",
     clearAll: "Clear all",
   },
@@ -1353,6 +1373,18 @@ const en = {
     skipReportTitle: "Skipped students",
     skipAllBilled: "All fees already billed",
     saved: "Saved",
+    // S5: the waiting-for-approval list (finance:approve) and the discounted
+    // invoice flow.
+    tabApprovals: "Waiting for approval",
+    approvalsEmpty: "Nothing is waiting for approval",
+    waitingSign: "Waiting for approval",
+    discountReason: "Discount reason",
+    discountReasonHint: "A discounted invoice is saved as a draft and waits for another person's approval.",
+    discountReasonRequired: "A discount needs a reason for the approver",
+    approveInvoice: "Approve invoice",
+    rejectInvoice: "Reject invoice",
+    invoiceWaiting: "Invoice created — waiting for approval",
+    approvalsDiscount: "Discount",
   },
   notifyCenter: {
     title: "Notification center",

@@ -1,18 +1,17 @@
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { listVisibleAnnouncements } from "@/lib/announcements"
 import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
-import { hasPermission } from "@/lib/rbac"
 import { staffHasPermission } from "@/lib/student-access"
 import { toDateString } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel, EarlyWarningPanel } from "@/components/app/dashboard-panels"
-import { computeEarlyWarningRows, loadAdminScopeStudents } from "@/lib/early-warning-server"
+import { computeEarlyWarningRows, loadEarlyWarningStudents } from "@/lib/early-warning-server"
 
 
 export default async function AdminDashboardPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   const locale = await getLocale()
   const dict = getDictionary(locale)
 
@@ -101,7 +100,11 @@ export default async function AdminDashboardPage() {
 
   // FUT-06: early difficulty warning for users holding grades:read. Rendered
   // only when someone is actually at non-LOW risk.
-  const allWarnings = hasPermission(session.perms, "grades:read") ? await computeEarlyWarningRows(await loadAdminScopeStudents()) : null
+  // S6.5: the same scoped loader the API route uses — a teacher sees their own
+  // classes only, not the whole school.
+  // The STAFF roles decide: a PARENT role holds grades:read for the own child
+  // and must not open the whole school to, say, an accountant who is a parent.
+  const allWarnings = staffHasPermission(session.roles, "grades:read") ? await computeEarlyWarningRows(await loadEarlyWarningStudents({ sub: session.sub, roles: session.roles })) : null
   // Every student is counted, but the browser only needs the few it shows.
   const earlyWarning = allWarnings && { ...allWarnings, rows: allWarnings.rows.slice(0, 5) }
 

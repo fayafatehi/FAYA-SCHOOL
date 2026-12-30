@@ -1,12 +1,12 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { SessionsClient } from "@/components/app/sessions-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
 /** Phase 8: live sessions administration (Zoom / Teams / Meet / Jitsi). */
 export default async function SessionsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !hasPermission(session.perms, "live:read")) return <ForbiddenScreen />
 
   const courses = await db.course.findMany({

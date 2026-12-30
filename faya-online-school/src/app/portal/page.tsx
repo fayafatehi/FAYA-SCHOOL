@@ -2,7 +2,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ArrowLeft, Video, CreditCard, Fingerprint } from "lucide-react"
 
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary, getLocale, type Locale } from "@/lib/i18n"
 import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -33,7 +33,7 @@ const ADMIN_FAMILY = [
  * matching their highest portal role (TEACHER > STUDENT > PARENT).
  */
 export default async function PortalPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal")
 
   const locale = await getLocale()

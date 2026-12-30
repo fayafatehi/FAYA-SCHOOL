@@ -33,10 +33,19 @@ export async function GET(req: Request) {
     const status = url.searchParams.get("status") || ""
 
     const isAdmin = ADMIN_ROLES.some((r) => g.session.roles.includes(r))
-    const scopes: Array<{ parentId: string } | { teacherId: string }> = []
+    const scopes: Array<Record<string, unknown>> = []
 
     if (!isAdmin) {
-      if (g.session.roles.includes("PARENT")) scopes.push({ parentId: g.session.sub })
+      if (g.session.roles.includes("PARENT")) {
+        // S6.2: a blocked guardian hears nothing about the blocked child — the
+        // meetings that carry the child disappear from their list (a meeting
+        // without a child carries no child data and stays).
+        const visible = await getParentChildren(g.session.sub)
+        scopes.push({
+          parentId: g.session.sub,
+          OR: [{ studentId: null }, { studentId: { in: visible.map((c) => c.studentId) } }],
+        })
+      }
       if (g.session.roles.includes("TEACHER")) {
         const employee = await getTeacherEmployee(g.session.sub)
         if (employee) scopes.push({ teacherId: employee.id })

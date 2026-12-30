@@ -64,7 +64,10 @@ export async function GET(req: Request) {
         if (classIds.length > 0) {
           // Parents of students enrolled in my classes (guardian must have a user account).
           const links = await db.studentGuardian.findMany({
+            // S2: a blocked guardian is not contactable through the blocked
+            // child; another, unblocked child in the same class still lists them.
             where: {
+              accessBlocked: false,
               student: { enrollments: { some: { classRoomId: { in: classIds }, status: "ACTIVE" } } },
               guardian: { userId: { not: null } },
             },

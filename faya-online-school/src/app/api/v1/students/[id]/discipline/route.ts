@@ -53,6 +53,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const student = await db.student.findUnique({ where: { id } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
+    // S6.6: writing follows the same access as reading (studentAccess).
+    if (!canReadStudent(await studentAccess(g.session, "discipline:read"), id)) {
+      return fail("FORBIDDEN", "Not your child", 403)
+    }
 
     const body = createSchema.parse(await req.json())
     const record = await db.disciplineRecord.create({
@@ -72,7 +76,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Notify guardians of moderate/severe incidents that are flagged.
     if (body.parentNotified) {
       const guardianUsers = await db.studentGuardian.findMany({
-        where: { studentId: id },
+        // S2: no discipline notice about this child to a blocked guardian.
+        where: { studentId: id, accessBlocked: false },
         include: { guardian: { include: { user: true } } },
       })
       const notifications = guardianUsers

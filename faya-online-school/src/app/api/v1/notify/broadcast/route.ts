@@ -52,7 +52,13 @@ async function resolveRecipients(audience: Audience, classRoomId?: string): Prom
   }
 
   if (audience === "ALL_PARENTS") {
-    const guardians = await db.guardian.findMany({ include: { user: { select: userSelect } } })
+    // S2: a guardian whose every child is blocked does not receive hand-sent
+    // mail to all parents — their only way of being a parent here is the
+    // blocked child. A guardian with any unblocked child stays in the list.
+    const guardians = await db.guardian.findMany({
+      where: { OR: [{ students: { none: {} } }, { students: { some: { accessBlocked: false } } }] },
+      include: { user: { select: userSelect } },
+    })
     return guardians.map((g) => ({
       userId: g.user?.id ?? null,
       name: g.fullName,

@@ -1,5 +1,5 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary } from "@/lib/i18n"
 import { getLocale } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
@@ -9,7 +9,7 @@ import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function StudentsPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !staffHasPermission(session.roles, "students:read")) return <ForbiddenScreen />
 
   const locale = await getLocale()

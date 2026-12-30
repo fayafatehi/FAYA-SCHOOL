@@ -20,7 +20,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const record = await db.attendanceRecord.findUnique({
       where: { id },
       include: {
-        student: { include: { guardians: { include: { guardian: { include: { user: true } } } } } },
+        student: { include: { guardians: { where: { accessBlocked: false }, include: { guardian: { include: { user: true } } } } } },
         session: { include: { classRoom: true } },
       },
     })

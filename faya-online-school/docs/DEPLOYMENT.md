@@ -241,7 +241,31 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    regenerates a migration history and switches to `prisma migrate deploy`.
    When upgrading an existing database, run the files in `prisma/changes/` that are newer
    than your last release, oldest first, before starting the new version. Each file holds
-   its own command and keeps existing data.
+   its own command and keeps existing data. After the S1 repair also run, once, after a
+   backup: `npx tsx prisma/changes/2026-12-28-leaver-accounts.ts` (dry run — lists the
+   accounts it would close, changes nothing), then with `--commit` to actually close the
+   accounts of employees whose employment already ended. Safe to run twice.
+   The S3 repair adds no columns. After it, run once on an existing database:
+   `npx tsx prisma/changes/2026-12-28-health-officer.ts` — adds the HEALTH_OFFICER role and
+   the two health permissions from src/lib/rbac.ts (safe to run twice). The demo nurse
+   user exists only through `npm run seed` (demo data, never production).
+   The S2 repair adds columns to StudentGuardian: on an existing database run
+   `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-28-blocked-guardian.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Every existing link starts unblocked, so no family is locked out. The SQLite file was
+   tested on a copy of a database built from e3f76dc; PostgreSQL was NOT run by the agent.
+   The S5 repair adds three columns to Invoice (a discounted invoice's approval reason and
+   who decided it and when): on an existing database run
+   `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   The columns start empty and nothing is rewritten, so old invoices with a discount and
+   old refunds stay as they are. The SQLite file was tested on a copy of a database built
+   from e3f76dc (42 invoices, 13 users and 40 students intact); PostgreSQL was NOT run by
+   the agent. Run the change files oldest first: the blocked-guardian file, then the
+   health-officer script, then the leavers script (dry run, then `--commit`), then the
+   invoice-approval file.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

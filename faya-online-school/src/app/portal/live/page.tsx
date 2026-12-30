@@ -2,7 +2,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -29,7 +29,7 @@ const ADMIN_FAMILY = [
  * (TEACHER / STUDENT / PARENT) sees their scoped sessions.
  */
 export default async function PortalLivePage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/live")
 
   const isTeacher = session.roles.includes("TEACHER")

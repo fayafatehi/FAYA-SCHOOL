@@ -1,5 +1,5 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
 import { Card, CardContent } from "@/components/ui/card"
@@ -22,7 +22,7 @@ const ACTION_VARIANT: Record<string, "default" | "destructive" | "secondary" | "
 }
 
 export default async function AuditPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !hasPermission(session.perms, "audit:read")) return <ForbiddenScreen />
 
   const locale = await getLocale()

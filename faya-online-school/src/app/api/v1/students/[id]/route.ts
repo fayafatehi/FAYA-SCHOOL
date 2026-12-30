@@ -3,8 +3,14 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { hasPermission } from "@/lib/rbac"
-import { canReadStudent, studentAccess } from "@/lib/student-access"
+import { studentFieldAccess } from "@/lib/student-fields"
+
+// S3: bloodType and medicalNotes live ONLY on the health card route
+// (students/[id]/health, health:read/manage, audit-logged). They never leave
+// the server through this route — not even for privileged roles.
+// S6.3: the answer is an ALLOWLIST per permission, built by ONE function
+// (studentFieldAccess) that the admin student page shares, so the page and
+// this route cannot drift apart.
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
@@ -13,8 +19,6 @@ const updateSchema = z.object({
   dateOfBirth: z.string().optional(),
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
   address: z.string().trim().max(200).optional().or(z.literal("")),
-  bloodType: z.string().trim().max(5).optional().or(z.literal("")),
-  medicalNotes: z.string().trim().max(500).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN", "TRANSFERRED"]).optional(),
   classRoomId: z.string().optional().or(z.literal("")),
 })
@@ -24,6 +28,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const g = await guard(req, "students:read")
     if (isGuardFailure(g)) return g.response
     const { id } = await ctx.params
+
+    const fields = await studentFieldAccess(g.session, id)
+    if (!fields.canRead) return fail("FORBIDDEN", "Not your child", 403)
 
     const student = await db.student.findUnique({
       where: { id },
@@ -36,17 +43,41 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
-    // Parents may only view their own children
-    if (!canReadStudent(await studentAccess(g.session, "students:read"), id)) return fail("FORBIDDEN", "Not your child", 403)
+    const mainGuardian = student.guardians.find((sg) => sg.isPrimary) ?? student.guardians[0]
 
-    // Restricted medical data: only for privileged roles
-    const canSeeMedical = hasPermission(g.session.perms, "students:update")
-    const { medicalNotes, ...rest } = student
-
-    return ok({
-      ...rest,
-      medicalNotes: canSeeMedical ? medicalNotes : null,
-      guardians: student.guardians.map((sg) => ({
+    // The base identity every reader of the student gets (S6.3).
+    const out: Record<string, unknown> = {
+      id: student.id,
+      schoolId: student.schoolId,
+      userId: student.userId,
+      studentNo: student.studentNo,
+      fullName: student.fullName,
+      fullNameAr: student.fullNameAr,
+      photoUrl: student.photoUrl,
+      status: student.status,
+      enrolledAt: student.enrolledAt,
+      currentClassRoomId: student.currentClassRoomId,
+      currentClass: student.currentClass,
+    }
+    if (fields.birth) {
+      out.dateOfBirth = student.dateOfBirth
+      out.gender = student.gender
+    }
+    if (fields.details) {
+      out.address = student.address
+      out.nationality = student.nationality
+      out.previousSchool = student.previousSchool
+      out.previousGrade = student.previousGrade
+      out.enrollments = student.enrollments
+    }
+    if (fields.notes) out.notes = student.notes
+    if (fields.leaving) {
+      out.leavingReason = student.leavingReason
+      out.leavingNote = student.leavingNote
+      out.leftAt = student.leftAt
+    }
+    if (fields.guardiansFull) {
+      out.guardians = student.guardians.map((sg) => ({
         id: sg.id,
         guardianId: sg.guardianId,
         isPrimary: sg.isPrimary,
@@ -57,8 +88,34 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         email: sg.guardian.email,
         occupation: sg.guardian.occupation,
         hasLogin: !!sg.guardian.userId,
-      })),
-    })
+        accessBlocked: sg.accessBlocked,
+        // S2: the reason rides only with guardians:manage.
+        blockedReason: fields.blockedReason ? sg.blockedReason : null,
+      }))
+    } else if (fields.guardianContact && mainGuardian) {
+      // S6.4: the billing contact is for staff whose STAFF role holds
+      // finance:read, and for a parent on their own child.
+      out.guardians = [
+        {
+          id: mainGuardian.id,
+          guardianId: mainGuardian.guardianId,
+          isPrimary: mainGuardian.isPrimary,
+          fullName: mainGuardian.guardian.fullName,
+          fullNameAr: mainGuardian.guardian.fullNameAr,
+          relationship: mainGuardian.guardian.relationship,
+          phone: mainGuardian.guardian.phone,
+          email: null,
+          occupation: null,
+          hasLogin: !!mainGuardian.guardian.userId,
+          accessBlocked: mainGuardian.accessBlocked,
+          blockedReason: null,
+        },
+      ]
+    }
+    // A family never sees an invoice that still waits for approval (S5c).
+    if (fields.invoices) out.invoices = student.invoices.filter((i) => fields.draftInvoices || i.status !== "DRAFT")
+
+    return ok(out)
   })
 }
 
@@ -79,8 +136,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (body.dateOfBirth) data.dateOfBirth = new Date(body.dateOfBirth)
     if (body.nationality !== undefined) data.nationality = body.nationality || null
     if (body.address !== undefined) data.address = body.address || null
-    if (body.bloodType !== undefined) data.bloodType = body.bloodType || null
-    if (body.medicalNotes !== undefined) data.medicalNotes = body.medicalNotes || null
+    // S3: bloodType and medicalNotes are NOT writable here — they live on the
+    // health card route only, so saving the student's other data can never
+    // empty them.
     if (body.status !== undefined) data.status = body.status
 
     if (body.classRoomId !== undefined && body.classRoomId !== existing.currentClassRoomId) {

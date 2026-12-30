@@ -2,6 +2,252 @@
 
 ## [Unreleased] — Fix list
 
+- **S7 — last fixes from the review of S5 and S6 (branch
+  `safety/s7-last-fixes`, stacked on S6, 2026-12-29):** (1) on PostgreSQL a
+  click that lost the race at the last step answered "nothing was booked
+  twice" but left a second receipt in the database: the refusal was returned
+  inside the transaction, and Prisma commits a transaction that returns. Both
+  payment routes now throw `RolledBack` (src/lib/seq.ts), so nothing stays
+  behind. (2) A family no longer gets an invoice that still waits for approval
+  in GET students/[id]. (3) The student page counts neither waiting nor
+  cancelled invoices as owed, and shows the document buttons only for
+  documents:manage. (4) On the admin home page the list of students at risk
+  follows the staff roles, so an accountant who is also a parent no longer
+  gets the whole school. Tests: tests/last-fixes-s7.test.ts (8, seven fail on
+  S6). No schema change, no new package.
+
+- **S6 — nine corrections to S1–S4 (branch `safety/s6-corrections`, stacked on
+  S5, 2026-12-29):**
+  - **1. The admin student page decides before it reads.** The page read the
+    database itself and skipped S2/S4: a librarian, a health officer or an
+    accountant got every guardian's phone and all invoices, and the block
+    reason reached the browser for everybody. It now goes through the SAME
+    `studentFieldAccess` function as GET students/[id] (new
+    `src/lib/student-fields.ts`): a viewer outside `studentAccess` loads
+    nothing and gets the ForbiddenScreen; the guardians, fees and documents
+    cards render only for viewers who get that data; `blockedReason` is passed
+    only for guardians:manage. The other 26 pages under `src/app/admin` were
+    surveyed: every one gates on getFreshSession + its own permission; the only
+    other page reading a record by id is `print/receipt/[id]` — a finance:read
+    staff surface (receipt fields + the student's name; families use
+    /portal/receipts/[id]/print), no change.
+  - **2. A blocked guardian hears nothing about the child.** GET appointments
+    hides the blocked child's meetings (a meeting without a child stays);
+    PATCH appointments/[id] answers 403 to them and the counterpart notice
+    skips them; PATCH permission-requests/[id] decides as usual but sends them
+    no notice. All nine notification sites in src were swept once more — three
+    already filtered blocked links (absence decision, discipline notice,
+    homework grading), the appointments POST cannot attach a blocked child
+    (getParentChildren gates it), messages stay a staff surface over the
+    already-filtered contacts, invitations notify about the login link, and
+    notify.ts is the generic helper whose callers apply the S2 rules.
+  - **3. GET students/[id] is an allowlist.** Built by `studentFieldAccess`:
+    the librarian gets id, student number, names, class, photo; the health
+    officer adds birth date and gender; the accountant adds the main
+    guardian's name and phone and the invoices; address, nationality, previous
+    school, notes and the leaving fields only for students:update holders, the
+    principal and the academic manager; a teacher of the class keeps birth
+    date, gender and guardians, never notes or leaving fields; the family
+    keeps what it had minus notes and leaving fields. The S4 table test now
+    carries the fields per role, not just yes/no for the student.
+  - **4. A teacher who is also a parent gets the family view only.** Invoices,
+    guardian contacts and the students-list phone now ride on the STAFF roles
+    (staffHasPermission) plus their own children (ownStudentIds) — the PARENT
+    role on a staff account no longer opens the school.
+  - **5. The dashboard's early-warning panel is scoped.** It uses the same
+    loader as GET analytics/early-warning — a teacher sees their own classes,
+    not the whole school.
+  - **6. Discipline writing follows reading.** POST students/[id]/discipline
+    refuses a teacher of another class (the same studentAccess gate).
+  - **7. The Staff screen shows what still holds the leaver.** After Delete or
+    after the form ends an employment, the affectedTeaching answer (homeroom
+    classes, taught subjects with timetable slots) renders on the screen with
+    a link to the timetable — the server already answered with it, now the
+    screen shows it.
+  - **8. The account closes only when the status changes to TERMINATED.**
+    Saving the form again with the same TERMINATED status (fixing a phone,
+    say) no longer closes an account an administrator reopened. The pre-repair
+    leavers stay with prisma/changes/2026-12-28-leaver-accounts.ts (verified
+    again on the demo database: lists 1 → --commit closes 1 → rerun lists 0).
+  - **9. Demo logins and docs.** nurse@faya.school joined the demo logins
+    list; the CHANGELOG/SECURITY/TRACKER lines that understated the
+    librarian's allowlist and overstated how far the block reaches now say
+    what the code does.
+
+  Tests: tests/student-fields-s6.test.ts (the 13-role page table + the GET
+  allowlist + the teacher-parent), tests/appointments-blocked-s6.test.ts,
+  tests/discipline-access-s6.test.ts, tests/staff-s6.test.ts (S6.7 + S6.8),
+  tests/demo-logins-s6.test.ts — 41 tests, of which 26 fail on
+  `safety/s5-money` exactly on these faults (evidence recorded), plus the
+  family-privacy sweep that now finds the appointments leak. Gates: tsc 0,
+  lint 0 errors (40 warnings), jest 861/861 (108 suites), build ✓. No schema
+  change, no new package.
+
+- **S5 — nobody moves money alone, and a click counts once (branch
+  `safety/s5-money`, stacked on S4, 2026-12-29):** an accountant could ask for
+  a refund, approve it and mark it paid; the same person granted a 90 %
+  discount alone; two refunds of the full amount on one payment were both
+  approved; three quick clicks on "record payment" made two full payments on
+  one invoice. New permission `finance:approve` for SCHOOL_ADMIN and
+  SUPER_ADMIN — never the accountant (src/lib/rbac.ts). Refunds: approve/reject
+  need finance:approve and the person who asked cannot decide, super
+  administrator included; marking an approved refund paid stays finance:manage;
+  the limit is checked again at the approval inside the same transaction (with
+  a payment-row lock), so approved+paid refunds of a payment never pass its
+  amount. Discounts: an invoice with a discount needs a reason and is saved as
+  DRAFT ("waiting for approval"); somebody else with finance:approve approves
+  it (ISSUED) or rejects it (CANCELLED) through the new PATCH
+  finance/invoices/[id]; who and when is stored; the maker cannot decide; a
+  discount can never exceed the sum of the lines; an invoice without a
+  discount is ISSUED at once, as before. A DRAFT takes no payment and no
+  payment request, is shown to no family and is in no total of what is owed —
+  checked and fixed in the finance invoice list, online-payments/intents,
+  finance/statements, portal/fees and the fee reminders (reports and the
+  dashboard already left DRAFT out). Recording a payment (POST finance) and
+  confirming a payment request re-read the state inside the transaction and
+  change it only if it is still the same (conditional updates +
+  nextReference for the numbers, as fee-structures/generate does) — the second
+  click gets a clear answer and no second receipt. The Finance screen gains a
+  "Waiting for approval" tab for finance:approve and hides every button the
+  viewer may not use (the server refuses them too). Old invoices with a
+  discount and old refunds stay as they are. SCHEMA CHANGE: Invoice gains
+  discountReason/decidedById/decidedAt (prisma/changes/
+  2026-12-29-invoice-approval.{sqlite,postgresql}.sql — the SQLite file tested
+  on a copy of a database built from e3f76dc: columns added, 42 invoices / 13
+  users / 40 students intact, old rows carry no approval data; PostgreSQL NOT
+  run by the agent). Tests: tests/money-approval.test.ts (11) and
+  tests/money-race.test.ts (3) — 11 fail on e3f76dc exactly on the faults
+  (on single-connection SQLite the same-moment POST run is saved by
+  receipt-number uniqueness, so it stays as the fixed-branch invariant; the
+  deterministic double-booking evidence is the confirmations tests, which
+  booked five and two payments on e3f76dc); tests/money-invoice-approval.test.ts
+  (6) covers the new route, which does not exist on e3f76dc. Live trial on the
+  demo school: accountant self-approval 403, super-administrator self-approval
+  403, invoice maker 403, second refund over the payment 422, discount without
+  a reason 422, DRAFT payment and payment request 409 DRAFT_INVOICE, five
+  clicks booked exactly one payment (the busy clicks got the house 503 BUSY
+  envelope on SQLite), family sees no DRAFT, parent/teacher/accountant normal
+  work untouched. Gates: tsc 0, lint 0 errors (40 warnings), jest 820/820
+  (103 suites), build ✓. No new package.
+- **S4 — staff see only the students and the data their work needs (branch
+  `safety/s4-own-classes`, stacked on S3, 2026-12-28):** studentAccess gave
+  { all: true } to every staff role with the permission. Now, when the ONLY
+  staff role holding the permission is TEACHER, the teacher reads the students
+  of their own classes (homeroom or a subject they teach, in the class now or
+  with an ACTIVE enrolment there) plus their own children; another staff role
+  with the same permission counts as before. Field gating: GET students/[id]
+  carries full guardian rows only for guardians:read, the main guardian's name
+  and phone for a finance viewer without guardians:read, and nothing for
+  others; invoices only for staff with finance:read and for the family; the
+  students list gates the guardian phone the same way and now carries the
+  photo URL (library/transport screens keep working — the librarian gets
+  name, number, class and photo — the S6 field allowlist made this exact). Documents (GET
+  students/[id]/documents and documents/[id]/file) are for documents:manage
+  holders, the principal and the child's own family — not teachers (new
+  src/lib/documents-access.ts; upload/delete stay behind documents:manage).
+  The Roles screen now shows the REAL permission matrix from src/lib/rbac.ts,
+  read-only, with a line saying so; PUT roles/[id] answers 409 for everyone —
+  the server still reads permissions from the code, never from the database.
+  Route survey (S4a): attendance/sessions, attendance/summary, finance,
+  finance/refunds, finance/statements, online-payments/intents,
+  print/receipt/[id], students, students/[id], students/[id]/discipline,
+  students/[id]/documents, documents/[id]/file go through studentAccess (auto
+  scoped); attendance/records/[id] already confined teachers to their own
+  classes; attendance/absences needs attendance:approve (a teacher cannot
+  call it); students/promote needs students:update (same); analytics
+  attendance (+export), early-warning, grades feed/analytics, assignments,
+  exams, report-cards, messages, appointments and the badge routes already
+  scope teachers through getTeacherClassRoomIds or portfolioRights. Tests:
+  tests/student-access-s4.test.ts — the 13-role table (own class / other
+  class / own child per role), teacher+parent and teacher+accountant rows,
+  librarian/accountant/family field rows, documents rows, roles rows; 8 fail
+  on e3f76dc (TEACHER reads the other class; the librarian gets guardians and
+  invoices; the teacher opens documents; PUT roles "saves"). Two tests that
+  asserted the old contracts were updated on purpose (admin-rights role-edit
+  now 409; the health teacher viewer now needs an employee). e2e
+  roles-readonly.spec.ts EN+AR at 360 px.
+- **S3 — health data is for the health officer only (branch
+  `safety/s3-health`, stacked on S2, 2026-12-28):** every teacher, librarian
+  and accountant could read the blood type from GET students/[id], and the
+  medical note was open to everyone with students:update, with no record of
+  who looked. New permissions `health:read` / `health:manage` and a new
+  HEALTH_OFFICER role ("Health Officer / School Nurse" /
+  "مسؤول الصحة / الممرض المدرسي") holding exactly dashboard:read,
+  students:read, health:read, health:manage — rbac.ts + seed (demo user
+  nurse@faya.school, demo data only) + prisma/changes/
+  2026-12-28-health-officer.ts (adds role and permissions to an existing
+  database, safe to run twice — verified on a copy of a database built from
+  e3f76dc). canGrantRole gained a clear exception: a school administrator can
+  hand this role to someone without holding the two health permissions
+  themselves — the only two permissions with that exception. bloodType and
+  medicalNotes left GET students/[id], the students list, the edit form and
+  the general PUT (saving other data can never empty them); they move to
+  their own card on the student page with their own route
+  GET/PUT students/[id]/health — GET needs health:read and writes an audit
+  line (who, when, which student, never the content), PUT needs
+  health:manage. An admission officer may still type them once at
+  registration and cannot read them back. Exports and prints never carried
+  them (verified by search). Tests: tests/health-access.test.ts (6, four
+  fail on e3f76dc — the blood type reaches TEACHER/LIBRARIAN/ACCOUNTANT) and
+  tests/health-card.test.ts (4, route-only). e2e health-card.spec.ts walks
+  the card at 360 px in English and Arabic (chromium) and proves a school
+  administrator sees no card at all.
+- **S2 — the school can block a guardian, and the S6 corrections closed the
+  last three surfaces (the meetings list, the meeting notices and the
+  permission-request notices) so the block reaches everywhere (branch
+  `safety/s2-blocked-guardian`, stacked on S1, 2026-12-28):** custody (SOLE /
+  JOINT / NONE) was only a note — a guardian with NONE still read the child.
+  StudentGuardian gains `accessBlocked` (default false), `blockedReason`,
+  `blockedAt`, `blockedById` (SCHEMA CHANGE: prisma/changes/
+  2026-12-28-blocked-guardian.{sqlite,postgresql}.sql; fresh DB via
+  `prisma db push`; the SQLite file was tested on a copy of a database built
+  from e3f76dc — columns added, all 40 students and 41 links intact, every
+  link starts unblocked; PostgreSQL NOT run by this agent). Blocking needs a
+  reason (422 without one) and only changes what the switch changes — custody
+  stays informational and NONE never blocks. `getParentChildren` in
+  src/lib/portal.ts is the gate: the blocked child disappears from every
+  parent surface with no message about a block; other children of the same
+  guardian are untouched. Per-site decisions for the direct queries: fee /
+  exam / homework reminders per child (blocked link dropped), event reminders
+  and ALL_PARENTS broadcasts exclude a guardian only when EVERY child is
+  blocked, absence decision, discipline notice and homework feedback notices
+  drop the blocked link, teacher contacts exclude the guardian through the
+  blocked child (an unblocked child in the same class still lists them), the
+  admin contacts directory is unchanged (staff may talk to the guardian
+  directly), permission-requests GET hides requests about the blocked child,
+  reports/students CSV and integrations/channels counts unchanged (staff
+  surfaces). An invitation, a sibling enrollment or joining guardian records
+  never removes or inherits a block. On the student page,
+  guardians-panel.tsx gains the "Block access" switch with a required reason
+  (guardians:manage); guardians:read sees the "Access blocked" badge but not
+  the reason; a line says clearly that custody is only a note; blocking and
+  unblocking land in the audit log WITHOUT the reason. Tests:
+  tests/blocked-guardian.test.ts (12) and tests/family-privacy.test.ts
+  extended with a blocked-guardian sweep over every GET route (8) — 17 of the
+  20 new tests fail on e3f76dc with the fault (child readable from 214 route
+  calls, notices still sent); e2e/guardians-block.spec.ts walks the panel in
+  English and Arabic at 360 px (chromium).
+- **S1 — someone who leaves loses access the same day (branch
+  `safety/s1-leavers`, 2026-12-28):** PUT/DELETE `staff/[id]` set the employee
+  to TERMINATED but left the linked account open, so the person kept reading
+  students for the rest of the 8-hour session. Now the termination closes the
+  account in the same transaction (isActive false, calendar token cleared, push
+  subscriptions deleted); an employee who is also a parent or student keeps the
+  account but loses every staff role (only PARENT/STUDENT remain). The
+  role-rules hold for terminations too: nobody ends their own employment and
+  only a super administrator ends a super administrator's. Setting the person
+  back to ACTIVE never reopens the account — an administrator does that on the
+  Users screen. One fresh-session function (signature + account active +
+  today's roles) now backs `guard()` and every page and layout, so a closed
+  account is refused on every surface at once; only the sign-out route still
+  reads the bare token. The calendar feed answers 404 for closed accounts.
+  The termination answer lists the classes and timetable lessons that still
+  have this teacher (reported, never reassigned).
+  `prisma/changes/2026-12-28-leaver-accounts.ts` closes accounts left open
+  before the repair — dry run by default, `--commit` to close, prints numbers
+  and employee numbers only. Tests: `tests/staff-leaver-access.test.ts` (10,
+  all fail on e3f76dc with the fault) and `tests/leaver-script.test.ts`.
+
 - **Mobile P1 — last fixes before the phone test (branch `app/p1-last-fixes`,
   2026-12-27):** student app: (1) a hand-in on a slow connection could go out
   again after the student had left the exam and signed out, in the name of the

@@ -1,5 +1,5 @@
 import { db } from "@/lib/prisma"
-import { getSession } from "@/lib/auth/session"
+import { getFreshSession } from "@/lib/auth/fresh-session"
 import { canInvite, staffRolesToGive } from "@/lib/invitations"
 import { hasPermission } from "@/lib/rbac"
 import { StaffClient } from "@/components/app/staff-client"
@@ -7,7 +7,7 @@ import { ForbiddenScreen } from "@/components/app/forbidden"
 
 
 export default async function StaffPage() {
-  const session = await getSession()
+  const session = await getFreshSession()
   if (!session || !hasPermission(session.perms, "staff:read")) return <ForbiddenScreen />
 
   const mayInvite = canInvite(session.perms, "EMPLOYEE")

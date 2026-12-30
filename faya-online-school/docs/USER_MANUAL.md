@@ -92,6 +92,7 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | admission@faya.school | Admission Officer | Enrollment pipeline and student creation |
 | hr@faya.school | HR Manager | Staff records |
 | librarian@faya.school | Librarian | Staff-level access (library module planned) |
+| nurse@faya.school | Health Officer / School Nurse | Student health card (blood type, medical notes) |
 | itsupport@faya.school | IT Support | Users, roles, audit log, monitoring |
 
 > **Warning — demo credentials only.** These accounts exist for the preview environment.
@@ -113,7 +114,7 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | Role | Main areas of the system |
 |---|---|
 | Super Administrator | Everything, including platform-wide settings |
-| School Administrator | Students, guardians, staff, finance, users, settings |
+| School Administrator | Students, guardians, staff, finance, users, settings; approves refunds and discounted invoices |
 | Principal | Supervision views, reports, announcements, approvals |
 | Academic Manager | Academic setup, students, attendance reports |
 | Teacher | Assigned classes, attendance marking, student lists |
@@ -121,7 +122,19 @@ accounts use the password **Faya@2026**. The sign-in page lists them only when t
 | Admission Officer | New students and the enrollment pipeline |
 | HR Manager | Staff records |
 | IT Support | Users, roles, audit log, technical support |
+| Health Officer | The students' health card: blood type and medical notes (read + edit) |
 | Student / Parent | Own portal only (see Sections 4.13 and 4.14) |
+
+Two money rules need two people (branch `safety/s5-money`): a refund can only
+be approved or rejected by a Super Administrator or School Administrator holding
+the `finance:approve` permission — and never by the person who asked for it —
+and an invoice with a discount is saved as a draft ("waiting for approval") with
+a required reason, which the same approvers issue or cancel; the accountant who
+made it cannot decide it. The Finance screen shows the "Waiting for approval"
+list to those approvers only. A draft invoice takes no payment and is invisible
+to the family until it is issued. Recording a payment twice on the same bill is
+refused — the second click answers that the invoice changed and no second
+receipt is written.
 
 ---
 
@@ -164,9 +177,15 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
 - Create/Edit: School Administrator, Academic Manager, and Admission Officer can add or edit
   students. Deleting (deactivation) is restricted and is audit-logged.
 - Roles: Administrators, Principal, Academic Manager, and Admission Officer manage; Teachers
-  view students in their assigned classes.
-- Restricted fields: medical notes are visible only to roles with special permission and are
-  never included in CSV exports.
+  view the students of their own classes (homeroom or a subject they teach) and their own
+  children. Guardians are shown only to viewers with `guardians:read`; a finance viewer gets
+  the main guardian's name and phone; the librarian gets name, number, class and photo.
+  Student documents are visible to the document managers, the principal and the family.
+- Health card: blood type and medical notes moved to their own card on the student page.
+  Only the Health Officer and the Super Administrator can open it (permissions `health:read`
+  and `health:manage`); every open is recorded in the audit log. They are never included in
+  CSV exports, and saving the student's other data can never empty them. An admission
+  officer may type them once when registering a student and cannot read them back.
 
 ### 4.3 Guardians (أولياء الأمور)
 
@@ -216,6 +235,11 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   deactivate accounts.
 - Permissions model: permissions use `module:action` keys (for example `students:create`) and
   are attached to roles. A user with multiple roles receives the union of their permissions.
+  The Roles screen shows the permissions the code grants to each role — it is read-only, and
+  saving changes there is refused (the server reads permissions from the code, rbac.ts).
+  New with the health repair: `health:read` and `health:manage` belong only to the
+  Health Officer role and the Super Administrator. A school administrator can assign the
+  Health Officer role without holding those permissions themselves (they never see the data).
 - Roles: School Administrator manages; IT Support manages accounts and reviews the audit log;
   Super Administrator controls platform-wide settings.
 

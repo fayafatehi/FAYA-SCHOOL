@@ -89,5 +89,8 @@ it("a super administrator can manage others but not their own roles", async () =
   expect(await rolesOf(target)).toEqual(["LIBRARIAN", "SCHOOL_ADMIN"])
   expect((await put(superAdmin, { roleKeys: ["PARENT"] })).status).toBe(403)
   const role = await db.role.findUniqueOrThrow({ where: { key: "LIBRARIAN" } })
-  expect((await call(updateRole, "/x", { method: "PUT", body: { permissionKeys: [] }, params: { id: role.id } })).status).toBe(200)
+  // S4d: role permissions come from the code (rbac.ts) — even a super
+  // administrator gets 409 from the roles screen now; the user/role
+  // management above is untouched.
+  expect((await call(updateRole, "/x", { method: "PUT", body: { permissionKeys: [] }, params: { id: role.id } })).status).toBe(409)
 })

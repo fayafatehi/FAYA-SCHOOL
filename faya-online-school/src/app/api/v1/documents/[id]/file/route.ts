@@ -1,6 +1,6 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { canReadStudent, studentAccess } from "@/lib/student-access"
+import { canReadStudent, documentsAccess } from "@/lib/documents-access"
 
 /** GET /api/v1/documents/[id]/file — streams the stored file to permitted viewers. */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -12,7 +12,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const doc = await db.studentDocument.findUnique({ where: { id } })
     if (!doc) return fail("NOT_FOUND", "Document not found", 404)
 
-    if (!canReadStudent(await studentAccess(g.session, "students:read"), doc.studentId)) {
+    // S4c: documents:manage, the principal and the child's own family —
+    // not teachers and not other staff with students:read.
+    if (!canReadStudent(await documentsAccess(g.session), doc.studentId)) {
       return fail("FORBIDDEN", "Not your child", 403)
     }
 
