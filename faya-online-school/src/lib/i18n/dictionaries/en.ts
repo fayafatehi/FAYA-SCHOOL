@@ -914,6 +914,18 @@ const en = {
     weakSubjects: "Subjects to focus on",
     nextDue: "Due soon",
   },
+  studyChat: {
+    title: "AI study assistant",
+    greeting: "Ask me about your subjects, homework, or a topic you find hard.",
+    placeholder: "Ask about your school subjects…",
+    send: "Send",
+    thinking: "Thinking…",
+    rateLimited: "Too many questions — please wait a minute and try again.",
+    unavailable: "Not available",
+    unavailableHint: "The AI study assistant is not configured on this server.",
+    error: "Something went wrong. Please try again.",
+    disclaimer: "AI answers can be wrong — always check important things with your teacher.",
+  },
   practiceQuiz: {
     title: "Practice quiz",
     generate: "Generate practice quiz",

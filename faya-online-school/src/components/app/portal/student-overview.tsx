@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { StatCard } from "@/components/app/stat-card"
 import { PortalSection, PortalEmpty, PortalError, PortalLoading } from "@/components/app/portal/portal-shell"
 import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
+import { StudyChatCard } from "@/components/app/portal/study-chat-card"
 import { PracticeQuizCard } from "@/components/app/portal/practice-quiz-card"
 import { AchievementsCards } from "@/components/app/portal/achievements-cards"
 import { useLocale, useT } from "@/components/app/locale-provider"
@@ -121,6 +122,9 @@ export function StudentOverview({
 
       {/* FUT-04: rule-based study coach built from FUT-06 signals + grades + homework */}
       <StudyCoachCard />
+
+      {/* FUT-04 batch 3: conversational AI study assistant (provider-gated server side) */}
+      <StudyChatCard />
 
       {/* FUT-05: adaptive practice quiz from the question bank (weak subjects first) */}
       <PracticeQuizCard />
