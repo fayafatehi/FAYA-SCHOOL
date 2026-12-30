@@ -15,13 +15,12 @@
 //
 // The provider resolves at request time (src/lib/llm.ts): the school's
 // OpenAI-compatible gateway when LLM_API_URL/LLM_API_KEY are set, else the
-// sandbox SDK when installed, else 501 ASSISTANT_UNAVAILABLE.
+// sandbox SDK when installed, else 501 ASSISTANT_UNAVAILABLE. The shared
+// pipeline lives in src/lib/study-chat-server.ts (the voice route reuses it).
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { db } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { buildStudyCoachCards } from "@/lib/study-coach"
-import { buildStudyChatSystemPrompt, resolveLlmProvider, trimChatHistory, withLlmTimeout, type LlmChatMessage } from "@/lib/llm"
+import { answerStudentChat } from "@/lib/study-chat-server"
 import { z } from "zod"
 
 const chatSchema = z.object({
@@ -56,46 +55,11 @@ export async function POST(req: Request) {
     }
     const body = parsed.data
 
-    const self = await db.student.findUnique({
-      where: { userId: g.session.sub },
-      select: { id: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
-    })
-    if (!self) return fail("FORBIDDEN", "No student profile linked", 403)
-
-    const provider = await resolveLlmProvider()
-    if (!provider) {
-      return fail("ASSISTANT_UNAVAILABLE", "The AI assistant is not configured on this server", 501)
-    }
-
-    // Same source as the coach card: one card for this student carries the
-    // early-warning context the prompt needs.
-    const cards = await buildStudyCoachCards([
-      { id: self.id, studentNo: "", fullName: self.fullName, fullNameAr: self.fullNameAr, currentClass: self.currentClass },
-    ])
-    const card = cards[0]
-    const ar = body.lang === "ar"
-    const system = buildStudyChatSystemPrompt({
-      studentName: ar && self.fullNameAr ? self.fullNameAr : self.fullName,
-      className: self.currentClass ? (ar ? self.currentClass.nameAr : self.currentClass.name) : null,
-      lang: body.lang,
-      weakestSubjects: (card?.weakestSubjects ?? []).map((s) => ({ name: ar ? s.nameAr || s.name : s.name, avgPct: s.avgPct })),
-      nextDue: (card?.nextDue ?? []).map((d) => ({ title: ar && d.titleAr ? d.titleAr : d.title, dueDate: d.dueDate })),
-    })
-
-    const history: LlmChatMessage[] = trimChatHistory(body.messages)
-    if (history.length === 0) {
-      return fail("VALIDATION_ERROR", "Invalid request data", 422)
-    }
-
-    let reply: string
-    try {
-      reply = await withLlmTimeout(provider.complete([{ role: "system", content: system }, ...history]))
-    } catch (e) {
-      const message = (e as Error).message
-      if (message === "LLM_TIMEOUT") {
-        return fail("ASSISTANT_TIMEOUT", "The assistant took too long — please try again", 504)
-      }
-      console.error("[assistant] study chat provider failed:", message)
+    const outcome = await answerStudentChat(g.session.sub, body.messages, body.lang)
+    if (!outcome.ok) {
+      if (outcome.error === "NO_PROFILE") return fail("FORBIDDEN", "No student profile linked", 403)
+      if (outcome.error === "NO_PROVIDER") return fail("ASSISTANT_UNAVAILABLE", "The AI assistant is not configured on this server", 501)
+      if (outcome.error === "TIMEOUT") return fail("ASSISTANT_TIMEOUT", "The assistant took too long — please try again", 504)
       return fail("ASSISTANT_PROVIDER_ERROR", "The assistant is not answering right now — please try again later", 502)
     }
 
@@ -103,11 +67,11 @@ export async function POST(req: Request) {
       userId: g.session.sub,
       action: "ASSISTANT_CHAT",
       entity: "AssistantChat",
-      entityId: self.id,
-      meta: { provider: provider.name, turns: body.messages.length, lang: body.lang },
+      entityId: outcome.entityId,
+      meta: { provider: outcome.provider, turns: body.messages.length, lang: body.lang },
       ip: getClientIp(req),
     })
 
-    return ok({ reply, provider: provider.name })
+    return ok({ reply: outcome.reply, provider: outcome.provider })
   })
 }

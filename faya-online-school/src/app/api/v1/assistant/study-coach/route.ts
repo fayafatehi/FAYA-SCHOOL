@@ -15,6 +15,7 @@ import type { EarlyWarningStudentRef } from "@/lib/early-warning-server"
 import { buildStudyCoachCards } from "@/lib/study-coach"
 import { getParentChildren } from "@/lib/portal"
 import { resolveLlmProvider } from "@/lib/llm"
+import { resolveTranscriber } from "@/lib/speech"
 
 const STUDENT_SELECT = { id: true, studentNo: true, fullName: true, fullNameAr: true, currentClass: { select: { id: true, name: true, nameAr: true } } } as const
 
@@ -43,8 +44,10 @@ export async function GET(req: Request) {
 
     const cards = await buildStudyCoachCards(students)
     // FUT-04 batch 3 — the conversational half of the assistant is available
-    // only when a provider is configured; the UI reads this flag.
+    // only when a provider is configured; FUT-07 adds the voice flag. The UI
+    // reads both.
     const chatEnabled = (await resolveLlmProvider()) !== null
-    return ok({ role: roles.includes("STUDENT") ? "STUDENT" : "PARENT", generatedAt: new Date().toISOString(), chatEnabled, students: cards })
+    const voiceEnabled = (await resolveTranscriber()) !== null
+    return ok({ role: roles.includes("STUDENT") ? "STUDENT" : "PARENT", generatedAt: new Date().toISOString(), chatEnabled, voiceEnabled, students: cards })
   })
 }

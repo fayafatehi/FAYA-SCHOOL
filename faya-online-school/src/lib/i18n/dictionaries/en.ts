@@ -924,6 +924,12 @@ const en = {
     unavailable: "Not available",
     unavailableHint: "The AI study assistant is not configured on this server.",
     error: "Something went wrong. Please try again.",
+    voice: "The microphone is not available — you can still type your question.",
+    noSpeech: "No speech was heard — hold the microphone and speak, then press stop.",
+    voiceRecord: "Ask by voice",
+    voiceStop: "Stop recording",
+    voiceListening: "Listening… press the square to send your question.",
+    voiceTranscribing: "Listening to your question…",
     disclaimer: "AI answers can be wrong — always check important things with your teacher.",
   },
   practiceQuiz: {
