@@ -167,6 +167,9 @@ export async function waitingQuestionsForParent(userId: string): Promise<number>
 
 export interface GatedRecipient {
   userId: string | null
+  // L1.6: the guardian row's id when known — a guardian without an account
+  // still has a paper consent the gate must find.
+  guardianId?: string | null
   phone: string | null
 }
 
@@ -191,19 +194,24 @@ export async function gateWhatsappRecipients<T extends GatedRecipient>(recipient
       continue
     }
     let ok: boolean
-    if (!r.userId) {
+    // L1.6: the consent is found by the guardian row's id when the caller
+    // carries it — a guardian without a user account can have a paper
+    // answer. Otherwise it is found through the user id as before.
+    const cacheKey = r.guardianId ?? `u:${r.userId ?? ""}`
+    if (!r.userId && !r.guardianId) {
       ok = false
-    } else if (cache.has(r.userId)) {
-      ok = cache.get(r.userId) as boolean
+    } else if (cache.has(cacheKey)) {
+      ok = cache.get(cacheKey) as boolean
     } else {
-      const guardianId = await guardianIdForUser(r.userId)
-      if (!guardianId) {
+      let gid = r.guardianId ?? null
+      if (!gid && r.userId) gid = await guardianIdForUser(r.userId)
+      if (!gid) {
         ok = false
       } else {
-        const state = await effectiveGuardianConsent(guardianId, "WHATSAPP")
+        const state = await effectiveGuardianConsent(gid, "WHATSAPP")
         ok = state.value === "YES"
       }
-      cache.set(r.userId, ok)
+      cache.set(cacheKey, ok)
     }
     if (ok) allowed.push(r)
     else excluded.push({ recipient: r, reason: "NO_CONSENT" })
@@ -222,4 +230,51 @@ export async function recordingConsentCounts(studentIds: string[]): Promise<{ ye
     else missing += 1
   }
   return { yes, missing }
+}
+
+// ─── L1.5: who may see consent states, and at what scope ───
+
+import { staffHasPermission } from "@/lib/student-access"
+import { studentAccess } from "@/lib/student-access"
+import { getParentChildren } from "@/lib/portal"
+
+export type ConsentsScope = "ALL" | "OWN_PUPILS" | "FAMILY" | "SELF" | "REFUSED"
+
+/** L1.5: the visibility rule for consent states.
+ *  - guardians:manage (staff roles) and PRINCIPAL: the whole school;
+ *  - a TEACHER (or any other staff role holding students:read without
+ *    guardians:manage): their own pupils only, by studentAccess;
+ *  - a PARENT: their unblocked children (getParentChildren);
+ *  - a STUDENT: their own state only;
+ *  - everybody else (accountant, librarian, health officer…): refused.
+ * `viewer` is { sub, roles }; returns the scope and, for OWN_PUPILS and
+ * FAMILY, the student ids the caller may see. */
+export async function consentsScope(viewer: { sub: string; roles: string[] }): Promise<{ scope: ConsentsScope; studentIds: string[] | "all" }> {
+  const roles = viewer.roles
+  // Staff gate first: the PARENT role of a staff-parent never widens this.
+  if (roles.some((r) => r !== "STUDENT" && r !== "PARENT")) {
+    // L1.5: the PRINCIPAL and the roles holding guardians:manage see the
+    // whole school; a TEACHER (the only staff role left holding
+    // students:read) sees their own pupils; the accountant, the librarian,
+    // the health officer and every other staff role are refused.
+    if (roles.includes("PRINCIPAL") || staffHasPermission(roles, "guardians:manage")) {
+      return { scope: "ALL", studentIds: "all" }
+    }
+    const staffRoles = roles.filter((r) => r !== "STUDENT" && r !== "PARENT")
+    const holders = staffRoles.filter((r) => r === "TEACHER")
+    if (staffRoles.length > 0 && holders.length === staffRoles.length) {
+      const access = await studentAccess({ sub: viewer.sub, roles }, "students:read")
+      return { scope: "OWN_PUPILS", studentIds: access.all ? "all" : access.studentIds }
+    }
+    return { scope: "REFUSED", studentIds: [] }
+  }
+  if (roles.includes("PARENT")) {
+    const children = await getParentChildren(viewer.sub)
+    return { scope: "FAMILY", studentIds: children.map((c) => c.studentId) }
+  }
+  if (roles.includes("STUDENT")) {
+    const self = await db.student.findUnique({ where: { userId: viewer.sub }, select: { id: true } })
+    return { scope: "SELF", studentIds: self ? [self.id] : [] }
+  }
+  return { scope: "REFUSED", studentIds: [] }
 }

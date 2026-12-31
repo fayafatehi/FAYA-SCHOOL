@@ -16,6 +16,8 @@ interface StudentConsents {
   guardians: { guardianId: string; guardianUserId: string | null; name: string }[]
 }
 
+const CHILD_KINDS = ["PHOTOS_INTERNAL", "PHOTOS_PUBLIC", "LIVE_RECORDING"]
+
 const KIND_KEYS = ["PHOTOS_INTERNAL", "PHOTOS_PUBLIC", "LIVE_RECORDING"]
 
 /**
@@ -32,6 +34,7 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
   const [error, setError] = useState<string | null>(null)
   const [paperKind, setPaperKind] = useState<string>("")
   const [paperValue, setPaperValue] = useState<string>("")
+  const [paperGuardian, setPaperGuardian] = useState<string>("")
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -51,19 +54,20 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
   }, [load])
 
   const savePaper = async () => {
-    if (!paperKind || !paperValue) return
+    if (!paperKind || !paperValue || !paperGuardian) return
     setBusy(true)
     try {
       const res = await fetch("/api/v1/consents/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: paperKind, value: paperValue, studentId }),
+        body: JSON.stringify({ kind: paperKind, value: paperValue, studentId, guardianId: paperGuardian }),
       })
       const json = await res.json()
       if (!json?.ok) throw new Error(json?.error?.message)
       toast.success(c.paperSaved)
       setPaperKind("")
       setPaperValue("")
+      setPaperGuardian("")
       await load()
     } catch (e) {
       toast.error((e as Error).message || c.loadError)
@@ -122,7 +126,7 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
                   <SelectItem value="NO">{c.no}</SelectItem>
                 </SelectContent>
               </Select>
-              <Button size="sm" onClick={() => void savePaper()} disabled={busy || !paperKind || !paperValue} data-testid="consent-paper-save">
+              <Button size="sm" onClick={() => void savePaper()} disabled={busy || !paperKind || !paperValue || !paperGuardian} data-testid="consent-paper-save">
                 {c.save}
               </Button>
             </div>

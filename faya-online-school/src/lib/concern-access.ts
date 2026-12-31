@@ -60,7 +60,10 @@ export async function welfareAssignmentComplete(schoolId?: string): Promise<{ of
  *  people and for every report while nobody is named. */
 export async function mayReadConcernReport(userId: string, report: { aboutOfficer: string | null }, roles?: string[]): Promise<boolean> {
   const named = await namedConcernRole(userId)
-  if (named && report.aboutOfficer !== named) return true
+  // L1.1: the person a report is about NEVER reads it, whatever other roles
+  // they hold — the principal rule below must not rescue them.
+  if (named && report.aboutOfficer === named) return false
+  if (named) return true
   if (report.aboutOfficer) {
     // About one of the named people: the other named person (handled above)
     // and the principal — by role key, never through "*".
@@ -78,8 +81,9 @@ export async function mayReadConcernReport(userId: string, report: { aboutOffice
 export async function concernInboxWhere(userId: string, roles?: string[]): Promise<Record<string, unknown>> {
   const named = await namedConcernRole(userId)
   if (named) {
-    // The person the report is about sees nothing — not even a count. SQL's
-    // `<>` never matches NULL, so the plain rows are listed explicitly.
+    // L1.1: the person the report is about sees nothing — not even a count,
+    // not even when they also hold PRINCIPAL. SQL's `<>` never matches NULL,
+    // so the plain rows are listed explicitly.
     return { OR: [{ aboutOfficer: null }, { aboutOfficer: { not: named } }] }
   }
   const { complete } = await welfareAssignmentComplete()

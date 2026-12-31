@@ -3,6 +3,7 @@ jest.mock("next/headers", () => headersMock)
 
 import { db } from "@/lib/prisma"
 import { call, createSchool, OTHER } from "./helpers/school"
+import { gateWhatsappRecipients } from "@/lib/consents"
 import { GET as consentsGET, POST as answerPOST } from "@/app/api/v1/consents/route"
 import { POST as paperPOST } from "@/app/api/v1/consents/paper/route"
 import { GET as studentConsentsGET } from "@/app/api/v1/consents/[studentId]/route"
@@ -25,13 +26,14 @@ import { POST as previewPOST } from "@/app/api/v1/notify/broadcast/preview/route
 jest.setTimeout(120_000)
 
 
-let adminId = "", teacherId = "", admissionId = "", parentUserId = "", parent2UserId = ""
+let adminId = "", teacherId = "", admissionId = "", parentUserId = "", parent2UserId = "", studentUserId = ""
 let studentId = "", student2Id = ""
 
 beforeAll(async () => {
   createTestDatabase()
   const s = await createSchool()
   studentId = s.own.studentId
+  studentUserId = s.own.studentUserId
   student2Id = s.other.studentId
 
   adminId = await signInAs("SCHOOL_ADMIN")
@@ -131,6 +133,15 @@ describe("the effective decision", () => {
     // sweep checks every GET route; here the direct refusal on another child:
     await signInAs("PARENT", parentUserId)
     expect((await call(studentConsentsGET, "/api/v1/consents/x", { params: { studentId: student2Id } })).status).toBe(404)
+    // L1.5: a parent gets the FAMILY scope — their own children only.
+    const parentList = await call(listGET, "/api/v1/consents/list")
+    expect(parentList.status).toBe(200)
+    const listedIds = parentList.data.classes.map((c: { studentId: string }) => c.studentId)
+    expect(listedIds).not.toContain(student2Id)
+    expect((await call(exportGET, "/api/v1/consents/export")).status).toBe(200)
+    // L1.5: the accountant holds students:read but not guardians:manage —
+    // refused.
+    await signInAs("ACCOUNTANT")
     expect((await call(listGET, "/api/v1/consents/list")).status).toBe(403)
     expect((await call(exportGET, "/api/v1/consents/export")).status).toBe(403)
     await signInAs("SCHOOL_ADMIN", adminId)
@@ -148,7 +159,8 @@ describe("paper entry", () => {
     expect(refused.status).toBe(403)
 
     await signInAs("ADMISSION_OFFICER", admissionId)
-    const ok = await call(paperPOST, "/api/v1/consents/paper", { method: "POST", body: { kind: "LIVE_RECORDING", value: "YES", studentId } })
+    const ownGuardian = await db.guardian.findFirstOrThrow({ where: { students: { some: { studentId } } }, select: { id: true } })
+    const ok = await call(paperPOST, "/api/v1/consents/paper", { method: "POST", body: { kind: "LIVE_RECORDING", value: "YES", studentId, guardianId: ownGuardian.id } })
     expect(ok.status).toBe(201)
     const row = await db.consentAnswer.findFirstOrThrow({ where: { kind: "LIVE_RECORDING", studentId } })
     expect(row.channel).toBe("PAPER")
@@ -204,6 +216,60 @@ describe("the WhatsApp gate", () => {
     expect(preview.data.whatsappLeftOut.NO_CONSENT).toBe(1)
     // SMS stays as it is: both guardians.
     expect(preview.data.perChannel.SMS).toBe(2)
+  })
+})
+
+describe("L1 review findings", () => {
+  test("an accountant gets 403 on the consents list; a teacher sees only their pupils (L1.5)", async () => {
+    // The accountant holds students:read but NOT guardians:manage and is not
+    // the principal — refused.
+    const accountant = await signInAs("ACCOUNTANT")
+    const refused = await call(listGET, "/api/v1/consents/list")
+    expect(refused.status).toBe(403)
+    void accountant
+    // A teacher with no classes sees an empty pupil list, not an error and
+    // not the whole school.
+    const teacher = await signInAs("TEACHER")
+    const teacherList = await call(listGET, "/api/v1/consents/list")
+    expect(teacherList.status).toBe(200)
+    expect(teacherList.data.classes).toEqual([])
+  })
+
+  test("a student reading their own state sees no guardian names or ids (L1.5)", async () => {
+    await signInAs("STUDENT", studentUserId)
+    const res = await call(studentConsentsGET, "/api/v1/consents/x", { params: { studentId } })
+    expect(res.status).toBe(200)
+    expect(res.data.kinds.length).toBeGreaterThan(0)
+    // The self view carries no guardian rows at all.
+    expect(res.data.guardians).toEqual([])
+    expect(JSON.stringify(res.data)).not.toContain(parentUserId)
+  })
+
+  test("a WHATSAPP paper answer without a guardian answers 422, never 500 (L1.6)", async () => {
+    await signInAs("SCHOOL_ADMIN", adminId)
+    const res = await call(paperPOST, "/api/v1/consents/paper", {
+      method: "POST",
+      body: { kind: "WHATSAPP", value: "YES", studentId },
+    })
+    expect(res.status).toBe(422)
+    expect(res.error?.message).toContain("guardian")
+  })
+
+  test("an accountless guardian's paper answer is found by the WhatsApp gate (L1.6)", async () => {
+    // A guardian with NO user account, linked to the child, consents on paper.
+    const noAccount = await db.guardian.create({ data: { fullName: "Paper Guardian", phone: "+967700000007" } })
+    await db.studentGuardian.create({ data: { studentId, guardianId: noAccount.id, isPrimary: false } })
+    await signInAs("SCHOOL_ADMIN", adminId)
+    const res = await call(paperPOST, "/api/v1/consents/paper", {
+      method: "POST",
+      body: { kind: "WHATSAPP", value: "YES", studentId, guardianId: noAccount.id },
+    })
+    expect(res.status).toBe(201)
+    const row = await db.consentAnswer.findFirstOrThrow({ where: { guardianId: noAccount.id, kind: "WHATSAPP" } })
+    expect(row.guardianUserId).toBeNull()
+    // The gate finds the paper answer by the guardian's id.
+    const outcome = await gateWhatsappRecipients([{ userId: null, guardianId: noAccount.id, phone: "+967700000007" }])
+    expect(outcome.allowed).toHaveLength(1)
   })
 })
 

@@ -3,7 +3,7 @@
 // route): a teacher sees their own classes' students.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { studentAccess } from "@/lib/student-access"
+import { consentsScope } from "@/lib/consents"
 import { CONSENT_KINDS, effectiveChildConsent } from "@/lib/consents"
 
 /** GET /api/v1/consents/[studentId] */
@@ -12,11 +12,21 @@ export async function GET(req: Request, ctx: { params: Promise<{ studentId: stri
     const g = await guard(req)
     if (isGuardFailure(g)) return g.response
 
-    // Family roles get nothing here: a parent reads consents for their own
-    // children through /api/v1/consents, a student cannot read consents.
+    // L1.5: the scope decides (see src/lib/consents.ts). REFUSED answers
+    // 404 like an unknown id; FAMILY and OWN_PUPILS are checked against the
+    // requested child; SELF only ever sees their own state.
     const { studentId } = await ctx.params
-    const access = await studentAccess({ sub: g.session.sub, roles: g.session.roles }, "students:read")
-    if (access.all === false && !access.studentIds.includes(studentId)) {
+    const scope = await consentsScope({ sub: g.session.sub, roles: g.session.roles })
+    if (scope.scope === "REFUSED") {
+      return fail("NOT_FOUND", "Student not found", 404)
+    }
+    if (scope.scope === "FAMILY" && !(scope.studentIds as string[]).includes(studentId)) {
+      return fail("NOT_FOUND", "Student not found", 404)
+    }
+    if (scope.scope === "SELF" && !(scope.studentIds as string[]).includes(studentId)) {
+      return fail("NOT_FOUND", "Student not found", 404)
+    }
+    if (scope.scope === "OWN_PUPILS" && scope.studentIds !== "all" && !(scope.studentIds as string[]).includes(studentId)) {
       return fail("NOT_FOUND", "Student not found", 404)
     }
 
@@ -32,7 +42,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ studentId: stri
       const state = await effectiveChildConsent(student.id, kind.key)
       kinds.push({ key: kind.key, value: state.value, decided: state.decided })
     }
-    const guardians = student.guardians.map((l) => ({ guardianId: l.guardian.id, guardianUserId: l.guardian.userId, name: l.guardian.fullName }))
+    // L1.5: the SELF view carries no names or user ids of guardians.
+    const showGuardians = scope.scope === "ALL" || scope.scope === "OWN_PUPILS"
+    const guardians = showGuardians
+      ? student.guardians.map((l) => ({ guardianId: l.guardian.id, guardianUserId: l.guardian.userId, name: l.guardian.fullName }))
+      : []
 
     return ok({ studentId: student.id, studentName: student.fullName, kinds, guardians })
   })

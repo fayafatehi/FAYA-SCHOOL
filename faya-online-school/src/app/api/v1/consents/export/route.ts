@@ -1,22 +1,30 @@
 // K2: the CSV export of the consents list — same shape as every export:
 // students:export, audited, BOM-friendly CSV via the shared helper.
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, handle } from "@/lib/api"
+import { guard, isGuardFailure, fail, handle } from "@/lib/api"
 import { toCsv } from "@/lib/csv"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { CONSENT_KINDS, effectiveChildConsent } from "@/lib/consents"
+import { CONSENT_KINDS, effectiveChildConsent, consentsScope } from "@/lib/consents"
 
 /** GET /api/v1/consents/export?classRoomId=… */
 export async function GET(req: Request) {
   return handle(async () => {
-    const g = await guard(req, "students:export")
+    const g = await guard(req)
     if (isGuardFailure(g)) return g.response
+    const scope = await consentsScope({ sub: g.session.sub, roles: g.session.roles })
+    if (scope.scope === "REFUSED") {
+      return fail("FORBIDDEN", "Insufficient permissions", 403)
+    }
 
     const url = new URL(req.url)
     const classRoomId = url.searchParams.get("classRoomId") ?? undefined
 
     const students = await db.student.findMany({
-      where: { status: "ACTIVE", ...(classRoomId ? { currentClassRoomId: classRoomId } : {}) },
+      where: {
+        status: "ACTIVE",
+        ...(classRoomId ? { currentClassRoomId: classRoomId } : {}),
+        ...(scope.studentIds !== "all" && Array.isArray(scope.studentIds) ? { id: { in: scope.studentIds } } : {}),
+      },
       orderBy: [{ currentClassRoomId: "asc" }, { fullName: "asc" }],
       select: { id: true, fullName: true, currentClass: { select: { name: true } } },
     })

@@ -4,14 +4,16 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { staffHasPermission } from "@/lib/student-access"
-import { consentKind, consentTextFor, guardianIdForUser } from "@/lib/consents"
+import { consentKind, consentTextFor } from "@/lib/consents"
 import { z } from "zod"
 
 const paperSchema = z.object({
   kind: z.string().min(1).max(40),
   value: z.enum(["YES", "NO"]),
   studentId: z.string().max(64).optional(),
-  guardianUserId: z.string().max(64).optional(), // the guardian the paper came from
+  // L1.6: the guardian the paper came from — the GUARDIAN ROW's id, so a
+  // guardian without a user account can have a paper answer too.
+  guardianId: z.string().max(64).optional(),
 })
 
 /** POST /api/v1/consents/paper */
@@ -33,35 +35,31 @@ export async function POST(req: Request) {
     const kind = consentKind(body.kind)
     if (!kind) return fail("VALIDATION_ERROR", "Unknown consent kind", 422)
 
-    // The guardian whose paper this is: named directly, or — for a guardian
-    // kind about themselves — the guardian linked to the named student's
-    // primary guardian? No: a paper answer is by a specific guardian. When
-    // the caller gives the student only, take that student's primary
-    // guardian's user id (the one the school met on paper).
-    let guardianUserId = body.guardianUserId ?? null
+    // L1.6: the paper answer belongs to a specific guardian — identified by
+    // the GUARDIAN ROW's id, so a guardian without an account works too.
+    // GUARDIAN-kind answers (WhatsApp, news and offers) are about the
+    // guardian themselves: without a guardian the answer is a 422 that says
+    // what is missing — never a 500.
+    const guardianId = body.guardianId ?? null
+    let guardianUserId: string | null = null
     if (kind.subject === "CHILD") {
       if (!body.studentId) return fail("VALIDATION_ERROR", "Choose the child", 422)
-      const student = await db.student.findUnique({
-        where: { id: body.studentId },
-        select: { id: true, guardians: { where: { accessBlocked: false, isPrimary: true }, select: { guardian: { select: { userId: true, id: true } } } } },
+      if (!guardianId) return fail("VALIDATION_ERROR", "Choose the guardian the paper came from", 422)
+      const linked = await db.studentGuardian.findFirst({
+        where: { studentId: body.studentId, accessBlocked: false, guardianId },
+        select: { id: true, guardian: { select: { userId: true } } },
       })
-      if (!student) return fail("VALIDATION_ERROR", "Choose the child", 422)
-      if (!guardianUserId) {
-        guardianUserId = student.guardians[0]?.guardian.userId ?? null
-        if (!guardianUserId) return fail("VALIDATION_ERROR", "This child has no guardian with an account to attach the paper to", 422)
-      } else {
-        // The named guardian must actually be an unblocked guardian of the child.
-        const linked = await db.studentGuardian.findFirst({
-          where: { studentId: student.id, accessBlocked: false, guardian: { userId: guardianUserId } },
-          select: { id: true },
-        })
-        if (!linked) return fail("VALIDATION_ERROR", "That guardian is not linked to this child", 422)
-      }
-    } else if (body.studentId) {
-      return fail("VALIDATION_ERROR", "This kind is about the guardian, not a child", 422)
+      if (!linked) return fail("VALIDATION_ERROR", "That guardian is not an unblocked guardian of this child", 422)
+      guardianUserId = linked.guardian.userId
+    } else {
+      if (!guardianId) return fail("VALIDATION_ERROR", "Choose the guardian the paper came from", 422)
+      const guardian = await db.guardian.findUnique({ where: { id: guardianId }, select: { id: true, userId: true } })
+      if (!guardian) return fail("VALIDATION_ERROR", "That guardian does not exist", 422)
+      guardianUserId = guardian.userId
     }
-    const guardianId = await guardianIdForUser(guardianUserId as string)
-    if (!guardianId) return fail("VALIDATION_ERROR", "That guardian has no guardian profile", 422)
+    if (guardianId && !(await db.guardian.findUnique({ where: { id: guardianId }, select: { id: true } }))) {
+      return fail("VALIDATION_ERROR", "That guardian does not exist", 422)
+    }
 
     const school = await db.school.findFirst({ select: { id: true } })
     const { version } = await consentTextFor(school?.id ?? "", kind.key)

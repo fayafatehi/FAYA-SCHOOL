@@ -384,6 +384,60 @@ describe("the officer knows who the report is about", () => {
   })
 })
 
+describe("L1 review findings", () => {
+  test("an officer who also holds PRINCIPAL never reads a report about themselves (L1.1)", async () => {
+    // Make the officer the principal too, then file a report about them (as
+    // a fresh student, so the rate limit does not interfere).
+    await db.userRole.create({
+      data: { userId: officerId, roleId: (await db.role.findUniqueOrThrow({ where: { key: "PRINCIPAL" } })).id },
+    }).catch(() => undefined)
+    const filer = await signInAs("STUDENT")
+    const created = await call(createPOST, "/api/v1/concerns", {
+      method: "POST",
+      body: { category: "STAFF", aboutKind: "SELF", aboutOfficer: "OFFICER", body: "A report about the officer who is also the principal." },
+    })
+    expect(created.status).toBe(201)
+    await signInAs("WELFARE_OFFICER", officerId)
+    // Not by id:
+    const detail = await call(detailGET, "/api/v1/concerns/x", { params: { id: created.data.id } })
+    expect(detail.status).toBe(404)
+    // Not in the list (they see other reports, never this one):
+    const inbox = await call(inboxGET, "/api/v1/concerns")
+    expect(inbox.data.reports.some((r: { id: string }) => r.id === created.data.id)).toBe(false)
+    // Cleanup the extra role link.
+    await db.userRole.deleteMany({ where: { userId: officerId, role: { key: "PRINCIPAL" } } })
+  })
+
+  test("report numbers are random six-digit numbers (L1.2)", async () => {
+    const fresh = await signInAs("STUDENT")
+    const res = await call(createPOST, "/api/v1/concerns", { method: "POST", body: reportBody({ category: "OTHER" }) })
+    expect(res.status).toBe(201)
+    expect(res.data.referenceNo).toBeGreaterThanOrEqual(100000)
+    expect(res.data.referenceNo).toBeLessThanOrEqual(999999)
+  })
+
+  test("a teacher who is also a parent may report about a pupil of their class (L1.3)", async () => {
+    // Give the teacher account a guardian profile linked to a pupil of the
+    // class they teach, and the PARENT role. Either rule must allow it.
+    await db.student.create({
+      data: { id: "st-tp", schoolId: "school", studentNo: "S-TP", fullName: "Teacher Parent Kid", gender: "MALE", dateOfBirth: DAY, currentClassRoomId: "room" },
+    })
+    const guardian = await db.guardian.create({ data: { userId: teacherId, fullName: "Teacher Parent", phone: "+967700000008" } })
+    await db.studentGuardian.create({ data: { studentId: "st-tp", guardianId: guardian.id, isPrimary: true } })
+    await db.enrollment.create({ data: { studentId: "st-tp", classRoomId: "room", academicYearId: "y", status: "ACTIVE" } })
+    await db.userRole.create({
+      data: { userId: teacherId, roleId: (await db.role.findUniqueOrThrow({ where: { key: "PARENT" } })).id },
+    }).catch(() => undefined)
+    await signInAs("TEACHER", teacherId)
+    const res = await call(createPOST, "/api/v1/concerns", {
+      method: "POST",
+      body: { category: "BULLYING", aboutKind: "CHILD", studentId: "st-tp", body: "My own child and my own pupil — either rule allows this." },
+    })
+    expect(res.status).toBe(201)
+    await db.userRole.deleteMany({ where: { userId: teacherId, role: { key: "PARENT" } } })
+  })
+})
+
 describe("deleting a student keeps the report", () => {
   test("a hard delete keeps the report and empties the student link", async () => {
     // The app's own withdrawal is soft; when a school removes a student for

@@ -32,6 +32,8 @@ export default async function SettingsPage() {
         officerUserId: school.welfareOfficerUserId,
         backupUserId: school.welfareBackupUserId,
         workPhone,
+        officerValid: !school.welfareOfficerUserId || candidates.some((c) => c.user.id === school.welfareOfficerUserId),
+        backupValid: !school.welfareBackupUserId || candidates.some((c) => c.user.id === school.welfareBackupUserId),
         candidates: candidates.map((c) => ({ id: c.user.id, fullName: c.user.fullName, email: c.user.email })),
       }}
       school={{

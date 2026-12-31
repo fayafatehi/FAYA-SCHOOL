@@ -93,20 +93,23 @@ export async function POST(req: Request) {
       if (!body.studentId) return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
       if (roles.includes("STUDENT")) {
         return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
-      } else if (roles.includes("PARENT")) {
-        const children = await getParentChildren(g.session.sub)
-        if (!children.some((c) => c.studentId === body.studentId)) {
-          return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
-        }
-        studentId = body.studentId
-      } else if (!roles.some((r) => !FAMILY_ROLES.includes(r))) {
-        return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
-      } else {
-        const access = await studentAccess({ sub: g.session.sub, roles }, "students:read")
-        const allowed = access.all || access.studentIds.includes(body.studentId)
-        if (!allowed) return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
-        studentId = body.studentId
       }
+      // L1.3: a teacher who is also a parent may name their own child OR a
+      // pupil of their class — the child is allowed when EITHER rule allows
+      // it. The family rule reads only unblocked links
+      // (getParentChildren); the staff rule rides studentAccess.
+      const familyChildren = roles.includes("PARENT") ? await getParentChildren(g.session.sub) : []
+      const familyAllows = familyChildren.some((c) => c.studentId === body.studentId)
+      const staffAllows = roles.some((r) => !FAMILY_ROLES.includes(r))
+        ? await (async () => {
+            const access = await studentAccess({ sub: g.session.sub, roles }, "students:read")
+            return access.all || access.studentIds.includes(body.studentId as string)
+          })()
+        : false
+      if (!familyAllows && !staffAllows) {
+        return fail("VALIDATION_ERROR", "Choose who the concern is about", 422)
+      }
+      studentId = body.studentId
     } else if (body.aboutKind === "SELF" && roles.includes("STUDENT")) {
       const self = await db.student.findUnique({ where: { userId: g.session.sub }, select: { id: true } })
       studentId = self?.id ?? null
@@ -121,11 +124,14 @@ export async function POST(req: Request) {
     // and to the principal — the person it is about is never told, not even
     // with a count.
     const about = body.aboutOfficer ?? null
+    // L1.1: the person a report is about is NEVER a recipient, even when
+    // they also hold the PRINCIPAL role.
+    const principals = (await usersWithRole("PRINCIPAL")).filter((id) => id !== (about === "OFFICER" ? officerUserId : backupUserId))
     let notify: string[]
     if (about === "OFFICER") {
-      notify = [...(backupUserId ? [backupUserId] : []), ...(await usersWithRole("PRINCIPAL"))]
+      notify = [...(backupUserId ? [backupUserId] : []), ...principals]
     } else if (about === "BACKUP") {
-      notify = [...(officerUserId ? [officerUserId] : []), ...(await usersWithRole("PRINCIPAL"))]
+      notify = [...(officerUserId ? [officerUserId] : []), ...principals]
     } else if (complete) {
       notify = [officerUserId as string, backupUserId as string]
     } else {
@@ -139,7 +145,10 @@ export async function POST(req: Request) {
       db.$transaction(async (tx) => {
         const school = await tx.school.findFirst({ select: { id: true } })
         if (!school) throw new Error("no school")
-        const referenceNo = (await tx.concernReport.count({ where: { schoolId: school.id } })) + 1
+        // L1.2: a random six-digit number, unique per school — sequential
+        // numbers let a named person count the reports they are not allowed
+        // to see from the gaps.
+        const referenceNo = 100000 + Math.floor(Math.random() * 900000)
         return tx.concernReport.create({
           data: {
             schoolId: school.id,

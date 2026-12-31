@@ -37,6 +37,10 @@ export async function GET(req: Request) {
         backupUserId: school.welfareBackupUserId,
         workPhone: workPhone ?? "",
         candidates: candidates.map((c) => ({ id: c.user.id, fullName: c.user.fullName, email: c.user.email })),
+        // L1.4: the page shows a warning when a named person's account is
+        // closed or no longer holds WELFARE_OFFICER.
+        officerValid: school.welfareOfficerUserId ? candidates.some((c) => c.user.id === school.welfareOfficerUserId) : true,
+        backupValid: school.welfareBackupUserId ? candidates.some((c) => c.user.id === school.welfareBackupUserId) : true,
       },
     })
   })
@@ -82,16 +86,19 @@ export async function PUT(req: Request) {
       if (v !== undefined) data[k] = v === "" ? null : v
     }
 
-    // K1: both named people must hold WELFARE_OFFICER on an open account,
-    // and they cannot be the same person.
+    // L1.4: the named people are validated only when THIS request changes
+    // them — a closed account elsewhere must never block saving the school's
+    // phone number. The same-person rule still holds whenever both are set.
     const officerId = body.welfareOfficerUserId === undefined ? school.welfareOfficerUserId : body.welfareOfficerUserId || null
     const backupId = body.welfareBackupUserId === undefined ? school.welfareBackupUserId : body.welfareBackupUserId || null
     if (officerId && backupId && officerId === backupId) {
       return fail("VALIDATION_ERROR", "The welfare officer and the backup cannot be the same person", 422)
     }
-    for (const [label, id] of [["welfare officer", officerId], ["backup welfare officer", backupId]] as const) {
-      if (id && !(await activeWelfareOfficer(id))) {
-        return fail("VALIDATION_ERROR", `The ${label} must hold the welfare officer role on an open account`, 422)
+    if (body.welfareOfficerUserId !== undefined || body.welfareBackupUserId !== undefined) {
+      for (const [label, id] of [["welfare officer", officerId], ["backup welfare officer", backupId]] as const) {
+        if (id && !(await activeWelfareOfficer(id))) {
+          return fail("VALIDATION_ERROR", `The ${label} must hold the welfare officer role on an open account`, 422)
+        }
       }
     }
     if (body.welfareOfficerUserId !== undefined) data.welfareOfficerUserId = officerId

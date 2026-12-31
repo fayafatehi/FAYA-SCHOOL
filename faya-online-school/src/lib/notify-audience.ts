@@ -9,6 +9,9 @@ export type BroadcastChannel = (typeof BROADCAST_CHANNELS)[number]
 /** One broadcast target, normalized across the Employee/Guardian/Student sources. */
 export type BroadcastRecipient = {
   userId: string | null // linked User id (null => no in-app / push delivery)
+  // L1.6: the guardian row's id, so the WhatsApp gate can find the paper
+  // consent of a guardian who has no user account.
+  guardianId?: string | null
   name: string
   nameAr: string | null
   email: string | null

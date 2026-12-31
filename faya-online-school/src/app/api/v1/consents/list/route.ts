@@ -3,15 +3,15 @@
 // in consents/export under students:export, like every other export.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
-import { staffHasPermission } from "@/lib/student-access"
-import { CONSENT_KINDS, effectiveChildConsent } from "@/lib/consents"
+import { CONSENT_KINDS, effectiveChildConsent, consentsScope } from "@/lib/consents"
 
 /** GET /api/v1/consents/list?classRoomId=… */
 export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req)
     if (isGuardFailure(g)) return g.response
-    if (!staffHasPermission(g.session.roles, "students:read")) {
+    const scope = await consentsScope({ sub: g.session.sub, roles: g.session.roles })
+    if (scope.scope === "REFUSED") {
       return fail("FORBIDDEN", "Insufficient permissions", 403)
     }
 
@@ -19,7 +19,13 @@ export async function GET(req: Request) {
     const classRoomId = url.searchParams.get("classRoomId") ?? undefined
 
     const students = await db.student.findMany({
-      where: { status: "ACTIVE", ...(classRoomId ? { currentClassRoomId: classRoomId } : {}) },
+      where: {
+        status: "ACTIVE",
+        ...(classRoomId ? { currentClassRoomId: classRoomId } : {}),
+        // L1.5: a teacher sees their own pupils only; a parent sees their
+        // unblocked children only.
+        ...(scope.studentIds !== "all" && Array.isArray(scope.studentIds) ? { id: { in: scope.studentIds } } : {}),
+      },
       orderBy: [{ currentClassRoomId: "asc" }, { fullName: "asc" }],
       select: { id: true, fullName: true, currentClass: { select: { id: true, name: true, nameAr: true } } },
     })

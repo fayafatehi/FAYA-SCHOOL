@@ -34,6 +34,10 @@ export interface WelfareSettings {
   backupUserId: string | null
   workPhone: string
   candidates: { id: string; fullName: string; email: string }[]
+  // L1.4: false when a named person's account is closed or no longer holds
+  // the welfare officer role — the page shows a warning.
+  officerValid: boolean
+  backupValid: boolean
 }
 
 export function SettingsClient({
@@ -192,6 +196,9 @@ export function SettingsClient({
           <CardContent>
             <form onSubmit={saveWelfare} className="space-y-3" data-testid="welfare-settings">
               <p className="text-muted-foreground text-sm">{s.welfareHint}</p>
+              {(!welfare.officerValid || !welfare.backupValid) && (
+                <p className="text-destructive text-sm" data-testid="welfare-invalid-warning">{s.welfareInvalidWarning}</p>
+              )}
               {officerSelect("welfareOfficerUserId", s.welfareOfficer, "welfare-officer-select")}
               {officerSelect("welfareBackupUserId", s.welfareBackup, "welfare-backup-select")}
               {welfareForm.welfareOfficerUserId && welfareForm.welfareBackupUserId && welfareForm.welfareOfficerUserId === welfareForm.welfareBackupUserId && (
