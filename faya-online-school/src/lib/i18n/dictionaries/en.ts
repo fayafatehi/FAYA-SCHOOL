@@ -846,6 +846,13 @@ const en = {
     myOwn: "You cannot review your own messages here — they are in your inbox.",
     navTitle: "Message review",
   },
+  aiHelper: {
+    settingsTitle: "AI study helper",
+    switchEnabled: "Enable the AI study helper for students",
+    agreementNote: "A written agreement with this company exists — describe it",
+    agreementDate: "Agreement date",
+    consentNote: "Even with the switch on, each child also needs the family's \"AI study helper\" consent (K2) before anything is sent.",
+  },
   absenceMessages: {
     settingsTitle: "Absence messages",
     switchEnabled: "Send absence messages to families the same day",
@@ -1139,7 +1146,9 @@ const en = {
     nextDue: "Due soon",
   },
   studyChat: {
-    title: "AI study assistant",
+
+    reviewNotice: "The school can read these chat messages when it needs to.",
+    concernButton: "Report a concern",    title: "AI study assistant",
     greeting: "Ask me about your subjects, homework, or a topic you find hard.",
     placeholder: "Ask about your school subjects…",
     send: "Send",

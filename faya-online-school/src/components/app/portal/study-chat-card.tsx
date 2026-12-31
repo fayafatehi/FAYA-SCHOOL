@@ -1,3 +1,4 @@
+import Link from "next/link"
 "use client"
 
 import { useState, useRef } from "react"
@@ -5,7 +6,7 @@ import { useT } from "@/components/app/locale-provider"
 import { PortalSection, PortalEmpty, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/components/app/api-client"
-import { Mic, Send, Square } from "lucide-react"
+import { Mic, Send, Square, ShieldAlert, HeartHandshake } from "lucide-react"
 import type { CoachCard } from "@/lib/study-coach"
 
 interface StudyCoachPayload {
@@ -58,6 +59,7 @@ export function StudyChatCard() {
   if (!resource.data.chatEnabled) {
     return (
       <PortalSection title={sc.title}>
+
         <PortalEmpty title={sc.unavailable} hint={sc.unavailableHint} />
       </PortalSection>
     )
@@ -145,7 +147,15 @@ export function StudyChatCard() {
       const base64 = await blobToBase64(blob)
       const res = await loadJson<VoiceReply>("/api/v1/assistant/study-chat/voice", {
         method: "POST",
-        body: JSON.stringify({ audio: base64, mimeType: blob.type.split(";")[0], lang: lang(), wantAudio: true }),
+        body: JSON.stringify({
+          audio: base64,
+          mimeType: blob.type.split(";")[0],
+          lang: lang(),
+          wantAudio: true,
+          // K6.8: the conversation continues — the last turns travel with the
+          // voice question exactly as the text chat sends them.
+          history: turns.slice(-8),
+        }),
       })
       setTurns((prev) => [...prev, { role: "user" as const, content: res.transcript }, { role: "assistant" as const, content: res.reply }].slice(-18))
       if (res.audio) {
@@ -164,7 +174,10 @@ export function StudyChatCard() {
   return (
     <PortalSection title={sc.title}>
       <div className="space-y-3" data-testid="study-chat-card">
-        {turns.length === 0 && <p className="text-muted-foreground text-sm">{sc.greeting}</p>}
+        <p className="text-muted-foreground flex items-center gap-1.5 text-xs" data-testid="chat-review-notice">
+        <ShieldAlert className="size-3.5" /> {sc.reviewNotice}
+      </p>
+      {turns.length === 0 && <p className="text-muted-foreground text-sm">{sc.greeting}</p>}
         {turns.map((turn, i) =>
           turn.role === "assistant" ? (
             <div
@@ -227,6 +240,9 @@ export function StudyChatCard() {
             <Send className="size-4" />
             {sc.send}
           </Button>
+          <Link href="/safety/report" className="text-primary inline-flex items-center gap-1.5 text-sm font-medium hover:underline" data-testid="chat-concern-link">
+            <HeartHandshake className="size-4" /> {sc.concernButton}
+          </Link>
         </form>
         <p className="text-muted-foreground text-xs">{sc.disclaimer}</p>
       </div>

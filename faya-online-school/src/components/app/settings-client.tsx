@@ -38,6 +38,12 @@ export interface AbsenceSettings {
   bodyAr: string
 }
 
+interface AiHelperSettings {
+  enabled: boolean
+  agreementNote: string
+  agreementDate: string
+}
+
 interface WelfareSettings {
   officerUserId: string | null
   backupUserId: string | null
@@ -51,6 +57,7 @@ export function SettingsClient({
   activeTerm,
   canManage,
   welfare,
+  aiHelper,
   absence,
 }: {
   school: SchoolProfile
@@ -58,6 +65,7 @@ export function SettingsClient({
   activeTerm: { name: string; startDate: string; endDate: string } | null
   canManage: boolean
   welfare: WelfareSettings
+  aiHelper: AiHelperSettings
   absence: AbsenceSettings
 }) {
   const t = useT()
@@ -89,6 +97,25 @@ export function SettingsClient({
     absenceBodyAr: absence.bodyAr,
   })
   const [savingAbsence, setSavingAbsence] = useState(false)
+  const [aiForm, setAiForm] = useState({
+    aiEnabled: aiHelper.enabled ? "1" : "0",
+    aiAgreementNote: aiHelper.agreementNote,
+    aiAgreementDate: aiHelper.agreementDate,
+  })
+  const [savingAi, setSavingAi] = useState(false)
+
+  async function saveAi(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingAi(true)
+    try {
+      await apiRequest("/api/v1/settings", { method: "PUT", body: JSON.stringify(aiForm) })
+      toast.success(s.saved)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSavingAi(false)
+    }
+  }
 
   async function saveAbsence(e: React.FormEvent) {
     e.preventDefault()
@@ -278,6 +305,35 @@ export function SettingsClient({
 
         {/* K2: the consent texts — a change is a new version and asks again. */}
         <ConsentTextsCard canManage={canManage} />
+
+        {/* K6: the AI study helper — off until a written agreement exists. */}
+        <Card data-testid="ai-helper-settings">
+          <CardHeader>
+            <CardTitle className="text-base">{t.aiHelper.settingsTitle}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveAi} className="space-y-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={aiForm.aiEnabled === "1"} onChange={(e) => setAiForm({ ...aiForm, aiEnabled: e.target.checked ? "1" : "0" })} disabled={!canManage} data-testid="ai-enabled" />
+                {t.aiHelper.switchEnabled}
+              </label>
+              <div className="grid gap-1.5">
+                <Label>{t.aiHelper.agreementNote}</Label>
+                <textarea dir="auto" rows={2} disabled={!canManage} value={aiForm.aiAgreementNote} onChange={(e) => setAiForm({ ...aiForm, aiAgreementNote: e.target.value })} className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>{t.aiHelper.agreementDate}</Label>
+                <Input dir="ltr" disabled={!canManage} value={aiForm.aiAgreementDate} onChange={(e) => setAiForm({ ...aiForm, aiAgreementDate: e.target.value })} />
+              </div>
+              <p className="text-muted-foreground text-xs">{t.aiHelper.consentNote}</p>
+              {canManage && (
+                <Button type="submit" disabled={savingAi}>
+                  {savingAi ? t.common.saving : t.common.save}
+                </Button>
+              )}
+            </form>
+          </CardContent>
+        </Card>
 
         {/* K4: the absence-message switches and templates. */}
         <Card data-testid="absence-settings">

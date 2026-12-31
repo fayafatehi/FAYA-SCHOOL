@@ -20,7 +20,7 @@
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { answerStudentChat } from "@/lib/study-chat-server"
+import { answerStudentChat, dangerStopAnswer } from "@/lib/study-chat-server"
 import { z } from "zod"
 
 const chatSchema = z.object({
@@ -58,6 +58,14 @@ export async function POST(req: Request) {
     const outcome = await answerStudentChat(g.session.sub, body.messages, body.lang)
     if (!outcome.ok) {
       if (outcome.error === "NO_PROFILE") return fail("FORBIDDEN", "No student profile linked", 403)
+      if (outcome.error === "DANGER_STOP") {
+        // K6.1: the fixed, kind answer — the student's text never left the
+        // server and nothing was stored beyond the audit shape.
+        return ok({ dangerStop: true, reply: dangerStopAnswer(body.lang), provider: "safety-stop" })
+      }
+      if (outcome.error === "AI_OFF") return fail("ASSISTANT_UNAVAILABLE", "The AI helper is switched off by the school", 503)
+      if (outcome.error === "DAILY_LIMIT") return fail("RATE_LIMITED", "The daily AI helper limit is reached — come back tomorrow", 429)
+      if (outcome.error === "NO_AI_CONSENT") return fail("FORBIDDEN", "The AI helper needs the family's consent for this child", 403)
       if (outcome.error === "NO_PROVIDER") return fail("ASSISTANT_UNAVAILABLE", "The AI assistant is not configured on this server", 501)
       if (outcome.error === "TIMEOUT") return fail("ASSISTANT_TIMEOUT", "The assistant took too long — please try again", 504)
       return fail("ASSISTANT_PROVIDER_ERROR", "The assistant is not answering right now — please try again later", 502)

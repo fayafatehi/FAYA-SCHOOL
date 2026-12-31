@@ -58,7 +58,8 @@ export async function POST(req: Request) {
 
     let transcript: string
     try {
-      transcript = await transcriber.transcribe(body.audio)
+      // K6.7: the coach always tells the service the language is Arabic.
+      transcript = await transcriber.transcribe(body.audio, body.mimeType, "ar")
     } catch (e) {
       console.error("[assistant] pronunciation transcribe failed:", (e as Error).message)
       return fail("VOICE_TRANSCRIBE_ERROR", "The recording could not be transcribed — please try again", 502)

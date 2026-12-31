@@ -55,10 +55,22 @@ beforeAll(async () => {
   await db.student.create({
     data: { id: "st1", schoolId: "school", studentNo: "S-0001", fullName: "Voice Kid", fullNameAr: "طفل الصوت", gender: "MALE", dateOfBirth: DAY, currentClassRoomId: "room", userId: studentUserId },
   })
+  // K6.3: the AI helper gates — the school switch on and the child's consent.
+  await db.setting.create({ data: { key: "ai.enabled", value: "1" } })
+  const aiGuardian = await db.guardian.create({ data: { fullName: "Voice Guardian", phone: "+967700000010" } })
+  await db.studentGuardian.create({ data: { studentId: "st1", guardianId: aiGuardian.id, isPrimary: true } })
+  await db.consentAnswer.create({
+    data: { schoolId: "school", kind: "AI_HELPER", subjectKind: "CHILD", studentId: "st1", guardianId: aiGuardian.id, value: "YES", textVersion: 1, channel: "PORTAL" },
+  })
   parentUserId = await signInAs("PARENT")
   rateUserId = await signInAs("STUDENT")
   await db.student.create({
     data: { id: "st2", schoolId: "school", studentNo: "S-0002", fullName: "Rate Kid", fullNameAr: "طفل الحد", gender: "FEMALE", dateOfBirth: DAY, currentClassRoomId: "room", userId: rateUserId },
+  })
+  const waGuardian = await db.guardian.create({ data: { fullName: "Rate Guardian", phone: "+967700000011" } })
+  await db.studentGuardian.create({ data: { studentId: "st2", guardianId: waGuardian.id, isPrimary: true } })
+  await db.consentAnswer.create({
+    data: { schoolId: "school", kind: "AI_HELPER", subjectKind: "CHILD", studentId: "st2", guardianId: waGuardian.id, value: "YES", textVersion: 1, channel: "PORTAL" },
   })
 })
 
