@@ -83,7 +83,18 @@ describe("fee generation against a real database", () => {
     createTestDatabase()
     await db.school.create({ data: { id: "school", name: "Fee school", nameAr: "Fee school", code: "F" } })
     const year = await db.academicYear.create({
-      data: { id: "year", schoolId: "school", name: "Y", nameAr: "Y", startDate: new Date("2026-01-01"), endDate: new Date("2026-12-31"), isActive: true },
+      // A window around TODAY (200 days back, 100 days ahead), not a fixed
+      // year: invoices are issued "now", so the suite must never depend on
+      // the calendar.
+      data: {
+        id: "year",
+        schoolId: "school",
+        name: "Y",
+        nameAr: "Y",
+        startDate: new Date(Date.now() - 200 * 24 * 60 * 60_000),
+        endDate: new Date(Date.now() + 100 * 24 * 60 * 60_000),
+        isActive: true,
+      },
     })
     yearId = year.id
     const grade = await db.gradeLevel.create({ data: { id: "grade", schoolId: "school", name: "G1", nameAr: "G1", level: 1 } })
