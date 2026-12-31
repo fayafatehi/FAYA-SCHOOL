@@ -20,6 +20,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The ZCode Sites deployment staging directory: built output, never source.
+    ".zcode-site/**",
   ]),
 ]);
 
