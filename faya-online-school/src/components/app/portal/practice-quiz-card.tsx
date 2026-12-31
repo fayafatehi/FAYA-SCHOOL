@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { PortalSection, PortalEmpty } from "@/components/app/portal/portal-shell"
 import { useT, useLocale } from "@/components/app/locale-provider"
-import type { PracticeQuestion, PracticeGrade } from "@/lib/practice-quiz"
+import type { PracticeQuestion, PracticeGrade, DifficultyBand } from "@/lib/practice-quiz"
 
 interface QuizPayload {
   generatedAt: string
@@ -15,6 +15,7 @@ interface QuizPayload {
   weakSubjectNames: string[]
   weakSubjectNamesAr: string[]
   poolSize: number
+  difficulty: DifficultyBand | null
 }
 
 function pick(locale: string, en: string, ar: string | null | undefined): string {
@@ -116,6 +117,12 @@ export function PracticeQuizCard() {
                 (locale === "ar" ? quiz.weakSubjectNamesAr : quiz.weakSubjectNames).join(locale === "ar" ? " و " : ", ")
               )}
             </p>
+            {/* FUT-05 batch 4: the quiz aims at the student's practice accuracy */}
+            {quiz.difficulty && (
+              <p className="text-muted-foreground text-xs" data-testid="practice-quiz-difficulty">
+                {pq.difficultyHint.replace("{level}", pq.difficultyLevel[quiz.difficulty])}
+              </p>
+            )}
             {quiz.questions.map((q, qi) => {
               const g = gradeById.get(q.id)
               return (

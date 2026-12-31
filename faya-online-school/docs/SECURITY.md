@@ -662,6 +662,35 @@ guardian's own notification, never into logs.
 
 ---
 
+## 10.5 K5 — Bus and Handover Records (plan v3 part B, 2026-12-31)
+
+Device keys are stored only as SHA-256 hashes; the GPS key and the driver
+tablet key are separate (the GPS key posts positions only), both switchable
+off by clearing, and the driver key expires. Handover records are accepted
+only from the child's pickup list — an unblocked guardian or a school-added
+person — with blocked guardians refused by a fixed text that never carries
+the reason; phone-authorized handovers are marked with the allowing staff
+member and announced to the school. Records are unique per child+trip+
+direction with a 24-hour capture window. Positions are audited per connect
+and per refusal, not per ping, and pruned after the school's retention
+window. The family live answer hides inactive buses, counts only ACTIVE
+children, and withholds coordinates outside trip windows.
+
+## 10.6 K6 — AI Helper Gates (plan v3 part B, 2026-12-31)
+
+A danger-sign detector runs on the student's text server-side before any
+provider call; a match returns a fixed kind answer (never the text, never a
+notification) and the audit carries only the sign category. The child's
+name never reaches the provider. The helper requires the school's
+written-agreement switch AND the per-child K2 AI_HELPER consent; the hidden
+z-ai provider paths are removed so only the school-set gateway exists.
+Daily per-student and per-school limits and a recording-size check run
+before the provider; the transcription request carries the real recorded
+type and the coach's Arabic language hint. The student portal is the only
+surface whose CSP allows microphone=(self) and blob: media.
+
+---
+
 ## 11. Document Control
 
 - Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.

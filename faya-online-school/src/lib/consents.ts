@@ -30,6 +30,7 @@ export const CONSENT_KINDS: ConsentKind[] = [
   { key: "LIVE_RECORDING", subject: "CHILD", titleEn: "Recording of live classes", titleAr: "تسجيل الحصص المباشرة" },
   { key: "WHATSAPP", subject: "GUARDIAN", titleEn: "WhatsApp messages", titleAr: "رسائل واتساب" },
   { key: "NEWS_OFFERS", subject: "GUARDIAN", titleEn: "News and offers", titleAr: "الأخبار والعروض" },
+  { key: "AI_HELPER", subject: "CHILD", titleEn: "AI study helper", titleAr: "مساعد الدراسة الذكي" },
 ]
 
 export function consentKind(key: string): ConsentKind | undefined {
@@ -47,6 +48,10 @@ export async function consentTextFor(schoolId: string, kind: string): Promise<{ 
     PHOTOS_PUBLIC: {
       textEn: "The school may publish photos or videos of my child outside the school — the public website, social media and printed material.",
       textAr: "تسمح للمدرسة بنشر صور طفلي أو مقاطع فيديو له خارج المدرسة — الموقع العام وحسابات التواصل والمواد المطبوعة.",
+    },
+    AI_HELPER: {
+      textEn: "My child may use the AI study helper: their study questions and the school's coach context go to the AI company the school contracted, under its privacy terms.",
+      textAr: "يُسمح لطفلي باستخدام مساعد الدراسة الذكي: تذهب أسئلته الدراسية وسياق التوجيه من المدرسة إلى شركة الذكاء الاصطناعي المتعاقد معها المدرسة وفق شروط الخصوصية الخاصة بها.",
     },
     LIVE_RECORDING: {
       textEn: "A live class my child takes part in may be recorded and kept for watching again inside the school.",

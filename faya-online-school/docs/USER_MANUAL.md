@@ -248,6 +248,43 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   on at first) and one for WhatsApp (off), plus the message templates in
   Arabic and English with {{studentName}}, {{date}} and {{schoolPhone}}.
 
+### 4.0e Bus and Handover Records (الباص وسجلات التسليم) — K5
+
+- Pickup lists: each child has one — every unblocked guardian plus people
+  the school adds (guardians:manage). The driver chooses from the list; the
+  server checks. A blocked guardian shows the driver "Do not hand over.
+  Call the school." with no reason. Somebody not on the list can only be
+  recorded when the school allows it by phone — the record carries the
+  staff member's name and the school is told at once.
+- Handover records: one per child, trip and direction; the record time must
+  be within the last 24 hours; a duplicate keeps the first. The tablet
+  queues records when there is no signal and sends them when it returns.
+- Keys: the GPS device key and the driver tablet key are separate; only
+  hashes are stored; rotating asks first and warns the bus stops reporting
+  until the new key is entered. The driver key expires after the school's
+  set number of days.
+- Families: positions appear only during a trip window of the child's route
+  and 15 minutes fresh — otherwise "not on a trip now". The nearest stop
+  name shows when stops carry positions. Inactive buses are hidden.
+- The user-facing name is "handover record" (سجل التسليم), not "digital
+  signature".
+
+### 4.0f AI Study Helper Gates (مساعد الدراسة الذكي) — K6
+
+- The AI helper runs only when the school turned it on (Settings, with the
+  written-agreement record) AND the child holds the family's "AI study
+  helper" consent (K2). Without both, nothing is sent anywhere.
+- If a child's message carries signs of danger, the server answers a fixed,
+  kind text with the emergency line and the concern-form button — the text
+  never reaches the AI company, nothing is stored, and nobody is notified
+  automatically. The wording is "to be approved" by a child welfare
+  professional.
+- The child's name never goes to the provider. Daily limits: 40 turns per
+  student, 600 per school. Recordings are capped at five minutes and carry
+  their real file type; the pronunciation coach always tells the service
+  the language is Arabic.
+- The student portal is the only page where the microphone is allowed.
+
 ### 4.1 Dashboard (لوحة التحكم)
 
 - Purpose: the landing screen with key statistics for the active school.

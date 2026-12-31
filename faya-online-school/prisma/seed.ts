@@ -11,6 +11,8 @@
  * Run: npx tsx prisma/seed.ts
  */
 import { PrismaClient } from "@prisma/client"
+import { randomBytes, createHash } from "crypto"
+import { deflateSync } from "zlib"
 import bcrypt from "bcryptjs"
 import { DEMO_PASSWORD } from "../src/lib/demo"
 import { newJitsiRoomUrl } from "../src/lib/live"
@@ -47,6 +49,64 @@ const daysAhead = (n: number, h = 9) => {
   d.setDate(d.getDate() + n)
   d.setHours(h, 0, 0, 0)
   return d
+}
+
+// FUT-10 batch 2 demo: draw a small handover-signature PNG by hand (a white
+// canvas with a dark-blue squiggle, like a finger stroke on a pad) so the
+// demo signatures are a real PNG image, exactly what a driver's device
+// would post — not a placeholder.
+function demoSignaturePng(): string {
+  const W = 300
+  const H = 120
+  const px = Buffer.alloc(W * H * 4, 255) // RGBA, white
+  const ink = (x: number, y: number) => {
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+      const i = ((y + dy) * W + (x + dx)) * 4
+      if (x + dx < W && y + dy < H) {
+        px[i] = 28
+        px[i + 1] = 52
+        px[i + 2] = 120
+        px[i + 3] = 255
+      }
+    }
+  }
+  // a looped squiggle, then an underline
+  for (let t = 0; t <= 1.001; t += 0.0015) {
+    ink(Math.round(28 + t * 210), Math.round(58 + Math.sin(t * 23) * 20 * Math.sin(t * 3.3) + Math.sin(t * 57) * 6))
+  }
+  for (let x = 28; x <= 250; x++) ink(x, 94)
+
+  const raw = Buffer.alloc(H * (1 + W * 4))
+  for (let y = 0; y < H; y++) {
+    raw[y * (1 + W * 4)] = 0 // filter: none
+    px.copy(raw, y * (1 + W * 4) + 1, y * W * 4, (y + 1) * W * 4)
+  }
+  const table = new Int32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    table[n] = c
+  }
+  const crc32 = (buf: Buffer) => {
+    let c = 0xffffffff
+    for (const b of buf) c = table[(c ^ b) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(4)
+    head.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([head, body, crc])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(W, 0)
+  ihdr.writeUInt32BE(H, 4)
+  ihdr[8] = 8 // bit depth
+  ihdr[9] = 6 // RGBA
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))])
+  return `data:image/png;base64,${png.toString("base64")}`
 }
 
 const USERS: [string, string, string, string, string][] = [
@@ -1392,13 +1452,67 @@ async function main() {
     data: { bookId: books[0].id, studentId: students[0].id, borrowedAt: daysAgo(5), dueAt: daysAhead(9), returnedAt: null },
   })
 
+  // K5: the demo keys are RANDOM at every seed (a fixed key in a public
+  // repository would let anyone post positions or records) and are printed
+  // to the person running the seed — they are shown nowhere else.
+  const gpsKey = randomBytes(24).toString("hex")
+  const driverKey = randomBytes(24).toString("hex")
   const vehicle = await db.vehicle.create({
-    data: { schoolId: school.id, plateNo: "SA-24-1188", model: "Toyota Coaster 2023", capacity: 28, driverName: "Ali Sanad", driverPhone: "+967771234500" },
+    data: {
+      schoolId: school.id, plateNo: "SA-24-1188", model: "Toyota Coaster 2023", capacity: 28,
+      driverName: "Ali Sanad", driverPhone: "+967771234500",
+      deviceKeyHash: createHash("sha256").update(gpsKey).digest("hex"),
+      driverKeyHash: createHash("sha256").update(driverKey).digest("hex"),
+      driverKeyExpiresAt: daysAhead(30),
+    },
   })
+  console.log(`  transport demo keys — GPS (Route 1, SA-24-1188): ${gpsKey}`)
+  console.log(`  transport demo keys — driver tablet (Route 1):     ${driverKey}`)
   const route = await db.transportRoute.create({
-    data: { schoolId: school.id, vehicleId: vehicle.id, name: "Route 1 - Hadda", nameAr: "خط 1 - حدة", stops: JSON.stringify(["Main gate", "Hadda center", "North loop"]) },
+    data: {
+      schoolId: school.id, vehicleId: vehicle.id, name: "Route 1 - Hadda", nameAr: "خط 1 - حدة",
+      stops: JSON.stringify([
+        { name: "Main gate", lat: 15.3389, lng: 44.1910 },
+        { name: "Hadda center", lat: 15.3452, lng: 44.1978 },
+        { name: "North loop", lat: 15.3491, lng: 44.2015 },
+      ]),
+      tripStartMorning: "06:30", tripEndMorning: "08:30",
+      tripStartAfternoon: "12:30", tripEndAfternoon: "14:30",
+    },
   })
   await db.studentTransport.create({ data: { studentId: students[0].id, routeId: route.id, stopName: "Hadda center", feeAmount: 120000 } })
+
+  // FUT-10 demo: the Route 1 bus is on the road right now, so the live
+  // positions panel and the family card have something true to show.
+  {
+    const nowMs = Date.now()
+    await db.vehicleLocationPing.createMany({
+      data: [
+        { vehicleId: vehicle.id, lat: 15.34120, lng: 44.19340, speedKmh: 34, headingDeg: 40, recordedAt: new Date(nowMs - 75_000) },
+        { vehicleId: vehicle.id, lat: 15.34510, lng: 44.19690, speedKmh: 29, headingDeg: 55, recordedAt: new Date(nowMs - 35_000) },
+        { vehicleId: vehicle.id, lat: 15.34860, lng: 44.20110, speedKmh: 24, headingDeg: 70, recordedAt: new Date(nowMs - 10_000) },
+      ],
+    })
+  }
+
+  // K5 demo: Route 1 has real handover RECORDS (the renamed "signatures"),
+  // so the records panel and the family card have something true to show —
+  // this morning's pickup and yesterday afternoon's drop-off, each on its
+  // own trip. Route 2 has no device yet, so it honestly has none.
+  {
+    const png = demoSignaturePng()
+    const nowMs = Date.now()
+    const pickupAt = new Date(nowMs - 95 * 60_000)
+    const dropoffAt = new Date(nowMs - 20 * 60 * 60_000)
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Aden", year: "numeric", month: "2-digit", day: "2-digit" })
+    const tripDayOf = (d: Date) => new Date(`${fmt.format(d)}T00:00:00Z`)
+    await db.transportHandoverSignature.createMany({
+      data: [
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "PICKUP", trip: "MORNING", tripDay: tripDayOf(pickupAt), stopName: "Hadda center", signedByName: "Khalid Mohammed", handedToName: "Khalid Mohammed", signatureData: png, capturedAt: pickupAt },
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "DROPOFF", trip: "AFTERNOON", tripDay: tripDayOf(dropoffAt), stopName: "Hadda center", signedByName: "Khalid Mohammed", handedToName: "Khalid Mohammed", signatureData: png, capturedAt: dropoffAt },
+      ],
+    })
+  }
 
   // ---------------------------------------------------------- phase 7: salaries, fee structures, payroll, transport & refunds demo
   const round2 = (v: number) => Math.round(v * 100) / 100
@@ -1460,7 +1574,12 @@ async function main() {
     data: { schoolId: school.id, plateNo: "SA-24-2277", model: "Hyundai County 2022", capacity: 24, driverName: "Marim Qassem", driverPhone: "+967771234501" },
   })
   const route2 = await db.transportRoute.create({
-    data: { schoolId: school.id, vehicleId: vehicle2.id, name: "Route 2 - AlRawdah", nameAr: "خط 2 - الروضة", stops: JSON.stringify(["East gate", "AlRawdah street", "University road"]) },
+    data: {
+      schoolId: school.id, vehicleId: vehicle2.id, name: "Route 2 - AlRawdah", nameAr: "خط 2 - الروضة",
+      stops: JSON.stringify(["East gate", "AlRawdah street", "University road"]),
+      tripStartMorning: "06:45", tripEndMorning: "08:45",
+      tripStartAfternoon: "12:45", tripEndAfternoon: "14:45",
+    },
   })
   await db.studentTransport.create({ data: { studentId: students[1].id, routeId: route2.id, stopName: "East gate", feeAmount: 130000 } })
 

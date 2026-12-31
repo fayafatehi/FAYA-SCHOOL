@@ -5,6 +5,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { K1_SETTINGS, welfareSetting } from "@/lib/concern-settings"
 import { K4_SETTINGS, absenceSettings } from "@/lib/absence-settings"
+import { K6_SETTINGS, aiHelperSettings } from "@/lib/ai-settings"
 
 /** GET /api/v1/settings */
 export async function GET(req: Request) {
@@ -34,6 +35,7 @@ export async function GET(req: Request) {
       activeYear,
       activeTerm,
       absence: await absenceSettings(db),
+      aiHelper: await aiHelperSettings(db),
       welfare: {
         officerUserId: school.welfareOfficerUserId,
         backupUserId: school.welfareBackupUserId,
@@ -69,6 +71,10 @@ const updateSchema = z.object({
   absenceTitleAr: z.string().trim().max(120).optional().or(z.literal("")),
   absenceBodyEn: z.string().trim().max(1000).optional().or(z.literal("")),
   absenceBodyAr: z.string().trim().max(1000).optional().or(z.literal("")),
+  // K6: the AI study helper switch + the written-agreement record.
+  aiEnabled: z.enum(["0", "1"]).optional(),
+  aiAgreementNote: z.string().trim().max(500).optional().or(z.literal("")),
+  aiAgreementDate: z.string().trim().max(40).optional().or(z.literal("")),
 })
 
 /** One active user holding the WELFARE_OFFICER role, or null. */
@@ -99,6 +105,9 @@ export async function PUT(req: Request) {
       else if (k === "absenceTitleAr" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.titleAr] = v as string
       else if (k === "absenceBodyEn" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyEn] = v as string
       else if (k === "absenceBodyAr" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyAr] = v as string
+      else if (k === "aiEnabled" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.enabled] = v as string
+      else if (k === "aiAgreementNote" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.agreementNote] = v as string
+      else if (k === "aiAgreementDate" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.agreementDate] = v as string
       if (v !== undefined) data[k] = v === "" ? null : v
     }
     delete data.absenceEnabled
@@ -107,6 +116,9 @@ export async function PUT(req: Request) {
     delete data.absenceTitleAr
     delete data.absenceBodyEn
     delete data.absenceBodyAr
+    delete data.aiEnabled
+    delete data.aiAgreementNote
+    delete data.aiAgreementDate
 
     // L1.4: the named people are validated only when THIS request changes
     // them — a closed account elsewhere must never block saving the school's

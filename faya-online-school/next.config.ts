@@ -20,6 +20,20 @@ const nextConfig: NextConfig = {
   // while restricting sources; tighten with nonces when the app moves to prod.
   async headers() {
     return [
+      // K6.6: the student portal is the only surface where the microphone is
+      // allowed (the voice study assistant and the pronunciation coach), and
+      // the spoken reply plays as blob: media. Everything else stays closed.
+      {
+        source: "/portal",
+        headers: [
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; font-src 'self' data:; media-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+          },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

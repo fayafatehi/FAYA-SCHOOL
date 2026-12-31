@@ -31,7 +31,7 @@ describe("security headers (next.config.ts)", () => {
     expect(headers).toContainEqual({ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" })
   })
 
-  it("locks down camera, microphone and geolocation via Permissions-Policy", async () => {
+  it("locks down camera, microphone and geolocation via Permissions-Policy on non-portal pages", async () => {
     const headers = await globalHeaders()
     const pp = headers.find((h) => h.key === "Permissions-Policy")
     expect(pp).toBeDefined()
@@ -74,4 +74,21 @@ describe("security headers (next.config.ts)", () => {
     const rules = await nextConfig.headers!()
     expect(rules.some((r) => r.source === "/:path*")).toBe(true)
   })
+})
+
+// K6.6: the student portal is the ONLY surface where the microphone is
+// allowed (the voice study assistant + the pronunciation coach), and the
+// spoken reply plays as blob: media. Every other page stays closed.
+it("the student portal allows microphone=(self) and media-src blob:", async () => {
+  const rules = await nextConfig.headers!()
+  const portal = rules.find((r) => r.source === "/portal")
+  expect(portal).toBeDefined()
+  const pp = (portal as { headers: HeaderRule[] }).headers.find((h) => h.key === "Permissions-Policy")
+  expect(pp!.value).toContain("microphone=(self)")
+  expect(pp!.value).not.toContain("microphone=()")
+  const csp = (portal as { headers: HeaderRule[] }).headers.find((h) => h.key === "Content-Security-Policy")
+  expect(csp!.value).toContain("media-src 'self' blob:")
+  // The catch-all still closes every other path:
+  const global = (await globalHeaders()).find((h) => h.key === "Permissions-Policy")
+  expect(global!.value).toContain("microphone=()")
 })

@@ -50,6 +50,7 @@ function idFor(name: string): Record<string, string> {
   if (name.startsWith("admissions/")) return { id: "none" } // staff-only; "none" is not an application
   if (name.startsWith("concerns/")) return { id: s.other.concernId } // K1: the other family's report must be invisible
   if (name.startsWith("consents/")) return { studentId: s.other.studentId } // K2: another family's consent state (the route's param is studentId)
+  if (name.startsWith("transport/students/")) return { id: s.other.studentId } // K5: another child's pickup list
   if (name.startsWith("verify/")) return { code: "not-a-code" }
   if (name.startsWith("[...path]")) return { path: "x" }
   throw new Error(`Add an id for GET ${name} to this test`)

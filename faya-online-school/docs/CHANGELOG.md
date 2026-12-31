@@ -26,6 +26,28 @@
   pupils / family / self) with the accountant and librarian refused, and
   the student's own view carries no guardian names or ids; paper entry for
   guardian kinds needs the guardian's row id so accountless guardians work.
+- **K5 — bus, handover records, driver screen (branch `fix/k5-bus`, plan v3
+  part B, 2026-12-31):** device keys become SHA-256 hashes with a separate
+  expiring driver-tablet key; a per-child pickup list (unblocked guardians +
+  school-added people) that the driver chooses from and the server checks —
+  blocked guardians refused with the fixed text, phone-authorized handovers
+  recorded with the staff member's name and told to the school at once;
+  handover records unique per child+trip+direction (the first kept), 24-hour
+  capture window; routes gain trip windows (families see positions only
+  during a trip and 15 minutes fresh, else "not on a trip now" with no
+  coordinates, and the nearest stop name); position retention (7 days);
+  connect/refused audits instead of per-position spam; random seeded demo
+  keys; rotate confirmations; the tablet queues failed records and resends.
+- **K6 — AI chat, voice and pronunciation corrections (branch
+  `fix/k6-assistant`, plan v3 part B, 2026-12-31):** a server-side
+  danger-sign detector before anything reaches the provider (fixed kind
+  answer, nothing stored beyond the audit shape); the child's name never
+  goes to the provider; the AI helper needs the school's written-agreement
+  switch AND the per-child K2 consent; the z-ai hidden paths removed; daily
+  per-student and per-school limits and a recording-size check; the student
+  portal alone allows the microphone and blob: media; the recorded type and
+  the Arabic language hint travel with transcriptions; the voice question
+  carries the conversation history.
 
 - **K4 — absence messages (branch `safety/k4-absence-messages`, plan v3, 2026-12-31):**
   the family hears the same day that a child is absent. A record that becomes
