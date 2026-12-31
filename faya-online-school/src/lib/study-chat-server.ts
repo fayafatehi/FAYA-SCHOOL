@@ -74,11 +74,9 @@ export async function answerStudentChat(
   const gates = await aiHelperAllowed(self.id)
   if (!gates.allowed) return { ok: false, error: gates.reason === "SCHOOL_OFF" ? "AI_OFF" : "NO_AI_CONSENT" }
 
-  const provider = await resolveLlmProvider()
-  if (!provider) return { ok: false, error: "NO_PROVIDER" }
-
-  // K6.1: the danger stop runs AFTER the gates and BEFORE the provider —
-  // the student's text never leaves the server when a sign matches.
+  // K6.1: the danger stop runs BEFORE the provider is even resolved — a
+  // match means the student's text never leaves the server and the fixed
+  // kind answer goes back regardless of any provider state.
   if (dangerStop(messages)) {
     await logAudit({
       userId,
@@ -89,6 +87,9 @@ export async function answerStudentChat(
     })
     return { ok: false, error: "DANGER_STOP" }
   }
+
+  const provider = await resolveLlmProvider()
+  if (!provider) return { ok: false, error: "NO_PROVIDER" }
 
   const cards = await buildStudyCoachCards([
     { id: self.id, studentNo: "", fullName: self.fullName, fullNameAr: self.fullNameAr, currentClass: self.currentClass },
