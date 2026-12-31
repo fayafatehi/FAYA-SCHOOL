@@ -55,3 +55,7 @@ next-env.d.ts
 # uploaded files never go into git — only the seed's demo documents are tracked
 .data/uploads/*
 !.data/uploads/seed-doc-*.txt
+
+# ZCode Sites deploy artifacts
+/.zcode-site.json
+/.zcode-site/
