@@ -12,6 +12,15 @@ const generateSchema = z.object({
   dueDate: z.string().optional(),
 })
 
+/** The academic year's LAST DAY runs to its end, not to midnight. The
+ *  year endDate is stored as the date at 00:00, so an invoice issued any
+ *  time on the final day was invisible to the already-billed read and two
+ *  generations could double-bill (caught by the fee-generation race test
+ *  when the calendar actually reached 2026-12-31). */
+function endOfLastDay(d: Date): Date {
+  return new Date(d.getTime() + 24 * 60 * 60_000 - 1)
+}
+
 /**
  * POST /api/v1/finance/fee-structures/generate — bills each ACTIVE student
  * in ACTIVE classrooms of the grade ONLY the structure fees they do not
@@ -84,7 +93,7 @@ export async function POST(req: Request) {
             where: {
               studentId: { in: enrollments.map((e) => e.student.id) },
               status: { not: "CANCELLED" },
-              issueDate: { gte: academicYear.startDate, lte: academicYear.endDate },
+              issueDate: { gte: academicYear.startDate, lte: endOfLastDay(academicYear.endDate) },
             },
             select: { studentId: true, items: { select: { feeTypeId: true } } },
           })

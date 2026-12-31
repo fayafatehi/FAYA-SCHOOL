@@ -61,6 +61,11 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const routeCount = await db.transportRoute.count({ where: { vehicleId: id } })
     if (routeCount > 0) return fail("IN_USE", "Vehicle has routes", 409)
 
+    // FUT-10: the signature record outlives the device — a vehicle they were
+    // captured on cannot quietly vanish.
+    const handoverCount = await db.transportHandoverSignature.count({ where: { vehicleId: id } })
+    if (handoverCount > 0) return fail("IN_USE", "Vehicle has recorded handover signatures", 409)
+
     await db.vehicle.delete({ where: { id } })
 
     await logAudit({

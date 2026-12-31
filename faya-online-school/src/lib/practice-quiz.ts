@@ -32,6 +32,9 @@ export interface PracticeQuiz {
   /// How many of the chosen questions are being re-asked because the student
   /// got them wrong last time (spaced repetition at work).
   reviewCount: number
+  /// Batch 4 — the band this quiz aims at, from the student's practice
+  /// accuracy; null while there is no history to sequence by.
+  difficulty: DifficultyBand | null
 }
 
 export interface PracticeGrade {
@@ -127,14 +130,23 @@ export async function getQuestionSchedules(studentId: string, now: Date = new Da
 }
 
 /** Weak subjects first (one question per weak subject per round, shuffled),
- * then the rest shuffled. Deterministic given an injected rng. */
-function interleaveBySubject(items: PoolQuestion[], weakSubjectIds: string[], rng: () => number): PoolQuestion[] {
+ * then the rest shuffled. With a difficulty band (batch 4) the band-matching
+ * questions come first inside each group, before the shuffle — so a quiz of
+ * size N from a bigger pool fills with band questions. Deterministic given an
+ * injected rng; band null shuffles exactly as before (rng consumption
+ * unchanged, the no-history rule). */
+function interleaveBySubject(
+  items: PoolQuestion[],
+  weakSubjectIds: string[],
+  rng: () => number,
+  band?: DifficultyBand | null
+): PoolQuestion[] {
   const weakSet = new Set(weakSubjectIds)
   const weak = items.filter((q) => q.subjectId !== null && weakSet.has(q.subjectId))
   const others = items.filter((q) => q.subjectId === null || !weakSet.has(q.subjectId))
 
   const bySubject = new Map<string, PoolQuestion[]>()
-  for (const q of shuffled(weak, rng)) {
+  for (const q of bandOrder(weak, band, rng)) {
     const key = q.subjectId as string
     bySubject.set(key, [...(bySubject.get(key) ?? []), q])
   }
@@ -151,7 +163,7 @@ function interleaveBySubject(items: PoolQuestion[], weakSubjectIds: string[], rn
     if (!added) break
     round += 1
   }
-  return [...ordered, ...shuffled(others, rng)]
+  return [...ordered, ...bandOrder(others, band, rng)]
 }
 
 /**
@@ -159,21 +171,24 @@ function interleaveBySubject(items: PoolQuestion[], weakSubjectIds: string[], rn
  * balance across the weak subjects first, then fill from the rest of the pool.
  * With schedules, ONLY questions whose day has come are shown — a wrong one
  * returns 1 day after the wrong answer, then 3, then 7, and learned ones
- * never return — even when that makes the quiz shorter. Deterministic given
- * an injected rng.
+ * never return — even when that makes the quiz shorter. With a difficulty
+ * band (batch 4, only when the student has attempt history) the band-matching
+ * questions are picked first inside that order. Deterministic given an
+ * injected rng.
  */
 export function selectPracticeQuestions(
   pool: PoolQuestion[],
   weakSubjectIds: string[],
   count: number,
   rng: () => number = Math.random,
-  schedules?: Map<string, QuestionSchedule>
+  schedules?: Map<string, QuestionSchedule>,
+  band?: DifficultyBand | null
 ): PoolQuestion[] {
   if (!schedules || schedules.size === 0) {
-    return interleaveBySubject(pool, weakSubjectIds, rng).slice(0, Math.max(0, count))
+    return interleaveBySubject(pool, weakSubjectIds, rng, band ?? null).slice(0, Math.max(0, count))
   }
   const due = pool.filter((q) => schedules.get(q.id)?.due ?? true)
-  return interleaveBySubject(due, weakSubjectIds, rng).slice(0, Math.max(0, count))
+  return interleaveBySubject(due, weakSubjectIds, rng, band ?? null).slice(0, Math.max(0, count))
 }
 
 const DIFFICULTY_RANK: Record<string, number> = { EASY: 0, MEDIUM: 1, HARD: 2 }
@@ -188,6 +203,60 @@ export function orderQuestionsByDifficulty<T extends { difficulty?: string | nul
     .map((q, i) => ({ q, i, rank: DIFFICULTY_RANK[(q.difficulty ?? "").toUpperCase()] ?? 1 }))
     .sort((a, b) => a.rank - b.rank || a.i - b.i)
     .map((x) => x.q)
+}
+
+// ---------------------------------------------------------------------------
+// FUT-05 batch 4 — difficulty sequencing across attempts: the quiz aims at the
+// student's demonstrated practice accuracy, so struggling students get an
+// easier round (confidence first) and strong students a harder one. All pure
+// parts are unit-tested; with no attempt history nothing changes at all —
+// selection and rng consumption stay byte-identical to the batch-1 behaviour.
+// ---------------------------------------------------------------------------
+
+export type DifficultyBand = "EASY" | "MEDIUM" | "HARD"
+
+/**
+ * Practice accuracy → the band the next quiz should aim at.
+ * null accuracy (no answered questions yet) → null: no preference, the
+ * selection behaves exactly as before.
+ *   < 40%  → EASY   (rebuild confidence on the weak material)
+ *   ≤ 75%  → MEDIUM (working at level)
+ *   > 75%  → HARD   (ready for more)
+ */
+export function chooseDifficultyBand(accuracy: number | null): DifficultyBand | null {
+  if (accuracy === null) return null
+  if (accuracy < 0.4) return "EASY"
+  if (accuracy <= 0.75) return "MEDIUM"
+  return "HARD"
+}
+
+/** Pure accuracy from attempt rows; null when nothing was ever answered. */
+export function practiceAccuracyOf(attempts: { correct: boolean }[]): number | null {
+  if (attempts.length === 0) return null
+  return attempts.filter((a) => a.correct).length / attempts.length
+}
+
+/** The student's overall practice accuracy from the saved attempts. */
+export async function getPracticeAccuracy(studentId: string): Promise<number | null> {
+  const rows = await db.practiceQuizAttempt.findMany({
+    where: { studentId },
+    select: { correct: true },
+  })
+  return practiceAccuracyOf(rows)
+}
+
+/**
+ * Stable reorder: the questions matching the band first, then the rest —
+ * each group shuffled with the same rng. Unknown difficulty counts as
+ * MEDIUM, matching the rank fallback. band null = the plain shuffle.
+ */
+function bandOrder<T extends { difficulty?: string | null }>(items: T[], band: DifficultyBand | null | undefined, rng: () => number): T[] {
+  if (!band) return shuffled(items, rng)
+  const rankOf = (q: T) => DIFFICULTY_RANK[(q.difficulty ?? "").toUpperCase()] ?? 1
+  const target = DIFFICULTY_RANK[band]
+  const inBand = items.filter((q) => rankOf(q) === target)
+  const rest = items.filter((q) => rankOf(q) !== target)
+  return [...shuffled(inBand, rng), ...shuffled(rest, rng)]
 }
 
 
@@ -325,7 +394,7 @@ export async function buildPracticeQuiz(
 ): Promise<PracticeQuiz> {
   const scope = await getPracticeScope(studentId)
 
-  const [weak, poolRows, schedules] = await Promise.all([
+  const [weak, poolRows, schedules, accuracy] = await Promise.all([
     scope ? getWeakSubjects(studentId) : Promise.resolve([]),
     scope
       ? db.questionBank.findMany({
@@ -344,6 +413,7 @@ export async function buildPracticeQuiz(
         })
       : Promise.resolve([]),
     getQuestionSchedules(studentId),
+    getPracticeAccuracy(studentId),
   ])
 
   const pool = poolRows
@@ -358,13 +428,15 @@ export async function buildPracticeQuiz(
         Number(q.correctAnswer) < q.options.length
     )
 
+  const band = chooseDifficultyBand(accuracy)
   const selected = orderQuestionsByDifficulty(
     selectPracticeQuestions(
       pool.map((q) => ({ id: q.id, subjectId: q.subjectId, points: q.points, text: q.text, textAr: q.textAr, options: q.options, difficulty: q.difficulty })),
       weak.map((w) => w.subjectId),
       count,
       rng,
-      schedules
+      schedules,
+      band
     )
   )
   const byId = new Map(pool.map((q) => [q.id, q]))
@@ -386,5 +458,6 @@ export async function buildPracticeQuiz(
     weakSubjectNamesAr: weak.map((w) => w.nameAr),
     poolSize: pool.length,
     reviewCount: selected.filter((q) => schedules.get(q.id)?.lastCorrect === false).length,
+    difficulty: band,
   }
 }
