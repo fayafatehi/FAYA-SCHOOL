@@ -627,6 +627,39 @@ phone and an answer-in-the-app line — never grades, reasons or discipline.
 The child's notices die with the child's record (ON DELETE SET NULL) and the
 per-day counts shown to the teacher carry no phone numbers.
 
+## 10.5 L1 — Report and consent privacy fixes (2026-12-31)
+
+The welfare-officer identity rule now wins over the principal override: an
+officer or backup who is also the principal can never read a concern report
+filed about themselves (the same rule sits in the inbox query and in the
+notification routing). Concern reference numbers are random six-digit
+numbers, so they leak no counts. Consent answers are visible through one
+scope function — administrators and guardians:manage read all, teachers
+their own pupils, families their unblocked children, students their own
+state without guardian names or ids, every other staff role refused (403).
+Paper entry for the guardian kinds (WHATSAPP, NEWS_OFFERS) requires the
+guardian's row id, so accountless guardians work and the WhatsApp gate
+finds their answers.
+
+## 10.6 L2 — Message review and absence-queue fixes (2026-12-31)
+
+The review answer never shows the reviewer their own messages (excluded and
+counted in the answer), and the person search is reviewer-gated as before
+while now listing closed accounts marked closed — names only, no emails or
+phones, matching case-insensitively in English and Arabic. The absence
+write path can no longer lose attendance on PostgreSQL: the notices that
+already exist are read inside the transaction and only the missing ones are
+inserted with a parameterized ON CONFLICT DO NOTHING statement, so no
+unique-key error is ever caught inside the transaction. A save answers
+`{ noticesPending: true }` before any sending; each row is claimed
+PENDING→SENDING with a guarded update (two senders never send one message
+twice) and "Try again" takes back claims older than ten minutes. A teacher
+sees and re-sends only their own classes' notice counts (ACTIVE enrollment
+in their classes, the same rule the roster uses), the dateless counts answer
+uses School.timezone, and a same-day correction is a full bilingual sentence
+("arrived late" / "تم تسجيل وصول … متأخرًا اليوم") — names go to the
+guardian's own notification, never into logs.
+
 ---
 
 ## 11. Document Control

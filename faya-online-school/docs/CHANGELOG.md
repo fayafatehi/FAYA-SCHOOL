@@ -2,6 +2,31 @@
 
 ## [Unreleased] — Fix list
 
+- **L2 — message review and absence-queue fixes (branch `fix/l2-messages`, stacked on `fix/l1-reports-consents`, 2026-12-31):**
+  the reviewer's own messages are left out of every look and counted in the
+  answer; the person search lists closed accounts marked closed and matches
+  names case-insensitively in English and Arabic. The attendance save
+  answers before any message is sent (the screen refreshes the counts), the
+  sending claims each row PENDING→SENDING so two senders never double-send,
+  and "Try again" takes back claims older than ten minutes; the notice
+  write can no longer lose attendance on PostgreSQL (read-then-insert with
+  ON CONFLICT DO NOTHING — no unique-key error caught inside the
+  transaction). An approved absence stored as EXCUSED never announces the
+  child absent; a same-day correction is a full bilingual sentence
+  ("arrived late" / "تم تسجيل حضور … اليوم"); a teacher sees and re-sends
+  only their own classes' counts; the dateless counts use School.timezone.
+
+- **L1 — report and consent privacy fixes (branch `fix/l1-reports-consents`, 2026-12-31):**
+  an officer or backup who is also the principal can never read a concern
+  report about themselves (report, inbox and notification routing); concern
+  reference numbers are random six-digit numbers; a teacher-parent concern
+  is allowed by either the family or the staff rule; PUT settings validates
+  the welfare people only when the request changes them and the page warns
+  about closed accounts; consents are visible through one scope (all / own
+  pupils / family / self) with the accountant and librarian refused, and
+  the student's own view carries no guardian names or ids; paper entry for
+  guardian kinds needs the guardian's row id so accountless guardians work.
+
 - **K4 — absence messages (branch `safety/k4-absence-messages`, plan v3, 2026-12-31):**
   the family hears the same day that a child is absent. A record that becomes
   ABSENT today (in the school's time zone) queues one bilingual message per

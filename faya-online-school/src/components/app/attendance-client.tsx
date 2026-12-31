@@ -99,23 +99,33 @@ export function AttendanceClient({
     setSaving(true)
     try {
       const records = roster.map((r) => ({ studentId: r.id, status: marks[r.id] ?? "PRESENT" }))
-      const res = await apiRequest<{ id: string; notices?: { told: number; notReached: number; failed: number } }>("/api/v1/attendance/sessions", {
+      await apiRequest("/api/v1/attendance/sessions", {
         method: "POST",
         body: JSON.stringify({ classRoomId: classId, date, records }),
       })
       toast.success(a.saved)
-      // K4: the screen shows how many families were told and how many could
-      // not be reached — without phone numbers — with a retry for failures.
-      if (res.notices && (res.notices.told > 0 || res.notices.failed > 0 || res.notices.notReached > 0)) {
-        setNotices({ told: res.notices.told, notReached: res.notices.notReached })
-      } else {
-        setNotices(null)
-      }
+      // L2.5: the save returns before the messages are sent — ask for the
+      // counts afterwards.
+      setTimeout(() => void refreshNotices(), 1500)
       setExisting(true)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function refreshNotices() {
+    try {
+      const res = await apiRequest<{ notices: { told: number; notReached: number } }>(`/api/v1/attendance/absence-notices?date=${date}`)
+      const { told, notReached } = res.notices
+      if (told > 0 || notReached > 0) {
+        setNotices({ told, notReached })
+      } else {
+        setNotices(null)
+      }
+    } catch {
+      // the counts are secondary
     }
   }
 

@@ -29,7 +29,10 @@ export async function reviewedConversations(args: {
   targetId: string
   from: Date
   to: Date
-}): Promise<ReviewedMessage[]> {
+  /** L2.1: the reviewer's own user id — messages the reviewer sent or
+   *  received are left out of the answer, and the count is reported. */
+  reviewerUserId?: string
+}): Promise<{ conversations: ReviewedMessage[]; excludedOwn: number }> {
   let userIds: string[]
   if (args.targetKind === "PERSON") {
     userIds = [args.targetId]
@@ -39,7 +42,7 @@ export async function reviewedConversations(args: {
       select: { userId: true },
     })
     userIds = students.map((s) => s.userId).filter((v): v is string => Boolean(v))
-    if (userIds.length === 0) return []
+    if (userIds.length === 0) return { conversations: [], excludedOwn: 0 }
   }
 
   const rows = await db.message.findMany({
@@ -54,13 +57,19 @@ export async function reviewedConversations(args: {
       recipient: { select: { id: true, fullName: true } },
     },
   })
-  return rows.map((m) => ({
-    id: m.id,
-    subject: m.subject,
-    body: m.body,
-    createdAt: m.createdAt.toISOString(),
-    readAt: m.readAt?.toISOString() ?? null,
-    sender: { id: m.sender.id, name: m.sender.fullName },
-    recipient: { id: m.recipient.id, name: m.recipient.fullName },
-  }))
+  // L2.1: leave out every message the reviewer sent or received.
+  const own = rows.filter((m) => m.sender.id === args.reviewerUserId || m.recipient.id === args.reviewerUserId)
+  const kept = rows.filter((m) => m.sender.id !== args.reviewerUserId && m.recipient.id !== args.reviewerUserId)
+  return {
+    excludedOwn: own.length,
+    conversations: kept.map((m) => ({
+      id: m.id,
+      subject: m.subject,
+      body: m.body,
+      createdAt: m.createdAt.toISOString(),
+      readAt: m.readAt?.toISOString() ?? null,
+      sender: { id: m.sender.id, name: m.sender.fullName },
+      recipient: { id: m.recipient.id, name: m.recipient.fullName },
+    })),
+  }
 }

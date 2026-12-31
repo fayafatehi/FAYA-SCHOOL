@@ -19,6 +19,7 @@ CREATE TABLE "AbsenceNotice" (
     "status"         TEXT NOT NULL DEFAULT 'PENDING',
     "error"          TEXT,
     "sentAt"         TIMESTAMP(3),
+    "claimedAt"      TIMESTAMP(3),
     "createdAt"      TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AbsenceNotice_pkey" PRIMARY KEY ("id")

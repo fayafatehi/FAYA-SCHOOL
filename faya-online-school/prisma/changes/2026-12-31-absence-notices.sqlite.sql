@@ -19,6 +19,7 @@ CREATE TABLE "AbsenceNotice" (
     "status"         TEXT NOT NULL DEFAULT 'PENDING',
     "error"          TEXT,
     "sentAt"         DATETIME,
+    "claimedAt"      DATETIME,
     "createdAt"      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "AbsenceNotice_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "Student" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );

@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { absenceTransitions, prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices, noticeOutcomeCounts } from "@/lib/absence-notices"
+import { absenceTransitions, prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices, inFlightSends } from "@/lib/absence-notices"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess, studentIdFilter } from "@/lib/student-access"
@@ -131,11 +131,15 @@ export async function POST(req: Request) {
     const transitions: { studentId: string; previous: string | null; next: string }[] = []
     const beforeRecords = await db.attendanceSession.findFirst({
       where: { classRoomId: body.classRoomId, date, subjectId: null },
-      include: { records: { select: { studentId: true, status: true } } },
+      include: { records: { select: { studentId: true, status: true, approvalStatus: true } } },
     })
     for (const r of body.records) {
       const old = beforeRecords?.records.find((rec) => rec.studentId === r.studentId)
-      transitions.push({ studentId: r.studentId, previous: old?.status ?? null, next: r.status })
+      // L2.4: decide by the status that is REALLY stored — an approved
+      // absence becomes EXCUSED in the transaction, so the notice must see
+      // EXCUSED (and queue nothing) here, not the ABSENT that was sent.
+      const storedStatus = r.status === "ABSENT" && old?.approvalStatus === "APPROVED" ? "EXCUSED" : r.status
+      transitions.push({ studentId: r.studentId, previous: old?.status ?? null, next: storedStatus })
     }
     const { becameAbsent, corrected } = absenceTransitions(transitions)
     const noticeRows = await prepareAbsenceNotices({
@@ -196,9 +200,13 @@ export async function POST(req: Request) {
       return saved
     })
 
-    // K4: sending happens AFTER the transaction — attendance can never fail
-    // or wait on a message. The answer carries what the screen shows.
-    const noticeSummary = await sendPendingAbsenceNotices(classRoom.schoolId, date, new Date(), body.date)
+    // L2.5: the answer goes out FIRST — the teacher's screen never waits on
+    // a message provider. The send runs after the answer and claims the
+    // PENDING rows (SENDING while in hand); the screen asks the counts from
+    // GET /attendance/absence-notices.
+    const send = sendPendingAbsenceNotices(classRoom.schoolId, date, new Date(), body.date).catch(() => undefined)
+    inFlightSends.add(send)
+    void send.then(() => inFlightSends.delete(send))
 
     await logAudit({
       userId: g.session.sub,
@@ -209,7 +217,6 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    const counts = await noticeOutcomeCounts(classRoom.schoolId, date)
-    return ok({ id: session.id, notices: { ...noticeSummary, ...counts } })
+    return ok({ id: session.id, noticesPending: true })
   })
 }

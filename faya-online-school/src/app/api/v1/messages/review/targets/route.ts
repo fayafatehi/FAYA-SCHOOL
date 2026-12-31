@@ -19,18 +19,31 @@ export async function GET(req: Request) {
     const search = (url.searchParams.get("search") ?? "").trim()
     if (search.length < 2) return ok({ targets: [] })
 
+    // L2.2: open AND closed accounts (closed ones are marked, so the
+    // messages of somebody who left can still be reviewed). The search
+    // ignores case and finds Arabic names — Prisma's mode "insensitive"
+    // does not exist on SQLite, so the matching happens in code.
+    const lower = search.toLowerCase()
     const users = await db.user.findMany({
-      where: { isActive: true, fullName: { contains: search } },
+      where: {
+        OR: [
+          { fullName: { not: "" } },
+          { fullNameAr: { not: null } },
+        ],
+      },
       orderBy: { fullName: "asc" },
-      take: 20,
-      select: { id: true, fullName: true, roles: { select: { role: { select: { key: true } } } } },
+      select: { id: true, fullName: true, fullNameAr: true, isActive: true, roles: { select: { role: { select: { key: true } } } } },
     })
+    const matched = users
+      .filter((u) => u.fullName.toLowerCase().includes(lower) || (u.fullNameAr ?? "").toLowerCase().includes(lower))
+      .slice(0, 20)
 
     return ok({
-      targets: users.map((u) => ({
+      targets: matched.map((u) => ({
         id: u.id,
-        name: u.fullName,
+        name: u.fullNameAr || u.fullName,
         roles: u.roles.map((r) => r.role.key).join(", "),
+        closed: !u.isActive,
       })),
     })
   })

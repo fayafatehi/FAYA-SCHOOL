@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices } from "@/lib/absence-notices"
+import { prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices, inFlightSends } from "@/lib/absence-notices"
 import { toDateString } from "@/lib/utils"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -66,19 +66,25 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // rules as a full list save.
     const school = await db.school.findFirst({ select: { id: true, timezone: true } })
     if (school) {
+      // L2.4: decide by the status that is REALLY stored — the EXCUSED
+      // override in the record update means the notice sees EXCUSED (and
+      // queues nothing), not the ABSENT that was sent.
+      const storedStatus = (data.status as string | undefined) === "ABSENT" && record.approvalStatus === "APPROVED" ? "EXCUSED" : (data.status as string | undefined) ?? record.status
       const noticeRows = await prepareAbsenceNotices({
         schoolId: school.id,
         dateString: toDateString(record.session.date),
         date: record.session.date,
         now: new Date(),
-        becameAbsent: before !== "ABSENT" && (data.status as string | undefined) === "ABSENT" ? [record.studentId] : [],
-        corrected: before === "ABSENT" && ["PRESENT", "LATE"].includes(data.status as string) ? [record.studentId] : [],
+        becameAbsent: before !== "ABSENT" && storedStatus === "ABSENT" ? [record.studentId] : [],
+        corrected: before === "ABSENT" && ["PRESENT", "LATE"].includes(storedStatus) ? [record.studentId] : [],
       })
       await db.$transaction(async (tx) => {
         await writeAbsenceNotices(tx, noticeRows)
       })
-      const summary = await sendPendingAbsenceNotices(school.id, record.session.date, new Date(), toDateString(record.session.date))
-      void summary
+      // L2.5: fire without waiting — registered so tests can settle it.
+      const send = sendPendingAbsenceNotices(school.id, record.session.date, new Date(), toDateString(record.session.date)).catch(() => undefined)
+      inFlightSends.add(send)
+      void send.then(() => inFlightSends.delete(send))
     }
 
     await logAudit({

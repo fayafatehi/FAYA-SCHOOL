@@ -215,8 +215,12 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   reason (at least 10 characters) — the conversations open only then.
 - Rules: read-only (no edit, no delete, no answering, and looking never
   marks a message as read); a reviewer cannot review their own
-  conversations here; every look is stored (who, whose, period, reason,
-  when) and listed on the same page — nobody can change or delete it.
+  conversations here, and their own messages are left out of somebody
+  else's look (the answer says how many were left out); every look is
+  stored (who, whose, period, reason, when) and listed on the same page —
+  nobody can change or delete it. The person search also finds accounts
+  that have since been closed (marked "closed"), by English or Arabic name,
+  in any letter case.
 - Reporting: a received message carries "Report this message" — it opens
   the concern form with the message attached. The welfare officer sees that
   one message's text and who sent it; the sender is never told.
@@ -235,7 +239,11 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   same day, the guardians who were told get one correction.
 - The attendance screen shows how many families were told and how many
   could not be reached — without phone numbers — and has "Try again" for
-  the failed ones.
+  the failed ones. Saving answers at once (the counts refresh a moment
+  later — the messages are sent right after the save), a teacher sees only
+  their own classes' counts, and a correction the same day is a full
+  sentence ("arrived late" / "تم تسجيل وصول … متأخرًا اليوم"); an approved
+  absence never announces the child absent.
 - Settings (school administrator): a switch for the whole feature (in-app is
   on at first) and one for WhatsApp (off), plus the message templates in
   Arabic and English with {{studentName}}, {{date}} and {{schoolPhone}}.

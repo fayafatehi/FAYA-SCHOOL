@@ -27,7 +27,7 @@ jest.setTimeout(120_000)
 const MARK = "ZZSECRETMESSAGEBODY"
 
 let adminId = "", principalId = "", superAdminId = "", teacherId = "", classRoomId = ""
-let studentUserId = "", messageId = ""
+let studentUserId = "", messageId = "", otherParentUserId = ""
 let periodFrom: Date, periodTo: Date
 
 beforeAll(async () => {
@@ -35,6 +35,7 @@ beforeAll(async () => {
   const s = await createSchool()
   classRoomId = s.classRoomId
   studentUserId = s.own.studentUserId
+  otherParentUserId = s.other.parentUserId
 
   adminId = await signInAs("SCHOOL_ADMIN")
   principalId = await signInAs("PRINCIPAL")
@@ -225,5 +226,50 @@ describe("the audit log and reporting a message", () => {
     })
     expect(res.status).toBe(200)
     expect(JSON.stringify(res.data)).not.toContain(OTHER)
+  })
+})
+
+describe("L2 review findings", () => {
+  test("a reviewer's own messages are left out of a look and counted (L2.1)", async () => {
+    await signInAs("SCHOOL_ADMIN", adminId)
+    // The reviewer writes to the student, then looks at the student's
+    // conversation: their own message must not appear, and the answer says
+    // how many were left out.
+    const own = await call(messagesPOST, "/api/v1/messages", {
+      method: "POST",
+      body: { recipientId: studentUserId, subject: "From the office", body: "Please bring your file tomorrow." },
+    })
+    expect(own.status).toBe(201)
+
+    const msgs = await db.message.findMany({
+      where: { OR: [{ senderId: studentUserId }, { recipientId: studentUserId }] },
+      select: { createdAt: true },
+    })
+    const from = new Date(Math.min(...msgs.map((m) => m.createdAt.getTime())) - 60_000)
+    const to = new Date(Math.max(...msgs.map((m) => m.createdAt.getTime())) + 60_000)
+    const res = await call(reviewPOST, "/api/v1/messages/review", {
+      method: "POST",
+      body: { targetKind: "PERSON", targetId: studentUserId, from: from.toISOString(), to: to.toISOString(), reason: "Checking that the reviewer's own words stay private." },
+    })
+    expect(res.status).toBe(200)
+    // Only the class teacher's message is listed.
+    expect(res.data.conversations).toHaveLength(1)
+    expect(res.data.conversations[0].body).toContain(MARK)
+    expect(JSON.stringify(res.data.conversations)).not.toContain("From the office")
+    expect(res.data.excludedOwn).toBe(1)
+  })
+
+  test("the search finds a closed account, ignores case and reads Arabic names (L2.2)", async () => {
+    await signInAs("SCHOOL_ADMIN", adminId)
+    // The other family's parent: an Arabic name and a CLOSED account.
+    await db.user.update({ where: { id: otherParentUserId }, data: { fullNameAr: "ولي أمر تجريبي", isActive: false } })
+    const byCase = await call(targetsGET, "/api/v1/messages/review/targets?search=PARENT")
+    expect(byCase.status).toBe(200)
+    const closed = byCase.data.targets.find((p: { id: string }) => p.id === otherParentUserId)
+    expect(closed).toBeTruthy()
+    expect(closed.closed).toBe(true)
+    const byArabic = await call(targetsGET, `/api/v1/messages/review/targets?search=${encodeURIComponent("ولي أمر")}`)
+    expect(byArabic.status).toBe(200)
+    expect(byArabic.data.targets.some((p: { id: string }) => p.id === otherParentUserId)).toBe(true)
   })
 })

@@ -72,7 +72,7 @@ export async function POST(req: Request) {
       select: { id: true },
     })
 
-    const conversations = await reviewedConversations({ targetKind: body.targetKind, targetId: body.targetId, from, to })
+    const { conversations, excludedOwn } = await reviewedConversations({ targetKind: body.targetKind, targetId: body.targetId, from, to, reviewerUserId: g.session.sub })
 
     // The audit row says who looked at which target when — the reason lives
     // in the review log, not here.
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ lookId: look.id, conversations })
+    return ok({ lookId: look.id, conversations, excludedOwn })
   })
 }
 

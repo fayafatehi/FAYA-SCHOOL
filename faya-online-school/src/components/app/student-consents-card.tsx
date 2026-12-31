@@ -16,8 +16,6 @@ interface StudentConsents {
   guardians: { guardianId: string; guardianUserId: string | null; name: string }[]
 }
 
-const CHILD_KINDS = ["PHOTOS_INTERNAL", "PHOTOS_PUBLIC", "LIVE_RECORDING"]
-
 const KIND_KEYS = ["PHOTOS_INTERNAL", "PHOTOS_PUBLIC", "LIVE_RECORDING"]
 
 /**
