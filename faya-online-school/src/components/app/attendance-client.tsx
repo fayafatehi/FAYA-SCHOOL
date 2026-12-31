@@ -92,20 +92,46 @@ export function AttendanceClient({
     load()
   }, [load])
 
+  const [notices, setNotices] = useState<{ told: number; notReached: number } | null>(null)
+  const [retrying, setRetrying] = useState(false)
+
   async function save() {
     setSaving(true)
     try {
       const records = roster.map((r) => ({ studentId: r.id, status: marks[r.id] ?? "PRESENT" }))
-      await apiRequest("/api/v1/attendance/sessions", {
+      const res = await apiRequest<{ id: string; notices?: { told: number; notReached: number; failed: number } }>("/api/v1/attendance/sessions", {
         method: "POST",
         body: JSON.stringify({ classRoomId: classId, date, records }),
       })
       toast.success(a.saved)
+      // K4: the screen shows how many families were told and how many could
+      // not be reached — without phone numbers — with a retry for failures.
+      if (res.notices && (res.notices.told > 0 || res.notices.failed > 0 || res.notices.notReached > 0)) {
+        setNotices({ told: res.notices.told, notReached: res.notices.notReached })
+      } else {
+        setNotices(null)
+      }
       setExisting(true)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function retryNotices() {
+    setRetrying(true)
+    try {
+      const res = await apiRequest<{ notices: { told: number; notReached: number } }>("/api/v1/attendance/absence-notices", {
+        method: "POST",
+        body: JSON.stringify({ date }),
+      })
+      setNotices({ told: res.notices.told, notReached: res.notices.notReached })
+      toast.success(t.absenceMessages.retryDone.replace("{told}", String(res.notices.told)).replace("{notReached}", String(res.notices.notReached)))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
+    } finally {
+      setRetrying(false)
     }
   }
 
@@ -165,6 +191,14 @@ export function AttendanceClient({
                   <Button type="button" variant="outline" size="sm" onClick={() => markAll("PRESENT")}>
                     <CheckCircle2 className="size-3.5" /> {a.present}
                   </Button>
+                  {notices && (
+                    <div className="flex items-center gap-2 text-sm" data-testid="absence-outcome">
+                      <span>{t.absenceMessages.savedToday.replace("{told}", String(notices.told)).replace("{notReached}", String(notices.notReached))}</span>
+                      <Button size="sm" variant="outline" onClick={() => void retryNotices()} disabled={retrying} data-testid="absence-retry">
+                        {t.absenceMessages.tryAgain}
+                      </Button>
+                    </div>
+                  )}
                   <Button onClick={save} disabled={saving || roster.length === 0}>
                     <ClipboardCheck className="size-4" />
                     {saving ? t.common.saving : a.save}

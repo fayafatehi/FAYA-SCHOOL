@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { absenceTransitions, prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices, noticeOutcomeCounts } from "@/lib/absence-notices"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess, studentIdFilter } from "@/lib/student-access"
@@ -124,13 +125,35 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "Some students are not enrolled in this class", 422, { studentIds: notEnrolled })
     }
 
+    // K4: prepare the notice rows OUTSIDE the transaction (all the expensive
+    // reads — guardians, consents, switches) so the transaction itself stays
+    // fast; only the insert runs inside it.
+    const transitions: { studentId: string; previous: string | null; next: string }[] = []
+    const beforeRecords = await db.attendanceSession.findFirst({
+      where: { classRoomId: body.classRoomId, date, subjectId: null },
+      include: { records: { select: { studentId: true, status: true } } },
+    })
+    for (const r of body.records) {
+      const old = beforeRecords?.records.find((rec) => rec.studentId === r.studentId)
+      transitions.push({ studentId: r.studentId, previous: old?.status ?? null, next: r.status })
+    }
+    const { becameAbsent, corrected } = absenceTransitions(transitions)
+    const noticeRows = await prepareAbsenceNotices({
+      schoolId: classRoom.schoolId,
+      dateString: body.date,
+      date,
+      now: new Date(),
+      becameAbsent,
+      corrected,
+    })
+
     // Everything or nothing: if one record fails, the day's roll stays as it was.
     // Each record is updated in place, so what this form doesn't send (absence
     // reason, approval, check-in and check-out time, note) is kept.
     const session = await db.$transaction(async (tx) => {
       const existing = await tx.attendanceSession.findFirst({
         where: { classRoomId: body.classRoomId, date, subjectId: null },
-        include: { records: { select: { id: true, studentId: true, approvalStatus: true } } },
+        include: { records: { select: { id: true, studentId: true, status: true, approvalStatus: true } } },
       })
       const saved = existing
         ? await tx.attendanceSession.update({
@@ -169,8 +192,13 @@ export async function POST(req: Request) {
           data: { status, note: r.note === undefined ? undefined : r.note || null },
         })
       }
+      await writeAbsenceNotices(tx, noticeRows)
       return saved
     })
+
+    // K4: sending happens AFTER the transaction — attendance can never fail
+    // or wait on a message. The answer carries what the screen shows.
+    const noticeSummary = await sendPendingAbsenceNotices(classRoom.schoolId, date, new Date(), body.date)
 
     await logAudit({
       userId: g.session.sub,
@@ -181,6 +209,7 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ id: session.id })
+    const counts = await noticeOutcomeCounts(classRoom.schoolId, date)
+    return ok({ id: session.id, notices: { ...noticeSummary, ...counts } })
   })
 }

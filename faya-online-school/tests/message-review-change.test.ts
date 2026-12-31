@@ -1,5 +1,5 @@
 import { prismaCli, removeTestDatabase } from "./helpers/test-db"
-import { changeStatements, createDatabaseFrom, postgresStatementsBetween, remainingDifference, runChange, schemaWithout } from "./helpers/schema-change"
+import { changeStatements, createDatabaseFrom, postgresStatementsBetween, remainingDifference, runChange, schemaWithCuts, schemaWithout } from "./helpers/schema-change"
 import { db } from "@/lib/prisma"
 
 jest.setTimeout(60_000)
@@ -7,10 +7,13 @@ jest.setTimeout(60_000)
 // The K3 additions as exact schema fragments: the ConcernReport column + its
 // relation, the Message back-relation, the User back-relation, and the
 // MessageReviewLog model at the end of the file.
+const K4_LINE = / {2}absenceNotices       AbsenceNotice\[\]\n/
 const ADDED = [
   /  aboutMessageId  String\? \/\/ K3: "report this message"[\s\S]*?\n/,
   / {2}messageReviews       MessageReviewLog\[\]    @relation\("MessageReviewReviewer"\)\n/,
   /\/\/ -{10,}\n\/\/ K3 \(plan v3\): message review[\s\S]*$/,
+  / {2}absenceNotices       AbsenceNotice\[\]\n/,
+  /\/\/ -{10,}\n\/\/ K4 \(plan v3\): absence messages[\s\S]*$/,
 ]
 
 afterAll(async () => {
@@ -46,6 +49,6 @@ it("the SQLite file adds the table and the column and keeps everything readable"
 
 it("the PostgreSQL file says what Prisma would do", () => {
   const before = schemaWithout(ADDED, "postgresql")
-  const asOfK3 = schemaWithout([], "postgresql")
+  const asOfK3 = schemaWithCuts(["// K4 (plan v3): absence messages"], [K4_LINE], "postgresql", true)
   expect(changeStatements("2026-12-31-message-review.postgresql.sql")).toEqual(postgresStatementsBetween(before, asOfK3))
 })

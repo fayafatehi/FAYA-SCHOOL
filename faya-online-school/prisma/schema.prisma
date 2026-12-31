@@ -472,6 +472,7 @@ permissionRequests   PermissionRequest[]
   portfolioItems       PortfolioItem[]
   practiceAttempts     PracticeQuizAttempt[]
   concernReports       ConcernReport[]
+  absenceNotices       AbsenceNotice[]
 
   @@index([schoolId])
   @@index([status])
@@ -1902,4 +1903,33 @@ model MessageReviewLog {
   reviewer User @relation("MessageReviewReviewer", fields: [reviewerUserId], references: [id])
 
   @@index([schoolId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// K4 (plan v3): absence messages — the family hears the same day.
+// -----------------------------------------------------------------------------
+
+/// One absence message for one child, guardian, school day and channel. The
+/// unique key is the dedupe: a teacher saving the list three times, or two
+/// people saving at once, still produce ONE row. The row is written inside
+/// the attendance transaction (PENDING) and sent afterwards.
+model AbsenceNotice {
+  id             String    @id @default(cuid())
+  schoolId       String
+  studentId      String?
+  guardianId     String // plain column — survives guardian account cleanup
+  guardianUserId String? // the in-app target, when the guardian has an account
+  date           DateTime
+  kind           String // "NOTICE" | "CORRECTION"
+  channel        String // "IN_APP" | "WHATSAPP"
+  status         String    @default("PENDING") // PENDING | SENT | FAILED | NOT_CONNECTED
+  error          String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, guardianId, date, kind, channel])
+  @@index([status])
+  @@index([schoolId, date])
 }

@@ -2,6 +2,19 @@
 
 ## [Unreleased] — Fix list
 
+- **K4 — absence messages (branch `safety/k4-absence-messages`, plan v3, 2026-12-31):**
+  the family hears the same day that a child is absent. A record that becomes
+  ABSENT today (in the school's time zone) queues one bilingual message per
+  unblocked guardian — the unique key makes three saves or two simultaneous
+  saves produce one — written inside the attendance transaction and sent
+  after it, so attendance can never fail or wait. In-app for guardians with
+  an account; WhatsApp only with the school's switch, the family's consent
+  and a connected provider (the console provider says "not connected",
+  never "sent"). A same-day correction reaches whoever was told, once. The
+  attendance screen shows how many families were told and how many could
+  not be reached, with "Try again" for failures. Templates and switches on
+  the Settings page.
+
 - **K3 — message review (branch `safety/k3-message-review`, plan v3, 2026-12-31):**
   the school can review messages, and everybody knows it. The school
   administrator and the principal (by role key, never "*" alone) may open a

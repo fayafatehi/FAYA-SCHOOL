@@ -12,6 +12,7 @@ const K3_SECTION = "// K3 (plan v3): message review"
 const K2_FRAGMENTS = [
   /model ConsentText {[\s\S]*?@@index\(\[studentId\]\)\n\}(\n\n|\n?$)/,
 ]
+const K4_LINE = / {2}absenceNotices       AbsenceNotice\[\]\n/
 const K3_FRAGMENTS = [
   /  aboutMessageId  String\? \/\/ K3: "report this message"[\s\S]*?\n/,
   / {2}messageReviews       MessageReviewLog\[\]    @relation\("MessageReviewReviewer"\)\n/,
@@ -28,7 +29,7 @@ afterAll(async () => {
 it("the SQLite file adds the two tables and keeps the school and family", async () => {
   // Cutting from the K3 section header to EOF removes the whole K3 section;
   // the K2 fragments strip the rest.
-  createDatabaseFrom(schemaWithCuts([K3_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS], "sqlite", true))
+  createDatabaseFrom(schemaWithCuts([K3_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS, K4_LINE], "sqlite", true))
   const now = "2026-12-01T00:00:00.000Z"
   await db.$executeRawUnsafe(`INSERT INTO "School" ("id","name","nameAr","code","updatedAt") VALUES ('s','S','S','S','${now}')`)
   await db.$executeRawUnsafe(`INSERT INTO "User" ("id","email","passwordHash","fullName","updatedAt") VALUES ('u','p@x.y','x','P','${now}')`)
@@ -53,7 +54,7 @@ it("the SQLite file adds the two tables and keeps the school and family", async 
 
 it("the PostgreSQL file says what Prisma would do", () => {
   // Before K2 = without K2 and K3; after K2 = without K3.
-  const before = schemaWithCuts([K3_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS], "postgresql", true)
-  const asOfK2 = schemaWithCuts([K3_SECTION], [...K3_FRAGMENTS], "postgresql")
+  const before = schemaWithCuts([K3_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS, K4_LINE], "postgresql", true)
+  const asOfK2 = schemaWithCuts([K3_SECTION], [...K3_FRAGMENTS, K4_LINE], "postgresql", true)
   expect(changeStatements("2026-12-31-consents.postgresql.sql")).toEqual(postgresStatementsBetween(before, asOfK2))
 })

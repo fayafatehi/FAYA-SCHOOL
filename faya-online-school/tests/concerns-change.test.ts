@@ -19,6 +19,7 @@ const K1_FRAGMENTS = [
 const K2_FRAGMENTS = [
   /model ConsentText {[\s\S]*?@@index\(\[studentId\]\)\n\}(\n\n|\n?$)/,
 ]
+const K4_LINE = / {2}absenceNotices       AbsenceNotice\[\]\n/
 const K3_FRAGMENTS = [
   /  aboutMessageId  String\? \/\/ K3: "report this message"[\s\S]*?\n/,
   / {2}messageReviews       MessageReviewLog\[\]    @relation\("MessageReviewReviewer"\)\n/,
@@ -34,7 +35,7 @@ afterAll(async () => {
 it("the SQLite file adds the columns and the tables and keeps the school", async () => {
   // Cutting everything from the K2 section header to EOF removes K2 AND K3
   // (they are the last two sections); the K1 fragments strip the rest.
-  createDatabaseFrom(schemaWithCuts([K2_SECTION], [...K1_FRAGMENTS, ...K2_FRAGMENTS, ...K3_FRAGMENTS], "sqlite", true))
+  createDatabaseFrom(schemaWithCuts([K2_SECTION], [...K1_FRAGMENTS, ...K2_FRAGMENTS, ...K3_FRAGMENTS, K4_LINE], "sqlite", true))
   const now = "2026-12-01T00:00:00.000Z"
   await db.$executeRawUnsafe(`INSERT INTO "School" ("id","name","nameAr","code","updatedAt") VALUES ('s','S','S','S','${now}')`)
   await db.$executeRawUnsafe(`INSERT INTO "User" ("id","email","passwordHash","fullName","updatedAt") VALUES ('u','w@x.y','x','W','${now}')`)
@@ -63,7 +64,7 @@ it("the PostgreSQL file says what Prisma would do", () => {
   // The database as it was BEFORE K1 (no K1, K2 or K3) versus the database
   // as it is now (K1..K3) — the difference is exactly what the change file
   // must create.
-  const before = schemaWithCuts([K2_SECTION], [...K1_FRAGMENTS, ...K2_FRAGMENTS, ...K3_FRAGMENTS], "postgresql", true)
-  const asOfK1 = schemaWithCuts([K2_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS], "postgresql", true)
+  const before = schemaWithCuts([K2_SECTION], [...K1_FRAGMENTS, ...K2_FRAGMENTS, ...K3_FRAGMENTS, K4_LINE], "postgresql", true)
+  const asOfK1 = schemaWithCuts([K2_SECTION], [...K2_FRAGMENTS, ...K3_FRAGMENTS, K4_LINE], "postgresql", true)
   expect(changeStatements("2026-12-31-concerns.postgresql.sql")).toEqual(postgresStatementsBetween(before, asOfK1))
 })

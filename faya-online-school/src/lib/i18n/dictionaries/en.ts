@@ -846,6 +846,15 @@ const en = {
     myOwn: "You cannot review your own messages here — they are in your inbox.",
     navTitle: "Message review",
   },
+  absenceMessages: {
+    settingsTitle: "Absence messages",
+    switchEnabled: "Send absence messages to families the same day",
+    switchWhatsapp: "Also send on WhatsApp (needs a connected provider and the family's consent)",
+    placeholders: "Placeholders: {{studentName}} — the child's name · {{date}} — the school day · {{schoolPhone}} — the school's phone.",
+    savedToday: "Families told: {told} · could not be reached: {notReached}",
+    tryAgain: "Try again",
+    retryDone: "Sending retried — families told: {told} · could not be reached: {notReached}",
+  },
   concerns: {
     formTitle: "Report a concern",
     formHint: "This goes to the welfare officer. It is not shown to teachers or parents.",

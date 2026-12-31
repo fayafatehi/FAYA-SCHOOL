@@ -846,6 +846,15 @@ const ar: typeof en = {
     myOwn: "لا يمكنك مراجعة رسائلك هنا — إنها في صندوق بريدك.",
     navTitle: "مراجعة الرسائل",
   },
+  absenceMessages: {
+    settingsTitle: "رسائل الغياب",
+    switchEnabled: "إرسال رسائل الغياب للأسر في اليوم نفسه",
+    switchWhatsapp: "الإرسال على واتساب أيضًا (يلزم موفّر متصل وموافقة الأسرة)",
+    placeholders: "المتغيرات: {{studentName}} — اسم الطالب · {{date}} — اليوم الدراسي · {{schoolPhone}} — هاتف المدرسة.",
+    savedToday: "أُخبرت الأسر: {told} · تعذر الوصول: {notReached}",
+    tryAgain: "حاول مجددًا",
+    retryDone: "أُعيد الإرسال — أُخبرت الأسر: {told} · تعذر الوصول: {notReached}",
+  },
   concerns: {
     formTitle: "الإبلاغ عن مخاوف",
     formHint: "يصل البلاغ إلى مسؤول رعاية الطلاب. لا يظهر للمعلمين ولا لأولياء الأمور.",

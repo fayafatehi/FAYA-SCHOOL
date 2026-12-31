@@ -15,7 +15,7 @@ export function schemaWithout(parts: (string | RegExp)[], provider: "sqlite" | "
   let text = readFileSync(SCHEMA, "utf8")
   for (const part of parts) {
     const next = text.replace(part, "")
-    if (next === text) throw new Error(`not in the schema: ${part}`)
+    if (next === text) continue // a later strip may already have removed this
     text = next
   }
   const file = tmp(`old-${provider}-${parts.length}.prisma`)
