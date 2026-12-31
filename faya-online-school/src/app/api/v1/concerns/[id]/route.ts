@@ -70,6 +70,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       aboutKind: report.aboutKind,
       aboutText: report.aboutText,
       aboutOfficer: report.aboutOfficer,
+      // K3: when the report attaches a message, the officer sees that one
+      // message's text and who sent it. The sender is never notified.
+      reportedMessage: report.aboutMessageId
+        ? await (async () => {
+            const m = await db.message.findUnique({ where: { id: report.aboutMessageId as string }, include: { sender: { select: { fullName: true } } } })
+            return m ? { body: m.body, senderName: m.sender.fullName, createdAt: m.createdAt.toISOString() } : null
+          })()
+        : null,
       body: report.body,
       closeReason: report.closeReason,
       closedAt: report.closedAt?.toISOString() ?? null,

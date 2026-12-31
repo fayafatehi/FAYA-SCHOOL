@@ -32,6 +32,9 @@ const createSchema = z.object({
   aboutText: z.string().trim().max(200).optional(),
   aboutOfficer: z.enum(["OFFICER", "BACKUP"]).optional(),
   body: z.string().trim().min(10).max(4000),
+  // K3: "report this message" — the reported message's id. Only the
+  // RECIPIENT of a message may report it.
+  messageId: z.string().max(64).optional(),
 })
 
 /** The school's welfare work phone comes from the settings row
@@ -135,6 +138,18 @@ export async function POST(req: Request) {
     const reporter = await db.user.findUnique({ where: { id: g.session.sub }, select: { id: true, fullName: true } })
     if (!reporter) return fail("UNAUTHENTICATED", "Authentication required", 401)
 
+    // K3: the reported message must exist and must have been received by the
+    // reporter — a sender cannot report their own message to dodge the
+    // policy, and nobody reports a message they were never part of.
+    let aboutMessageId: string | null = null
+    if (body.messageId) {
+      const message = await db.message.findUnique({ where: { id: body.messageId }, select: { id: true, recipientId: true } })
+      if (!message || message.recipientId !== g.session.sub) {
+        return fail("VALIDATION_ERROR", "You can only report a message you received", 422)
+      }
+      aboutMessageId = message.id
+    }
+
     const report = await nextReference(async () =>
       db.$transaction(async (tx) => {
         const school = await tx.school.findFirst({ select: { id: true } })
@@ -151,6 +166,7 @@ export async function POST(req: Request) {
             aboutText: body.aboutKind === "OTHER" ? body.aboutText : null,
             aboutOfficer: about,
             category: body.category,
+            aboutMessageId,
             body: body.body,
           },
           select: { id: true, referenceNo: true },
@@ -166,7 +182,7 @@ export async function POST(req: Request) {
       action: "CONCERN_REPORT_CREATE",
       entity: "ConcernReport",
       entityId: report.id,
-      meta: { category: body.category, aboutKind: body.aboutKind, aboutOfficer: Boolean(about) },
+      meta: { category: body.category, aboutKind: body.aboutKind, aboutOfficer: Boolean(about), hasMessage: Boolean(aboutMessageId) },
       ip: getClientIp(req),
     })
 

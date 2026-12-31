@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { apiRequest } from "@/components/app/api-client"
+import { MessageReviewNotice, MessageReportButton } from "@/components/app/portal/message-safety-bar"
 import { loadJson, PortalEmpty, PortalError, PortalLoading, PortalSection, usePortalResource } from "@/components/app/portal/portal-shell"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { cn, formatDateTime } from "@/lib/utils"
@@ -183,6 +184,7 @@ export function ParentMessages() {
                     <Reply className="size-3.5" /> {t.messages.reply}
                   </Button>
                 )}
+                {box === "inbox" && selected.id && <MessageReportButton messageId={selected.id} />}
                 <Button size="sm" variant="ghost" onClick={() => setSelectedId(null)}>
                   {t.common.close}
                 </Button>
@@ -237,6 +239,7 @@ export function ParentMessages() {
         <p className="text-muted-foreground/70 mt-2 text-xs">{t.messages.conversationLimit}</p>
       </PortalSection>
 
+      {composeOpen && <MessageReviewNotice />}
       <ComposeDialog
         open={composeOpen}
         onOpenChange={setComposeOpen}

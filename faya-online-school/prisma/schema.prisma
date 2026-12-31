@@ -167,6 +167,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
   reportedConcerns     ConcernReport[]       @relation("ConcernReporter")
+  messageReviews       MessageReviewLog[]    @relation("MessageReviewReviewer")
   passkeys            PasskeyCredential[]
   blockedGuardianLinks StudentGuardian[]     @relation("GuardianBlocker")
 }
@@ -1804,6 +1805,7 @@ model ConcernReport {
   aboutKind       String // "SELF" | "CHILD" | "OTHER"
   studentId       String? // the child involved, emptied when the student is deleted
   aboutText       String? // free text when the concern is about someone else
+  aboutMessageId  String? // K3: "report this message" — a plain column, not an FK: SQLite cannot add a foreign key to an existing table; the reader fetches the message by id
   aboutOfficer    String? // "OFFICER" | "BACKUP" — routes the report away from that person
   category        String // "HURT_OR_AFRAID" | "BULLYING" | "ONLINE" | "STAFF" | "HEALTH_HOME" | "OTHER"
   body            String
@@ -1877,4 +1879,27 @@ model ConsentAnswer {
 
   @@index([schoolId, kind, guardianId])
   @@index([studentId])
+}
+
+// -----------------------------------------------------------------------------
+// K3 (plan v3): message review — the school can review, and everybody knows it.
+// -----------------------------------------------------------------------------
+
+/// One look at somebody's messages. The reason (at least 10 characters) is
+/// stored here and shown to the administrator and the principal; the audit
+/// log records only that this look happened. There is no edit and no delete.
+model MessageReviewLog {
+  id             String   @id @default(cuid())
+  schoolId       String
+  reviewerUserId String
+  targetKind     String // "PERSON" | "CLASS"
+  targetId       String // user id (PERSON) or class room id (CLASS)
+  periodFrom     DateTime
+  periodTo       DateTime
+  reason         String
+  createdAt      DateTime @default(now())
+
+  reviewer User @relation("MessageReviewReviewer", fields: [reviewerUserId], references: [id])
+
+  @@index([schoolId, createdAt])
 }

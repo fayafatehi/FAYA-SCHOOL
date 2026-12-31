@@ -61,3 +61,43 @@ function statements(sql: string): string[] {
     })
     .sort()
 }
+
+/** Cuts whole domain sections (from the section's first comment line to the
+ *  next domain header) out of the schema, then the small fragments. Used by
+ *  the change tests of EARLIER sections, whose "before" schema must also
+ *  lack the sections that came after them. */
+export function schemaWithCuts(cuts: string[], parts: (string | RegExp)[], provider: "sqlite" | "postgresql" = "sqlite", cutToEof = false): string {
+  let text = readFileSync(SCHEMA, "utf8")
+  if (cutToEof && cuts.length > 0) {
+    // Cut from the separator BEFORE the first section header to EOF — used
+    // when the sections to remove run to the end of the file.
+    const start = text.indexOf(cuts[0])
+    if (start === -1) throw new Error(`section not found: ${cuts[0]}`)
+    const before = text.lastIndexOf("\n// -----------------------------------------------------------------------------", start)
+    text = text.slice(0, before)
+  } else {
+    for (const header of cuts) {
+      const start = text.indexOf(header)
+      if (start === -1) throw new Error(`section not found: ${header}`)
+      // Sections are wrapped in separator lines on both sides — cut from the
+      // separator BEFORE the header to the one after the section.
+      const before = text.lastIndexOf("\n// -----------------------------------------------------------------------------", start)
+      const next = text.indexOf("\n// -----------------------------------------------------------------------------", start + 1)
+      text = next === -1 ? text.slice(0, before) : text.slice(0, before) + text.slice(next)
+    }
+  }
+  for (const part of parts) {
+    const next = text.replace(part, "")
+    if (next === text) continue // a cut may already have removed this fragment
+    text = next
+  }
+  const file = tmp(`cut-${provider}-${cuts.length}-${parts.length}.prisma`)
+  writeFileSync(file, text.replace(/^(\s*)provider = "(sqlite|postgresql)"/m, `$1provider = "${provider}"`))
+  return file
+}
+
+/** The statements PostgreSQL needs between two arbitrary schema datamodels —
+ *  used by the change tests of sections that are no longer the last one. */
+export function postgresStatementsBetween(from: string, to: string): string[] {
+  return statements(prismaCli("migrate", "diff", "--from-schema-datamodel", from, "--to-schema-datamodel", to, "--script"))
+}

@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **K3 — message review (branch `safety/k3-message-review`, plan v3, 2026-12-31):**
+  the school can review messages, and everybody knows it. The school
+  administrator and the principal (by role key, never "*" alone) may open a
+  person's or a class's conversations for a period with a recorded reason of
+  at least ten characters; every look is stored and listed to both roles and
+  cannot be changed or deleted; reviewing is read-only and never marks a
+  message as read; a reviewer cannot review their own conversations. Every
+  message screen shows "The school can read these messages when it needs to."
+  above the compose box, and a received message carries "Report this
+  message" — it opens the concern form with the message attached; the
+  welfare officer sees that one message's text and its sender, and the
+  sender is never told. POST messages no longer writes the subject into the
+  audit log.
+
 - **K2 — consents (branch `safety/k2-consents`, plan v3, 2026-12-31):** the
   school asks, the family answers, and the system obeys. Five consent kinds
   (per child: photos inside / photos public / live-class recording; per
