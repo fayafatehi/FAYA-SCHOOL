@@ -12,12 +12,15 @@ import {
 } from "@/components/ui/select"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { loadJson, PortalEmpty, PortalError, PortalLoading, PortalTabs, usePortalResource } from "@/components/app/portal/portal-shell"
+import { ConcernsLink } from "@/components/app/portal/concerns-link"
 import {
   childName,
   type ChildSummary,
   type PortalSummary,
 } from "@/components/app/portal/parent-shared"
 import { ParentOverview } from "@/components/app/portal/parent-overview"
+import { ParentConsents } from "@/components/app/portal/parent-consents"
+import { ConsentsWaitingBadge } from "@/components/app/portal/parent-consents"
 import { ParentHomework } from "@/components/app/portal/parent-homework"
 import { ParentResults } from "@/components/app/portal/parent-results"
 import { ParentFees } from "@/components/app/portal/parent-fees"
@@ -25,7 +28,7 @@ import { ParentAbsences } from "@/components/app/portal/parent-absences"
 import { ParentAppointments } from "@/components/app/portal/parent-appointments"
 import { ParentMessages } from "@/components/app/portal/parent-messages"
 
-type TabId = "overview" | "homework" | "results" | "fees" | "absences" | "appointments" | "messages"
+type TabId = "overview" | "homework" | "results" | "fees" | "absences" | "appointments" | "messages" | "consents"
 
 const ALL_CHILDREN = "all"
 
@@ -52,6 +55,7 @@ export function ParentPortal() {
     { id: "absences" as const, label: t.portal.tabAbsences },
     { id: "appointments" as const, label: t.portal.tabAppointments },
     { id: "messages" as const, label: t.portal.tabMessages },
+    { id: "consents" as const, label: t.consents.title },
   ]
 
   const unreadMessages = summary.data?.unreadMessages ?? 0
@@ -113,6 +117,8 @@ export function ParentPortal() {
         onChange={(id) => setTab(id as TabId)}
       />
 
+      {tab === "overview" && <ConcernsLink />}
+
       {/* gated states for the shared summary resource */}
       {summary.loading ? (
         <PortalLoading rows={4} />
@@ -122,6 +128,7 @@ export function ParentPortal() {
         <PortalEmpty title={t.portal.noChildren} />
       ) : (
         <>
+          {tab === "overview" && <ConsentsWaitingBadge />}
           {tab === "overview" && (
             <ParentOverview
               selected={childId === ALL_CHILDREN ? children : effectiveChild ? [effectiveChild] : children}
@@ -134,6 +141,7 @@ export function ParentPortal() {
           {tab === "absences" && effectiveChild && <ParentAbsences child={effectiveChild} />}
           {tab === "appointments" && <ParentAppointments defaultStudentId={effectiveChild?.studentId ?? null} allChildren={children} />}
           {tab === "messages" && <ParentMessages />}
+          {tab === "consents" && <ParentConsents />}
         </>
       )}
     </div>

@@ -2,6 +2,7 @@ import { z } from "zod"
 import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
+import { recordingConsentCounts } from "@/lib/consents"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { SESSION_PROVIDERS, safeJoinUrl } from "@/lib/live"
@@ -174,6 +175,14 @@ export async function POST(req: Request) {
       },
     })
 
+    // K2: the teacher sees how many of the class's students hold no recording
+    // consent (recording itself is not built yet — this is the number).
+    const classStudents = await db.student.findMany({
+      where: { currentClassRoomId: course.classRoomId, status: "ACTIVE" },
+      select: { id: true },
+    })
+    const recordingConsent = await recordingConsentCounts(classStudents.map((s) => s.id))
+
     await logAudit({
       userId: g.session.sub,
       action: "CREATE",
@@ -183,6 +192,6 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ id: created.id }, 201)
+    return ok({ id: created.id, recordingConsent }, 201)
   })
 }

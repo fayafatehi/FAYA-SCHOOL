@@ -13,6 +13,7 @@ import { TeacherPractice } from "@/components/app/portal/teacher-practice"
 import { bi, type TeacherSummary } from "@/components/app/portal/teacher-shared"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { PortalError, PortalLoading, PortalTabs, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
+import { ConcernsLink } from "@/components/app/portal/concerns-link"
 
 type TabId = "overview" | "classes" | "lessons" | "grades" | "assignments" | "practice"
 
@@ -75,6 +76,8 @@ export function TeacherPortal() {
       </div>
 
       <PortalTabs tabs={tabs} active={tab} onChange={(id) => setTab(id as TabId)} />
+
+      {tab === "overview" && <ConcernsLink />}
 
       {/* Summary-level states */}
       {summary.loading ? (

@@ -12,6 +12,7 @@ import { StudentResults } from "@/components/app/portal/student-results"
 import { StudentMessages } from "@/components/app/portal/student-messages"
 import { StudentNotifications } from "@/components/app/portal/student-notifications"
 import { asItems, type NotificationItem, type StudentSummary } from "@/components/app/portal/student-shared"
+import { ConcernsLink } from "@/components/app/portal/concerns-link"
 
 /** Student portal dashboard: overview, courses, homework, exams, results, messages. */
 export function StudentPortal() {
@@ -53,6 +54,8 @@ export function StudentPortal() {
       </div>
 
       <PortalTabs tabs={tabs} active={tab} onChange={setTab} />
+
+      {tab === "overview" && <ConcernsLink />}
 
       {tab === "overview" && (
         <StudentOverview

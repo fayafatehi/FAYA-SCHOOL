@@ -34,10 +34,18 @@ model School {
   addressAr     String?
   phone         String?
   email         String?
+  // K1: the school names the welfare officer and one backup on the Settings
+  // page. Reading concerns is decided by WHO is named here, never by a role,
+  // so not even SUPER_ADMIN inherits it. Plain id columns, not FKs: SQLite
+  // cannot add a foreign key to an existing table, and the access check
+  // treats a dangling id as nobody-named (src/lib/concern-access.ts).
+  welfareOfficerUserId String?
+  welfareBackupUserId  String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   branches           Branch[]
+  concernReports     ConcernReport[]
   departments        Department[]
   academicYears      AcademicYear[]
   gradeLevels        GradeLevel[]
@@ -158,6 +166,7 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   portfolioComments   PortfolioComment[]     @relation("PortfolioComments")
   calendarToken       String?                @unique
   pushSubscriptions   PushSubscription[]
+  reportedConcerns     ConcernReport[]       @relation("ConcernReporter")
   passkeys            PasskeyCredential[]
   blockedGuardianLinks StudentGuardian[]     @relation("GuardianBlocker")
 }
@@ -461,6 +470,7 @@ permissionRequests   PermissionRequest[]
   badges               StudentBadge[]
   portfolioItems       PortfolioItem[]
   practiceAttempts     PracticeQuizAttempt[]
+  concernReports       ConcernReport[]
 
   @@index([schoolId])
   @@index([status])
@@ -1775,4 +1785,96 @@ model PracticeQuizAttempt {
 
   @@unique([quizId, questionId])
   @@index([studentId, questionId])
+}
+
+// -----------------------------------------------------------------------------
+// K1 (plan v3): concern reporting — the child safety inbox.
+// -----------------------------------------------------------------------------
+
+/// A concern filed by any signed-in person. The TEXT lives only here — it
+/// never reaches the audit log, notifications, exports or error messages.
+/// Reports cannot be deleted in the app; deleting a student keeps the report
+/// and empties the student link.
+model ConcernReport {
+  id              String    @id @default(cuid())
+  schoolId        String
+  referenceNo     Int // human-friendly number, unique per school
+  reporterUserId  String?
+  reporterRole    String // role key at report time, kept when the account goes
+  aboutKind       String // "SELF" | "CHILD" | "OTHER"
+  studentId       String? // the child involved, emptied when the student is deleted
+  aboutText       String? // free text when the concern is about someone else
+  aboutOfficer    String? // "OFFICER" | "BACKUP" — routes the report away from that person
+  category        String // "HURT_OR_AFRAID" | "BULLYING" | "ONLINE" | "STAFF" | "HEALTH_HOME" | "OTHER"
+  body            String
+  state           String    @default("RECEIVED") // RECEIVED | IN_REVIEW | CLOSED
+  firstOpenedAt   DateTime?
+  firstOpenedById String?
+  closeReason     String?
+  closedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  school   School   @relation(fields: [schoolId], references: [id])
+  reporter User?    @relation("ConcernReporter", fields: [reporterUserId], references: [id])
+  student  Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  notes    ConcernNote[]
+
+  @@unique([schoolId, referenceNo])
+  @@index([schoolId, state, createdAt])
+  @@index([studentId])
+}
+
+/// An officer's working note. Append-only: there is no edit and no delete.
+model ConcernNote {
+  id          String   @id @default(cuid())
+  reportId    String
+  authorId    String // plain column, no FK — the note survives account cleanup
+  authorName  String
+  body        String
+  createdAt   DateTime @default(now())
+
+  report ConcernReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// K2 (plan v3): consents — the school asks, the family answers, the system obeys.
+// -----------------------------------------------------------------------------
+
+/// The consent text of one kind, versioned per school. Changing the text
+/// creates a NEW version; answers to the old one count as not answered.
+model ConsentText {
+  id        String   @id @default(cuid())
+  schoolId  String
+  kind      String
+  version   Int
+  textEn    String
+  textAr    String
+  createdAt DateTime @default(now())
+
+  @@unique([schoolId, kind, version])
+  @@index([schoolId, kind])
+}
+
+/// One immutable answer row: who answered, about whom, which kind, the value,
+/// which text version they saw, and how (portal, or paper entered by staff).
+/// Newest row per guardian and kind counts. Never updated, never deleted.
+model ConsentAnswer {
+  id             String   @id @default(cuid())
+  schoolId       String
+  kind           String // PHOTOS_INTERNAL | PHOTOS_PUBLIC | LIVE_RECORDING | WHATSAPP | NEWS_OFFERS
+  subjectKind    String // "CHILD" | "GUARDIAN"
+  studentId      String?
+  guardianId     String // plain column — the answer survives account cleanup
+  guardianUserId String?
+  value          String // "YES" | "NO"
+  textVersion    Int
+  channel        String   @default("PORTAL") // PORTAL | PAPER
+  enteredById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([schoolId, kind, guardianId])
+  @@index([studentId])
 }

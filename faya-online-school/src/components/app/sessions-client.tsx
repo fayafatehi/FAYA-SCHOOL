@@ -149,11 +149,17 @@ export function SessionsClient({ canManage, courses }: { canManage: boolean; cou
     }
     try {
       if (dialog.mode === "create") {
-        await apiRequest("/api/v1/sessions", { method: "POST", body: JSON.stringify(payload) })
+        const created = await apiRequest<{ id: string; recordingConsent?: { yes: number; missing: number } }>("/api/v1/sessions", { method: "POST", body: JSON.stringify(payload) })
+        // K2: the teacher sees how many students have no recording consent.
+        if (created.recordingConsent) {
+          toast.success(`${t.common.saved} — ${t.consents.recordingCounts.replace("{yes}", String(created.recordingConsent.yes)).replace("{missing}", String(created.recordingConsent.missing))}`)
+        } else {
+          toast.success(t.common.saved)
+        }
       } else if (dialog.session) {
         await apiRequest(`/api/v1/sessions/${dialog.session.id}`, { method: "PATCH", body: JSON.stringify(payload) })
+        toast.success(t.common.saved)
       }
-      toast.success(t.common.saved)
       setDialog(null)
       await load()
     } catch (e) {

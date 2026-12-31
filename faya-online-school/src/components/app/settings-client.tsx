@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { toast } from "sonner"
-import { School } from "lucide-react"
+import { HeartHandshake, School } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
+import { ConsentTextsCard } from "@/components/app/consent-texts-card"
 
 interface SchoolProfile {
   id: string
@@ -28,16 +29,25 @@ interface SchoolProfile {
   email: string | null
 }
 
+export interface WelfareSettings {
+  officerUserId: string | null
+  backupUserId: string | null
+  workPhone: string
+  candidates: { id: string; fullName: string; email: string }[]
+}
+
 export function SettingsClient({
   school,
   activeYear,
   activeTerm,
   canManage,
+  welfare,
 }: {
   school: SchoolProfile
   activeYear: { name: string; startDate: string; endDate: string } | null
   activeTerm: { name: string; startDate: string; endDate: string } | null
   canManage: boolean
+  welfare: WelfareSettings
 }) {
   const t = useT()
   const s = t.settings
@@ -52,7 +62,13 @@ export function SettingsClient({
     phone: school.phone ?? "",
     email: school.email ?? "",
   })
+  const [welfareForm, setWelfareForm] = useState({
+    welfareOfficerUserId: welfare.officerUserId ?? "",
+    welfareBackupUserId: welfare.backupUserId ?? "",
+    welfareWorkPhone: welfare.workPhone ?? "",
+  })
   const [saving, setSaving] = useState(false)
+  const [savingWelfare, setSavingWelfare] = useState(false)
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -66,6 +82,38 @@ export function SettingsClient({
       setSaving(false)
     }
   }
+
+  async function saveWelfare(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingWelfare(true)
+    try {
+      await apiRequest("/api/v1/settings", { method: "PUT", body: JSON.stringify(welfareForm) })
+      toast.success(s.saved)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSavingWelfare(false)
+    }
+  }
+
+  const officerSelect = (field: "welfareOfficerUserId" | "welfareBackupUserId", label: string, testid: string) => (
+    <div className="grid gap-1.5">
+      <Label>{label}</Label>
+      <Select value={welfareForm[field] || "none"} onValueChange={(v) => setWelfareForm({ ...welfareForm, [field]: v === "none" ? "" : v })} disabled={!canManage}>
+        <SelectTrigger className="w-full" data-testid={testid}>
+          <SelectValue placeholder={s.welfareNone} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{s.welfareNone}</SelectItem>
+          {welfare.candidates.map((c) => (
+            <SelectItem key={c.id} value={c.id}>
+              {c.fullName} <span className="text-muted-foreground" dir="ltr">· {c.email}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
 
   return (
     <div>
@@ -137,6 +185,33 @@ export function SettingsClient({
 
         <Card>
           <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <HeartHandshake className="text-primary size-4" /> {s.welfareTitle}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveWelfare} className="space-y-3" data-testid="welfare-settings">
+              <p className="text-muted-foreground text-sm">{s.welfareHint}</p>
+              {officerSelect("welfareOfficerUserId", s.welfareOfficer, "welfare-officer-select")}
+              {officerSelect("welfareBackupUserId", s.welfareBackup, "welfare-backup-select")}
+              {welfareForm.welfareOfficerUserId && welfareForm.welfareBackupUserId && welfareForm.welfareOfficerUserId === welfareForm.welfareBackupUserId && (
+                <p className="text-destructive text-sm">{s.welfareSame}</p>
+              )}
+              <div className="grid gap-1.5">
+                <Label>{s.welfareWorkPhone}</Label>
+                <Input dir="ltr" disabled={!canManage} value={welfareForm.welfareWorkPhone} onChange={(e) => setWelfareForm({ ...welfareForm, welfareWorkPhone: e.target.value })} />
+              </div>
+              {canManage && (
+                <Button type="submit" disabled={savingWelfare}>
+                  {savingWelfare ? t.common.saving : t.common.save}
+                </Button>
+              )}
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
             <CardTitle className="text-base">{s.currentYear}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -167,6 +242,9 @@ export function SettingsClient({
             </div>
           </CardContent>
         </Card>
+
+        {/* K2: the consent texts — a change is a new version and asks again. */}
+        <ConsentTextsCard canManage={canManage} />
       </div>
     </div>
   )

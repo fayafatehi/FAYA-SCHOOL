@@ -62,6 +62,8 @@ const USERS: [string, string, string, string, string][] = [
   ["hr@faya.school", "Maha Saleh", "مها صالح", "HR_MANAGER", "hr"],
   ["librarian@faya.school", "Yusuf Ali", "يوسف علي", "LIBRARIAN", "librarian"],
   ["nurse@faya.school", "Nadia Health", "نادية الصحة", "HEALTH_OFFICER", "nurse"],
+  ["welfare@faya.school", "Walid Mukhtar", "وليد مختار", "WELFARE_OFFICER", "welfare"],
+  ["welfare2@faya.school", "Rana Salim", "رنا سليم", "WELFARE_OFFICER", "welfare2"],
   ["itsupport@faya.school", "Tariq Idris", "طارق إدريس", "IT_SUPPORT", "it"],
 ]
 
@@ -1284,6 +1286,95 @@ async function main() {
       ],
     })
   ).count
+
+  // ---------------------------------------------------------- K1: welfare officer naming + invented concerns
+  // The school names the officer and the backup, and enters the work phone
+  // shown on the report form and the Safety page. The two reports are
+  // invented demo text; nothing real is stored here.
+  {
+    await db.school.update({
+      where: { id: school.id },
+      data: {
+        welfareOfficerUserId: userByEmail["welfare@faya.school"].id,
+        welfareBackupUserId: userByEmail["welfare2@faya.school"].id,
+      },
+    })
+    await db.setting.upsert({
+      where: { key: "welfare.workPhone" },
+      update: { value: "+967-1-234600" },
+      create: { key: "welfare.workPhone", value: "+967-1-234600" },
+    })
+
+    const guardianLink = await db.studentGuardian.findFirst({
+      where: { student: { userId: userByEmail["student@faya.school"].id }, guardian: { userId: userByEmail["parent@faya.school"].id } },
+      select: { studentId: true },
+    })
+    const studentId = guardianLink?.studentId ?? null
+
+    await db.concernReport.create({
+      data: {
+        schoolId: school.id,
+        referenceNo: 1,
+        reporterUserId: userByEmail["parent@faya.school"].id,
+        reporterRole: "PARENT",
+        aboutKind: "CHILD",
+        studentId,
+        category: "BULLYING",
+        body: "During the last two weeks another student blocked the gate and took my child's snack twice. My child now pretends to be sick in the morning.\nخلال الأسبوعين الماضيين أوقف طالب آخر الطالب عند البوابة وأخذ وجبته مرتين، والآن يتظاهر بالمرض صباحًا.",
+        state: "IN_REVIEW",
+        firstOpenedAt: daysAgo(1),
+        firstOpenedById: userByEmail["welfare@faya.school"].id,
+        notes: {
+          create: [
+            {
+              authorId: userByEmail["welfare@faya.school"].id,
+              authorName: "Walid Mukhtar",
+              body: "Talked with the homeroom teacher today; watching the gate area during breaks this week.\nتحدثت اليوم مع معلم الصف وتراقب منطقة البوابة أثناء الفسحات هذا الأسبوع.",
+            },
+          ],
+        },
+      },
+    })
+    await db.concernReport.create({
+      data: {
+        schoolId: school.id,
+        referenceNo: 2,
+        reporterUserId: userByEmail["student@faya.school"].id,
+        reporterRole: "STUDENT",
+        aboutKind: "SELF",
+        category: "ONLINE",
+        body: "Someone I do not know keeps sending me messages in a game and asks where I live. It makes me scared.\nشخص لا أعرفه يرسل لي رسائل في إحدى الألعاب ويسأل أين أسكن، وهذا يخيفني.",
+        state: "RECEIVED",
+      },
+    })
+  }
+
+  // ---------------------------------------------------------- K2: consent demo answers
+  // The demo parent answered for their children; a second guardian of the
+  // first child disagrees on one kind, so the effective value shows the
+  // disagreement rule (no wins). Built-in text, version 1.
+  {
+    const demoParentGuardian = await db.guardian.findFirst({ where: { userId: userByEmail["parent@faya.school"].id } })
+    if (demoParentGuardian) {
+      const childIds = (await db.studentGuardian.findMany({ where: { guardianId: demoParentGuardian.id, accessBlocked: false }, select: { studentId: true } })).map((l) => l.studentId)
+      for (const studentId of childIds) {
+        await db.consentAnswer.create({ data: { schoolId: school.id, kind: "PHOTOS_INTERNAL", subjectKind: "CHILD", studentId, guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "YES", textVersion: 1, channel: "PORTAL" } })
+      }
+      await db.consentAnswer.create({ data: { schoolId: school.id, kind: "WHATSAPP", subjectKind: "GUARDIAN", guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "YES", textVersion: 1, channel: "PORTAL" } })
+      await db.consentAnswer.create({ data: { schoolId: school.id, kind: "NEWS_OFFERS", subjectKind: "GUARDIAN", guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "NO", textVersion: 1, channel: "PORTAL" } })
+
+      // A second guardian of the first child who says NO to photos inside the
+      // school — the family's effective answer becomes NO (no wins). The
+      // second guardian has no account of their own, so their answer arrived
+      // on paper.
+      const secondGuardian = await db.guardian.findFirst({ where: { userId: null }, select: { id: true } })
+      const firstChild = childIds[0]
+      if (secondGuardian && firstChild) {
+        await db.studentGuardian.create({ data: { studentId: firstChild, guardianId: secondGuardian.id, isPrimary: false } })
+        await db.consentAnswer.create({ data: { schoolId: school.id, kind: "PHOTOS_INTERNAL", subjectKind: "CHILD", studentId: firstChild, guardianId: secondGuardian.id, value: "NO", textVersion: 1, channel: "PAPER" } })
+      }
+    }
+  }
 
   // ---------------------------------------------------------- library & transport (schema demo rows)
   const books = await Promise.all(

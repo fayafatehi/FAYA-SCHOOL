@@ -11,6 +11,7 @@ import {
   type BroadcastChannel,
   type BroadcastRecipient,
 } from "@/lib/notify-audience"
+import { gateWhatsappRecipients } from "@/lib/consents"
 
 // Same contract as the broadcast endpoint, but nothing is sent: a dry run that
 // reports how many recipients each selected channel would reach. The recipient
@@ -94,9 +95,19 @@ export async function POST(req: Request) {
 
     const recipients = await resolveRecipients(body.audience, body.classRoomId)
 
+    // K2: the WHATSAPP preview says how many are left out and why — only
+    // guardians who said yes are counted for that channel.
+    const whatsappLeftOut = { NO_CONSENT: 0, NO_PHONE: 0 }
+    let whatsappCount = 0
+    if (channels.includes("WHATSAPP")) {
+      const gate = await gateWhatsappRecipients(recipients)
+      whatsappCount = gate.allowed.length
+      for (const e of gate.excluded) whatsappLeftOut[e.reason] += 1
+    }
+
     const perChannel: Record<string, number> = {}
     for (const channel of channels) {
-      perChannel[channel] = recipients.filter((r) => !!contactForChannel(r, channel)).length
+      perChannel[channel] = channel === "WHATSAPP" ? whatsappCount : recipients.filter((r) => !!contactForChannel(r, channel)).length
     }
 
     return ok({
@@ -112,6 +123,7 @@ export async function POST(req: Request) {
         },
       })),
       perChannel,
+      whatsappLeftOut,
     })
   })
 }

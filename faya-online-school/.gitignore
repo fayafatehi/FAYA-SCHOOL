@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# local databases — never committed (the repo is public)
+/prisma/db/
+
 # next.js
 /.next/
 /out/

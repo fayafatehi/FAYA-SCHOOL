@@ -147,6 +147,13 @@ it("the principal reads documents on the student page without the buttons for ch
 })
 
 it("an accountant who is also a parent gets no list of students at risk on the admin home page", async () => {
+  // The early-warning windows roll with the clock (attendance: the last 30
+  // days), so the helper's fixed DAY data ages out of them: authored on
+  // 2026-12-29 the ABSENT session was in-window and both students scored
+  // HIGH (20 + 35); days later only LOW_GRADES (20 points) remains, the
+  // level falls to LOW and the panel rightly hides. Anchor the session
+  // inside the window before scoring so this test is date-independent.
+  await db.attendanceSession.update({ where: { id: s.sessionId }, data: { date: new Date(Date.now() - 5 * 86400000) } })
   await db.gradeRecord.updateMany({ data: { score: 5 } })
   const userId = await signInAs("ACCOUNTANT")
   const parent = await db.role.findUniqueOrThrow({ where: { key: "PARENT" } })

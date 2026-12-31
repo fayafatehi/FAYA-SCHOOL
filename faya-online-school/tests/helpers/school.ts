@@ -67,9 +67,20 @@ async function family(tag: string, base: { schoolId: string; classRoomId: string
   })
   const comment = await db.portfolioComment.create({ data: { itemId: item.id, authorId: parentUserId, body: `Comment ${tag}` } })
 
+  // K1: a concern filed by this family's parent about their child, with the
+  // family's word in the text — the sweep then checks that no GET route ever
+  // shows one family's concern to another.
+  const concern = await db.concernReport.create({
+    data: {
+      schoolId: base.schoolId, referenceNo: (await db.concernReport.count()) + 1,
+      reporterUserId: parentUserId, reporterRole: "PARENT", aboutKind: "CHILD", studentId: student.id,
+      category: "BULLYING", body: `Concern ${tag}`, state: "RECEIVED",
+    },
+  })
+
   return {
     studentUserId, parentUserId, studentId: student.id, guardianId: guardian.id, invoiceId: invoice.id, paymentId: payment.id, cardId: card.id, documentId: document.id,
-    badgeId: badge.id, portfolioItemId: item.id, portfolioCommentId: comment.id, portfolioFile: path.join(UPLOAD_ROOT, storedName),
+    badgeId: badge.id, portfolioItemId: item.id, portfolioCommentId: comment.id, portfolioFile: path.join(UPLOAD_ROOT, storedName), concernId: concern.id,
   }
 }
 

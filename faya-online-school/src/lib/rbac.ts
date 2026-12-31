@@ -92,6 +92,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "webhooks:read", name: "View webhooks", nameAr: "عرض خطافات الويب", category: "integrations" },
   { key: "webhooks:manage", name: "Manage webhooks", nameAr: "إدارة خطافات الويب", category: "integrations" },
   { key: "transport:manage", name: "Manage transportation", nameAr: "إدارة النقل المدرسي", category: "operations" },
+  { key: "concerns:manage", name: "Handle reported concerns", nameAr: "معالجة البلاغات", category: "operations" },
 
   { key: "announcements:read", name: "View announcements", nameAr: "عرض الإعلانات", category: "communication" },
   { key: "announcements:manage", name: "Manage announcements", nameAr: "إدارة الإعلانات", category: "communication" },
@@ -126,6 +127,7 @@ export const ROLES: { key: string; name: string; nameAr: string; description: st
   { key: "HR_MANAGER", name: "HR Manager", nameAr: "مدير الموارد البشرية", description: "Staff and payroll" },
   { key: "LIBRARIAN", name: "Librarian", nameAr: "أمين المكتبة", description: "Books and library operations" },
   { key: "HEALTH_OFFICER", name: "Health Officer / School Nurse", nameAr: "مسؤول الصحة / الممرض المدرسي", description: "Student health card: blood type and medical notes" },
+  { key: "WELFARE_OFFICER", name: "Student Welfare Officer", nameAr: "مسؤول رعاية الطلاب", description: "Receives and handles reported concerns" },
   { key: "IT_SUPPORT", name: "IT Support", nameAr: "الدعم الفني", description: "Users, permissions, monitoring" },
 ]
 
@@ -223,6 +225,12 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
   HEALTH_OFFICER: [
     "dashboard:read",
     "students:read", "health:read", "health:manage",
+  ],
+  // K1: the welfare officer handles reported concerns. READING a concern is
+  // decided by WHO the school named (School.welfareOfficerUserId /
+  // welfareBackupUserId), never by this role alone — see src/lib/concern-access.
+  WELFARE_OFFICER: [
+    "dashboard:read", "students:read", "guardians:read", "concerns:manage",
   ],
   IT_SUPPORT: [
     "dashboard:read",

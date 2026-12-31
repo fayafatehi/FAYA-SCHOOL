@@ -14,6 +14,7 @@ import {
   type Audience,
   type BroadcastRecipient,
 } from "@/lib/notify-audience"
+import { gateWhatsappRecipients } from "@/lib/consents"
 
 const broadcastSchema = z
   .object({
@@ -122,6 +123,7 @@ export async function POST(req: Request) {
     // Recipients without a usable contact for the channel are skipped, not fatal.
     let deliveries = 0
     let skipped = 0
+    const whatsappLeftOut = { NO_CONSENT: 0, NO_PHONE: 0 }
     for (const channel of channels) {
       if (channel === "IN_APP") continue
 
@@ -175,7 +177,17 @@ export async function POST(req: Request) {
         continue
       }
 
-      for (const recipient of recipients) {
+      // K2: WHATSAPP goes only to guardians who said yes (not answered
+      // counts as no) — the one gate every WhatsApp sender shares.
+      let channelRecipients = recipients
+      if (channel === "WHATSAPP") {
+        const gate = await gateWhatsappRecipients(recipients)
+        channelRecipients = gate.allowed
+        for (const e of gate.excluded) whatsappLeftOut[e.reason] += 1
+        skipped += gate.excluded.length
+      }
+
+      for (const recipient of channelRecipients) {
         const contact = contactForChannel(recipient, channel)
         if (!contact) {
           skipped++
@@ -208,6 +220,6 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ inApp, deliveries, skipped, total: recipients.length }, 201)
+    return ok({ inApp, deliveries, skipped, total: recipients.length, whatsappLeftOut }, 201)
   })
 }

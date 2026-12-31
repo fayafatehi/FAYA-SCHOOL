@@ -160,6 +160,49 @@ receipt is written.
 Each guide states what the module does and which roles can act in it. "View" means the role
 can open and read; "Manage" means create, edit, and (where allowed) deactivate.
 
+### 4.0 Report a Concern (الإبلاغ عن مخاوف) — K1
+- Purpose: every signed-in person (student, parent, teacher, staff) can report
+  something that worries them. The report reaches the school's named welfare
+  officer — never teachers and never parents.
+- Where: the "Report a concern" button on the start page of the student,
+  parent and teacher portals, on the Safety page, or directly at
+  `/safety/report`.
+- Steps: choose what it is about (hurt or afraid / bullying / something
+  online / a staff member / health or home / something else), who it is
+  about, and write what happened (10–4000 characters). If the concern is
+  about the welfare officer or their backup, tick the matching question —
+  that report goes only to the other one and to the principal.
+- After sending you receive a report number and can follow the state on the
+  same page under "My reports" (received / being looked at / closed). The
+  text is not shown again, because devices may be shared. At most 10 reports
+  an hour; the school's work phone is shown on the form and in the refusal.
+- Inbox: the named welfare officer and the named backup read the reports at
+  `/admin/concerns` (unopened first, working notes, state changes, closing
+  needs a reason). Naming happens on the Settings page; the school
+  administrator cannot read reports. New permission: `concerns:manage`
+  (role Student Welfare Officer — مسؤول رعاية الطلاب).
+
+### 4.0b Permissions / Consents (الأذونات) — K2
+
+- Purpose: the school asks the family's permission and the system obeys the
+  answer. Nothing is taken away from a family that says no — and "not
+  answered" counts as no.
+- Kinds: for each child — photos and videos inside the school, photos and
+  videos in public, recording of live classes; for each guardian about
+  themselves — WhatsApp messages, news and offers.
+- Where: the "Permissions" tab in the parent portal. Answer yes or no per
+  child; change your mind at any time (every answer is a new row — the
+  newest counts). A student cannot answer.
+- Text versions: when the school changes a consent text on the Settings
+  page, a new version starts and the family is asked again.
+- Staff: the student page shows the family's effective decision (yes / no
+  with the reason: not answered, disagreed, or said no). Staff holding
+  guardian management may record an answer the guardian gave on paper.
+- School list: /admin/consents shows who has not answered, by class, with a
+  CSV export (students:export).
+- WhatsApp: messages on the WhatsApp channel go only to guardians who said
+  yes; the broadcast preview shows how many are left out and why.
+
 ### 4.1 Dashboard (لوحة التحكم)
 
 - Purpose: the landing screen with key statistics for the active school.
