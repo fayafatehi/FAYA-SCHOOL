@@ -8,6 +8,10 @@ import { GET as detailGET, PATCH as statePATCH } from "@/app/api/v1/concerns/[id
 import { POST as notePOST } from "@/app/api/v1/concerns/[id]/notes/route"
 import { GET as optionsGET } from "@/app/api/v1/concerns/options/route"
 import { PUT as settingsPUT } from "@/app/api/v1/settings/route"
+import AdminHome from "@/app/admin/page"
+import AuditPage from "@/app/admin/audit/page"
+import { readdirSync, readFileSync } from "node:fs"
+import path from "node:path"
 import { call } from "./helpers/school"
 
 // K1 (plan v3) — concern reporting:
@@ -292,6 +296,91 @@ describe("the text never leaks into the audit log or the notifications", () => {
     const report = await db.concernReport.findUniqueOrThrow({ where: { id: reportId }, select: { firstOpenedAt: true, firstOpenedById: true } })
     expect(report.firstOpenedAt).toBeTruthy()
     expect(report.firstOpenedById).toBe(officerId)
+  })
+})
+
+describe("nobody else learns that a report exists", () => {
+  const textOf = (node: unknown, seen = new Set<unknown>()): string => {
+    if (node === null || typeof node !== "object") return `${String(node)}\n`
+    if (seen.has(node)) return ""
+    seen.add(node)
+    return Object.entries(node).filter(([key]) => !key.startsWith("_")).map(([, value]) => textOf(value, seen)).join("")
+  }
+
+  test("the start page and the log page show no row about a report, not even an old one", async () => {
+    const kid = await db.user.update({ where: { id: studentUserId }, data: { fullName: "Afraid Kid" } })
+    // Rows written before the kind was left out of the log still hold it.
+    await db.auditLog.create({ data: { userId: kid.id, action: "CONCERN_REPORT_CREATE", entity: "ConcernReport", entityId: reportId, meta: JSON.stringify({ category: "HURT_OR_AFRAID" }) } })
+    await db.auditLog.create({ data: { userId: officerId, action: "CONCERN_NOTE_CREATE", entity: "ConcernNote", entityId: "n", meta: JSON.stringify({ reportId }) } })
+    const other = await db.auditLog.create({ data: { userId: accountantId, action: "PAYMENT_RECORD", entity: "Payment", entityId: "p" } })
+
+    const seen: string[] = []
+    for (const [role, id] of [["TEACHER", teacherId], ["ACCOUNTANT", accountantId], ["SCHOOL_ADMIN", adminId], ["PRINCIPAL", principalId], ["SUPER_ADMIN", superAdminId], ["WELFARE_OFFICER", officerId]]) {
+      await signInAs(role, id)
+      const home = textOf(await AdminHome())
+      if (/CONCERN|Concern(Report|Note)|HURT_OR_AFRAID|Afraid Kid/.test(home)) seen.push(`${role}: start page`)
+      expect([role, "other actions still show", home.includes(other.action)]).toEqual([role, "other actions still show", true])
+    }
+    for (const [role, id] of [["SCHOOL_ADMIN", adminId], ["PRINCIPAL", principalId], ["SUPER_ADMIN", superAdminId]]) {
+      await signInAs(role, id)
+      const log = textOf(await AuditPage())
+      if (/CONCERN|Concern(Report|Note)|HURT_OR_AFRAID|Afraid Kid/.test(log)) seen.push(`${role}: log page`)
+      expect([role, "other actions still show", log.includes(other.action)]).toEqual([role, "other actions still show", true])
+    }
+    expect(seen).toEqual([])
+  })
+
+  test("every query that lists the log leaves the reports out", () => {
+    const src = path.join(__dirname, "../src")
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f))
+    const lists = files.flatMap((f) =>
+      readFileSync(path.join(src, f), "utf8").split(/(?=auditLog\.(?:findMany|findFirst|groupBy)\()/).slice(1).map((call) => ({ f, ok: /^[^]{0,200}?GENERAL_LOG/.test(call) })))
+    expect(lists.length).toBeGreaterThanOrEqual(2)
+    expect(lists.filter((l) => !l.ok).map((l) => l.f)).toEqual([])
+  })
+
+  test("a new row holds the id of the report and not the kind", async () => {
+    const other = await signInAs("ACCOUNTANT")
+    const res = await call(createPOST, "/api/v1/concerns", { method: "POST", body: reportBody({ category: "HURT_OR_AFRAID" }) })
+    expect(res.status).toBe(201)
+    const row = await db.auditLog.findFirstOrThrow({ where: { action: "CONCERN_REPORT_CREATE", entityId: res.data.id } })
+    expect([row.userId, row.meta]).toEqual([other, null])
+  })
+})
+
+describe("the officer knows who the report is about", () => {
+  const open = async (id: string) => (await call(detailGET, "/api/v1/concerns/x", { params: { id } })).data
+
+  test("a child about themselves: name, class and number", async () => {
+    // Written straight to the database: this child has used up the hour's reports.
+    const report = await db.concernReport.create({
+      data: { schoolId, referenceNo: 800, reporterUserId: studentUserId, reporterRole: "STUDENT", aboutKind: "SELF", studentId, category: "HURT_OR_AFRAID", body: "I am afraid to go home." },
+    })
+    await signInAs("WELFARE_OFFICER", officerId)
+    const data = await open(report.id)
+    expect(data.student).toEqual({ fullName: "Concern Kid", fullNameAr: null, studentNo: "S-0001", className: "1A", classNameAr: "1A" })
+    expect([data.reporter.fullName, data.reporterRole]).toEqual(["Afraid Kid", "STUDENT"])
+  })
+
+  test("a parent about their child: the child and the parent", async () => {
+    await signInAs("PARENT", parentUserId)
+    await db.user.update({ where: { id: parentUserId }, data: { fullName: "Worried Parent" } })
+    const res = await call(createPOST, "/api/v1/concerns", { method: "POST", body: reportBody({ aboutKind: "CHILD", studentId }) })
+    expect(res.status).toBe(201)
+    await signInAs("WELFARE_OFFICER", officer2Id)
+    const data = await open(res.data.id)
+    expect([data.student.fullName, data.reporter.fullName, data.reporterRole]).toEqual(["Concern Kid", "Worried Parent", "PARENT"])
+  })
+
+  test("the names are in the opened report only: not in the list, not for the person it is about", async () => {
+    await signInAs("WELFARE_OFFICER", officerId)
+    const list = JSON.stringify((await call(inboxGET, "/api/v1/concerns")).data)
+    for (const name of ["Concern Kid", "Afraid Kid", "Worried Parent"]) expect([name, list.includes(name)]).toEqual([name, false])
+    const own = await call(detailGET, "/api/v1/concerns/x", { params: { id: officerReportId } })
+    expect(own.status).toBe(404)
+    expect(JSON.stringify(own)).not.toContain("Concern Kid")
+    await signInAs("SCHOOL_ADMIN", adminId)
+    expect((await call(detailGET, "/api/v1/concerns/x", { params: { id: reportId } })).status).toBe(404)
   })
 })
 

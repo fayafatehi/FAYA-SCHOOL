@@ -2,6 +2,7 @@ import { getFreshSession } from "@/lib/auth/fresh-session"
 import { listVisibleAnnouncements } from "@/lib/announcements"
 import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
+import { GENERAL_LOG } from "@/lib/audit"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { staffHasPermission } from "@/lib/student-access"
 import { welfareAssignmentComplete } from "@/lib/concern-access"
@@ -47,7 +48,7 @@ export default async function AdminDashboardPage() {
         where: { status: "ACTIVE", currentClassRoomId: { not: null } },
         _count: { _all: true },
       }),
-      db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { user: { select: { fullName: true } } } }),
+      db.auditLog.findMany({ where: GENERAL_LOG, orderBy: { createdAt: "desc" }, take: 6, include: { user: { select: { fullName: true } } } }),
       db.event.findMany({ where: { startAt: { gte: now }, ...eventAudienceWhere(session) }, orderBy: { startAt: "asc" }, take: 5 }),
       listVisibleAnnouncements(session, 4, now),
     ])

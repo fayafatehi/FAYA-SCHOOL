@@ -1,4 +1,5 @@
 import { db } from "@/lib/prisma"
+import { GENERAL_LOG } from "@/lib/audit"
 import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { hasPermission } from "@/lib/rbac"
@@ -29,7 +30,7 @@ export default async function AuditPage() {
   const dict = getDictionary(locale)
   const a = dict.audit
 
-  const entries = await db.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 150, include: { user: { select: { fullName: true, email: true } } } })
+  const entries = await db.auditLog.findMany({ where: GENERAL_LOG, orderBy: { createdAt: "desc" }, take: 150, include: { user: { select: { fullName: true, email: true } } } })
 
   return (
     <div>

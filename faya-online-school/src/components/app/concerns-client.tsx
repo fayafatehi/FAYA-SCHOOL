@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PageHeader } from "@/components/app/page-header"
-import { useT } from "@/components/app/locale-provider"
+import { useLocale, useT } from "@/components/app/locale-provider"
 
 interface InboxRow {
   id: string
@@ -32,6 +32,9 @@ interface Detail {
   aboutKind: string
   aboutText: string | null
   aboutOfficer: string | null
+  student: { fullName: string; fullNameAr: string | null; studentNo: string; className: string | null; classNameAr: string | null } | null
+  reporter: { fullName: string; fullNameAr: string | null } | null
+  reporterRole: string
   body: string
   closeReason: string | null
   closedAt: string | null
@@ -46,6 +49,8 @@ interface Detail {
 export function ConcernsClient() {
   const t = useT()
   const c = t.concerns
+  const { locale } = useLocale()
+  const named = (en: string, ar: string | null) => (locale === "ar" && ar ? ar : en)
   const [rows, setRows] = useState<InboxRow[] | null>(null)
   const [selected, setSelected] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -136,6 +141,7 @@ export function ConcernsClient() {
   }
 
   const stateLabel = (state: string) => (state === "CLOSED" ? c.stateClosed : state === "IN_REVIEW" ? c.stateInReview : c.stateReceived)
+  const roleLabel = (role: string) => (role === "STUDENT" ? c.byStudent : role === "PARENT" ? c.byParent : c.byStaff)
   const kindLabel = (category: string) =>
     category === "HURT_OR_AFRAID" ? c.catHurt : category === "BULLYING" ? c.catBullying : category === "ONLINE" ? c.catOnline : category === "STAFF" ? c.catStaff : category === "HEALTH_HOME" ? c.catHealthHome : c.catOther
 
@@ -189,8 +195,29 @@ export function ConcernsClient() {
                   <span dir="ltr">{new Date(selected.createdAt).toLocaleString()}</span>
                   <span>{stateLabel(selected.state)}</span>
                   {selected.aboutOfficer && <Badge variant="warning">{c.aboutNamed}</Badge>}
-                  {selected.aboutText && <span dir="auto">{selected.aboutText}</span>}
                 </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-muted-foreground">{c.detailAbout}</dt>
+                  <dd className="font-medium" data-testid="concern-detail-about">
+                    {selected.student ? (
+                      <>
+                        <bdi>{named(selected.student.fullName, selected.student.fullNameAr)}</bdi>
+                        {selected.student.className && <> · <bdi>{named(selected.student.className, selected.student.classNameAr)}</bdi></>}
+                        {" · "}<bdi dir="ltr">{selected.student.studentNo}</bdi>
+                      </>
+                    ) : selected.aboutText ? (
+                      <bdi>{selected.aboutText}</bdi>
+                    ) : selected.aboutKind === "SELF" && selected.reporterRole !== "STUDENT" ? (
+                      c.detailSelf
+                    ) : (
+                      c.detailGone
+                    )}
+                  </dd>
+                  <dt className="text-muted-foreground">{c.detailReporter}</dt>
+                  <dd className="font-medium" data-testid="concern-detail-reporter">
+                    <bdi>{selected.reporter ? named(selected.reporter.fullName, selected.reporter.fullNameAr) : c.detailGone}</bdi> · {roleLabel(selected.reporterRole)}
+                  </dd>
+                </dl>
                 <p dir="auto" className="rounded-lg border bg-background px-3 py-2 text-sm whitespace-pre-wrap" data-testid="concern-body">
                   {selected.body}
                 </p>

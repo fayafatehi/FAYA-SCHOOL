@@ -28,7 +28,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
     const report = await db.concernReport.findUnique({
       where: { id },
-      include: { notes: { orderBy: { createdAt: "asc" } } },
+      include: {
+        notes: { orderBy: { createdAt: "asc" } },
+        reporter: { select: { fullName: true, fullNameAr: true } },
+        student: { select: { fullName: true, fullNameAr: true, studentNo: true, currentClass: { select: { name: true, nameAr: true } } } },
+      },
     })
     // No enumeration: an unknown id and a forbidden id answer the same way.
     if (!report || !(await mayReadConcernReport(g.session.sub, report, g.session.roles))) {
@@ -70,6 +74,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       aboutKind: report.aboutKind,
       aboutText: report.aboutText,
       aboutOfficer: report.aboutOfficer,
+      // Who it is about and who reported it. Only the reader of this one report
+      // gets the names: a child nobody can name is a child nobody can help.
+      // Both are null once the student or the account has been deleted.
+      student: report.student
+        ? {
+            fullName: report.student.fullName,
+            fullNameAr: report.student.fullNameAr,
+            studentNo: report.student.studentNo,
+            className: report.student.currentClass?.name ?? null,
+            classNameAr: report.student.currentClass?.nameAr ?? null,
+          }
+        : null,
+      reporter: report.reporter,
+      reporterRole: report.reporterRole,
       body: report.body,
       closeReason: report.closeReason,
       closedAt: report.closedAt?.toISOString() ?? null,

@@ -160,13 +160,13 @@ export async function POST(req: Request) {
 
     await notifyRecipients(notify)
 
-    // Who filed what kind of report — never the words, never the child.
+    // That a report was filed, by its id: never the words, the child or the
+    // kind. Those are on the report itself, for its readers only.
     await logAudit({
       userId: g.session.sub,
       action: "CONCERN_REPORT_CREATE",
       entity: "ConcernReport",
       entityId: report.id,
-      meta: { category: body.category, aboutKind: body.aboutKind, aboutOfficer: Boolean(about) },
       ip: getClientIp(req),
     })
 

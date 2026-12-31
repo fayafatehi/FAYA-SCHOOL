@@ -14,6 +14,14 @@
   student page, paper entry for guardians:manage, school list with CSV
   export.
 
+- **Report privacy (branch `fix/report-privacy`, on K2, 2026-12-31):** two
+  faults in K1. (1) The start page of the staff area and the log page showed
+  which child had filed a report, to every member of staff who opens them;
+  rows about reports are now left out of both, old rows too, and new rows no
+  longer hold the kind. (2) The welfare officer could not see which child a
+  report was about or who filed it; the opened report now shows both. No
+  database change.
+
 - **K1 — concern reporting (branch `safety/k1-concerns`, plan v3, 2026-12-31):**
   a child, a parent or a staff member can report a concern; the school names
   a welfare officer and a backup on the Settings page, and only those two

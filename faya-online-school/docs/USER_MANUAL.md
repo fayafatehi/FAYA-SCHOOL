@@ -178,7 +178,8 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   an hour; the school's work phone is shown on the form and in the refusal.
 - Inbox: the named welfare officer and the named backup read the reports at
   `/admin/concerns` (unopened first, working notes, state changes, closing
-  needs a reason). Naming happens on the Settings page; the school
+  needs a reason). An opened report shows the child's name, class and number
+  and who reported it; the list shows no names. Naming happens on the Settings page; the school
   administrator cannot read reports. New permission: `concerns:manage`
   (role Student Welfare Officer — مسؤول رعاية الطلاب).
 

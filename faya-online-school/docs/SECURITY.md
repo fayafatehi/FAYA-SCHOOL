@@ -570,6 +570,15 @@ and teachers; the reporting person sees only number, date and state, because
 devices may be shared. The form is rate-limited to 10 reports/hour/person and
 the refusal carries the school's work phone instead of an error trail.
 
+That a report exists is as sensitive as its text. Log rows about reports
+(entities ConcernReport and ConcernNote) hold only the person and the report's
+id, stay in the database, and are left out of every screen that lists the log:
+the start page of the staff area and /admin/audit. Every query that lists the
+log uses `GENERAL_LOG` from src/lib/audit.ts, and a test checks that. The
+opened report names the child and the person who reported it, for the reader of
+that one report only; the inbox list has no names. The form tells the person
+that their name goes along.
+
 ---
 
 ## 10.2 K2 — Consents (plan v3, 2026-12-31)

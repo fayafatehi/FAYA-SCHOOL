@@ -1,5 +1,12 @@
 import { db } from "@/lib/prisma"
 
+/** Log rows about reported concerns. A row says WHO reported or opened a report,
+ *  so showing it tells other people that a child asked for help. The rows are
+ *  kept in the database, and no general list may show them: spread
+ *  `where: GENERAL_LOG` into every query that lists the log. */
+export const CONCERN_LOG_ENTITIES = ["ConcernReport", "ConcernNote"]
+export const GENERAL_LOG = { entity: { notIn: CONCERN_LOG_ENTITIES } }
+
 interface AuditInput {
   userId?: string | null
   action: string
