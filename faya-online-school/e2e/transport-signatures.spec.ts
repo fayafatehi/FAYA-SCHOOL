@@ -22,7 +22,9 @@ test("the admin signatures panel shows the seeded handovers", async ({ page }) =
   const panel = page.getByTestId("handover-panel")
   await expect(panel).toBeVisible()
   // Two seeded records for the Route 1 student, both signed by the guardian.
-  const items = page.getByTestId("handover-item")
+  // (The driver-console spec may have added records signed by "E2E Guardian"
+  // — filtering on the seeded guardian's name keeps this count exact.)
+  const items = page.getByTestId("handover-item").filter({ hasText: "Khalid Mohammed" })
   await expect(items).toHaveCount(2)
   const first = items.first()
   await expect(first).toContainText("Khalid Mohammed")

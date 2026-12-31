@@ -227,6 +227,18 @@ function VehiclesTab({
     })
   }
 
+  // FUT-10: issue (or rotate) the vehicle's device key — shown once, for the
+  // GPS tracker and the driver console (/driver on the bus tablet).
+  const [issuedKey, setIssuedKey] = useState<{ plateNo: string; deviceKey: string } | null>(null)
+  const issueKey = async (v: VehicleItem) => {
+    try {
+      const res = await apiRequest<{ plateNo: string; deviceKey: string }>(`/api/v1/transport/vehicles/${v.id}/device-key`, { method: "POST" })
+      setIssuedKey(res)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   return (
     <div className="space-y-4" data-testid="transport-vehicles">
       {canManage && (
@@ -256,6 +268,7 @@ function VehiclesTab({
                 </div>
                 {canManage && (
                   <div className="flex gap-1">
+                    <Button size="sm" variant="outline" onClick={() => void issueKey(v)} data-testid={`device-key-${v.plateNo}`}>{tr.deviceKeyButton}</Button>
                     <Button size="sm" variant="outline" onClick={() => openEdit(v)}>{t.common.edit}</Button>
                     <Button size="sm" variant="destructive" onClick={() => remove(v)}>{t.common.delete}</Button>
                   </div>
@@ -300,6 +313,25 @@ function VehiclesTab({
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>{t.common.cancel}</Button>
             <Button onClick={save} disabled={!form.plateNo}>{t.common.save}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* FUT-10: the freshly issued device key — the response is the only
+          place the full key ever appears. */}
+      <Dialog open={!!issuedKey} onOpenChange={(o) => !o && setIssuedKey(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tr.deviceKeyTitle}</DialogTitle>
+          </DialogHeader>
+          {issuedKey && (
+            <div className="grid gap-3">
+              <p className="text-sm"><span dir="ltr" className="font-medium">{issuedKey.plateNo}</span></p>
+              <p className="break-all rounded border bg-muted px-3 py-2 font-mono text-xs" dir="ltr" data-testid="issued-device-key">{issuedKey.deviceKey}</p>
+              <p className="text-muted-foreground text-xs">{tr.deviceKeyHint}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setIssuedKey(null)}>{tr.deviceKeyDone}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
