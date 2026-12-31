@@ -572,6 +572,23 @@ the refusal carries the school's work phone instead of an error trail.
 
 ---
 
+## 10.2 K2 — Consents (plan v3, 2026-12-31)
+
+Consent answers are append-only rows that are never edited or deleted; the
+newest row per guardian and kind counts, and only for the CURRENT text
+version — changing the text restarts the asking. The effective decision is
+computed in one place (src/lib/consents.ts): not answered counts as NO, only
+unblocked guardians count for a child, differing guardians produce a NO, and
+a guardian blocked from any child loses the voice entirely. Paper answers
+are entered only by guardians:manage and are marked as paper with the
+entering staff member. The WhatsApp gate (gateWhatsappRecipients) is the one
+checkpoint every WhatsApp sender shares — a guardian who did not say yes is
+never contacted on that channel — and the broadcast preview reports the
+exclusions. The student's state is visible only to staff who may read base
+student data; the family's own page shows only their own children.
+
+---
+
 ## 11. Document Control
 
 - Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.

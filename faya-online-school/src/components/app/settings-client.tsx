@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
+import { ConsentTextsCard } from "@/components/app/consent-texts-card"
 
 interface SchoolProfile {
   id: string
@@ -241,6 +242,9 @@ export function SettingsClient({
             </div>
           </CardContent>
         </Card>
+
+        {/* K2: the consent texts — a change is a new version and asks again. */}
+        <ConsentTextsCard canManage={canManage} />
       </div>
     </div>
   )

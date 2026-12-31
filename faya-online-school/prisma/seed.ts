@@ -1349,6 +1349,33 @@ async function main() {
     })
   }
 
+  // ---------------------------------------------------------- K2: consent demo answers
+  // The demo parent answered for their children; a second guardian of the
+  // first child disagrees on one kind, so the effective value shows the
+  // disagreement rule (no wins). Built-in text, version 1.
+  {
+    const demoParentGuardian = await db.guardian.findFirst({ where: { userId: userByEmail["parent@faya.school"].id } })
+    if (demoParentGuardian) {
+      const childIds = (await db.studentGuardian.findMany({ where: { guardianId: demoParentGuardian.id, accessBlocked: false }, select: { studentId: true } })).map((l) => l.studentId)
+      for (const studentId of childIds) {
+        await db.consentAnswer.create({ data: { schoolId: school.id, kind: "PHOTOS_INTERNAL", subjectKind: "CHILD", studentId, guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "YES", textVersion: 1, channel: "PORTAL" } })
+      }
+      await db.consentAnswer.create({ data: { schoolId: school.id, kind: "WHATSAPP", subjectKind: "GUARDIAN", guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "YES", textVersion: 1, channel: "PORTAL" } })
+      await db.consentAnswer.create({ data: { schoolId: school.id, kind: "NEWS_OFFERS", subjectKind: "GUARDIAN", guardianId: demoParentGuardian.id, guardianUserId: userByEmail["parent@faya.school"].id, value: "NO", textVersion: 1, channel: "PORTAL" } })
+
+      // A second guardian of the first child who says NO to photos inside the
+      // school — the family's effective answer becomes NO (no wins). The
+      // second guardian has no account of their own, so their answer arrived
+      // on paper.
+      const secondGuardian = await db.guardian.findFirst({ where: { userId: null }, select: { id: true } })
+      const firstChild = childIds[0]
+      if (secondGuardian && firstChild) {
+        await db.studentGuardian.create({ data: { studentId: firstChild, guardianId: secondGuardian.id, isPrimary: false } })
+        await db.consentAnswer.create({ data: { schoolId: school.id, kind: "PHOTOS_INTERNAL", subjectKind: "CHILD", studentId: firstChild, guardianId: secondGuardian.id, value: "NO", textVersion: 1, channel: "PAPER" } })
+      }
+    }
+  }
+
   // ---------------------------------------------------------- library & transport (schema demo rows)
   const books = await Promise.all(
     (

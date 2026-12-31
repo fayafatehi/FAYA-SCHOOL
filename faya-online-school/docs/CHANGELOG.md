@@ -2,6 +2,18 @@
 
 ## [Unreleased] — Fix list
 
+- **K2 — consents (branch `safety/k2-consents`, plan v3, 2026-12-31):** the
+  school asks, the family answers, and the system obeys. Five consent kinds
+  (per child: photos inside / photos public / live-class recording; per
+  guardian: WhatsApp / news and offers), versioned text, append-only answer
+  rows, "not answered counts as no", guardians who disagree produce a NO,
+  and a guardian blocked from any child loses the voice entirely. Every
+  WhatsApp sender now goes through one gate that leaves out guardians who
+  did not say yes (the preview says how many and why); SMS is untouched.
+  Parent page: Permissions tab in the portal. Staff: consent state on the
+  student page, paper entry for guardians:manage, school list with CSV
+  export.
+
 - **K1 — concern reporting (branch `safety/k1-concerns`, plan v3, 2026-12-31):**
   a child, a parent or a staff member can report a concern; the school names
   a welfare officer and a backup on the Settings page, and only those two

@@ -1838,3 +1838,43 @@ model ConcernNote {
 
   @@index([reportId, createdAt])
 }
+
+// -----------------------------------------------------------------------------
+// K2 (plan v3): consents — the school asks, the family answers, the system obeys.
+// -----------------------------------------------------------------------------
+
+/// The consent text of one kind, versioned per school. Changing the text
+/// creates a NEW version; answers to the old one count as not answered.
+model ConsentText {
+  id        String   @id @default(cuid())
+  schoolId  String
+  kind      String
+  version   Int
+  textEn    String
+  textAr    String
+  createdAt DateTime @default(now())
+
+  @@unique([schoolId, kind, version])
+  @@index([schoolId, kind])
+}
+
+/// One immutable answer row: who answered, about whom, which kind, the value,
+/// which text version they saw, and how (portal, or paper entered by staff).
+/// Newest row per guardian and kind counts. Never updated, never deleted.
+model ConsentAnswer {
+  id             String   @id @default(cuid())
+  schoolId       String
+  kind           String // PHOTOS_INTERNAL | PHOTOS_PUBLIC | LIVE_RECORDING | WHATSAPP | NEWS_OFFERS
+  subjectKind    String // "CHILD" | "GUARDIAN"
+  studentId      String?
+  guardianId     String // plain column — the answer survives account cleanup
+  guardianUserId String?
+  value          String // "YES" | "NO"
+  textVersion    Int
+  channel        String   @default("PORTAL") // PORTAL | PAPER
+  enteredById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([schoolId, kind, guardianId])
+  @@index([studentId])
+}

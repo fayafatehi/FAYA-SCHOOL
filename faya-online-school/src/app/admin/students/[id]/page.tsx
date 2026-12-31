@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GuardiansPanel } from "@/components/app/guardians-panel"
+import { ConsentsCard } from "@/components/app/student-consents-card"
 import { HealthCard } from "@/components/app/health-card"
 import { InviteButton } from "@/components/app/invite-button"
 import { canInvite } from "@/lib/invitations"
@@ -140,6 +141,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             </div>
           </CardContent>
         </Card>
+
+        {/* K2: consent state for base-data viewers; paper entry for guardians:manage. */}
+        <ConsentsCard studentId={student.id} canPaper={staffHasPermission(session.roles, "guardians:manage")} />
 
         {(fields.guardiansFull || fields.guardianContact) && (
           <Card>

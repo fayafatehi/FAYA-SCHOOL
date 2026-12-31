@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { BriefcaseBusiness, CalendarClock, ClipboardList, CreditCard, GraduationCap, HeartHandshake, PlugZap, ScrollText, UserCog, UserPlus, UsersRound, Webhook, type LucideIcon } from "lucide-react"
+import { BriefcaseBusiness, CalendarClock, ClipboardCheck, ClipboardList, CreditCard, GraduationCap, HeartHandshake, PlugZap, ScrollText, UserCog, UserPlus, UsersRound, Webhook, type LucideIcon } from "lucide-react"
 
 import { fayaIcon } from "@/components/brand/icons"
 import { useT } from "@/components/app/locale-provider"
@@ -31,7 +31,7 @@ const NAV_ICONS = {
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "consentsList" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
     | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
   /** One permission, or several of which ANY one is enough (R5: same rule as the page gate). */
@@ -52,6 +52,7 @@ export const NAV: NavGroup[] = [
     labelKey: "gPeople",
     items: [
       { href: "/admin/students", labelKey: "students", icon: NAV_ICONS.students, permission: "students:read" },
+      { href: "/admin/consents", labelKey: "consentsList", icon: ClipboardCheck, permission: "students:read" },
       { href: "/admin/admissions", labelKey: "admissions", icon: ClipboardList, permission: "admissions:read" },
       { href: "/admin/staff", labelKey: "staff", icon: BriefcaseBusiness, permission: "staff:read" },
     ],

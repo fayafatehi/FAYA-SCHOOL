@@ -12,7 +12,7 @@ const ADDED = [
   / {2}reportedConcerns     ConcernReport\[\][^\n]*\n/,
   / {2}concernReports     ConcernReport\[\]\n/, // School
   / {2}concernReports       ConcernReport\[\]\n/, // Student
-  /\/\/ -{10,}\n\/\/ K1 \(plan v3\): concern reporting[\s\S]*$/,
+  /\/\/ -{10,}\n\/\/ K1 \(plan v3\): concern reporting[\s\S]*?@@index\(\[reportId, createdAt\]\)\n\}\n\n/,
 ]
 
 afterAll(async () => {
