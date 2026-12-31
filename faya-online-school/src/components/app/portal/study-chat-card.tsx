@@ -1,6 +1,6 @@
-import Link from "next/link"
 "use client"
 
+import Link from "next/link"
 import { useState, useRef } from "react"
 import { useT } from "@/components/app/locale-provider"
 import { PortalSection, PortalEmpty, usePortalResource, loadJson } from "@/components/app/portal/portal-shell"
