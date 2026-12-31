@@ -255,6 +255,16 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
    Every existing link starts unblocked, so no family is locked out. The SQLite file was
    tested on a copy of a database built from e3f76dc; PostgreSQL was NOT run by the agent.
+   K1 (concern reporting) adds two School columns and the ConcernReport/ConcernNote tables:
+   on an existing database run, after a backup, in this order:
+   `npx prisma db execute --file prisma/changes/2026-12-31-concerns.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-31-concerns.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`, then
+   `npx tsx prisma/changes/2026-12-31-welfare-officer.ts` (adds the WELFARE_OFFICER role and
+   the concerns:manage permission; safe to run twice). Nobody is named automatically: the
+   school names its officer and backup on the Settings page. The SQLite file was tested on a
+   database built from 8b2949a; the PostgreSQL statements equal Prisma's own diff output but
+   were NOT run against a live PostgreSQL server.
    The S5 repair adds three columns to Invoice (a discounted invoice's approval reason and
    who decided it and when): on an existing database run
    `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.sqlite.sql --schema prisma/schema.prisma`

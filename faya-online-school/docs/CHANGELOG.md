@@ -2,6 +2,16 @@
 
 ## [Unreleased] — Fix list
 
+- **K1 — concern reporting (branch `safety/k1-concerns`, plan v3, 2026-12-31):**
+  a child, a parent or a staff member can report a concern; the school names
+  a welfare officer and a backup on the Settings page, and only those two
+  people (plus the principal for the reports routed away from a named
+  person) can read them — decided on the server by identity, in one
+  function, so no role or "*" inherits it. Reports from a child are never
+  visible to parents or teachers, and the report text never reaches the
+  audit log or the notifications. Inbox at /admin/concerns; form reachable
+  from /safety and all three portal start pages.
+
 - **S7 — last fixes from the review of S5 and S6 (branch
   `safety/s7-last-fixes`, stacked on S6, 2026-12-29):** (1) on PostgreSQL a
   click that lost the race at the last step answered "nothing was booked

@@ -4,6 +4,7 @@ import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { staffHasPermission } from "@/lib/student-access"
+import { welfareAssignmentComplete } from "@/lib/concern-access"
 import { toDateString } from "@/lib/utils"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 import { StatCards, DashboardCharts, ActivityPanel, EventsPanel, AnnouncementsPanel, EarlyWarningPanel } from "@/components/app/dashboard-panels"
@@ -108,6 +109,11 @@ export default async function AdminDashboardPage() {
   // Every student is counted, but the browser only needs the few it shows.
   const earlyWarning = allWarnings && { ...allWarnings, rows: allWarnings.rows.slice(0, 5) }
 
+  // K1: while nobody is named, reports save and wait for the principal — the
+  // administrator and the principal must see that at a glance.
+  const welfareComplete = (await welfareAssignmentComplete()).complete
+  const showWelfareWarning = !welfareComplete && (session.roles.includes("SCHOOL_ADMIN") || session.roles.includes("PRINCIPAL"))
+
   return (
     <div className="space-y-6">
       <div>
@@ -116,6 +122,13 @@ export default async function AdminDashboardPage() {
           {dict.dashboard.greeting}, {locale === "ar" && session.nameAr ? session.nameAr : session.name}
         </p>
       </div>
+
+      {showWelfareWarning && (
+        <div className="border-destructive/50 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm" data-testid="welfare-warning">
+          <span className="font-medium">{dict.concerns.noOfficerWarning}</span>{" "}
+          <a href="/admin/settings" className="underline">{dict.concerns.noOfficerAction}</a>
+        </div>
+      )}
 
       <StatCards
         locale={locale}

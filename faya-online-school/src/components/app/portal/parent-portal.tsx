@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { loadJson, PortalEmpty, PortalError, PortalLoading, PortalTabs, usePortalResource } from "@/components/app/portal/portal-shell"
+import { ConcernsLink } from "@/components/app/portal/concerns-link"
 import {
   childName,
   type ChildSummary,
@@ -112,6 +113,8 @@ export function ParentPortal() {
         active={tab}
         onChange={(id) => setTab(id as TabId)}
       />
+
+      {tab === "overview" && <ConcernsLink />}
 
       {/* gated states for the shared summary resource */}
       {summary.loading ? (

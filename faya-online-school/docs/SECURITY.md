@@ -555,6 +555,23 @@ review, upload handling review, tenant-isolation scan (schoolId/user scoping);
 
 ---
 
+## 10.1 K1 — Concern Reporting (plan v3, 2026-12-31)
+
+Reported-concern text is handled as sensitive data end to end: it lives only
+in the ConcernReport row (and its append-only notes) and never reaches the
+audit log, notifications, exports, webhooks or error messages. Reading is an
+identity check on the two people the school named (School.welfareOfficerUserId /
+welfareBackupUserId) evaluated server-side in one function
+(src/lib/concern-access.ts) used by every route and page — role permissions
+(including SUPER_ADMIN's "*") never grant it, and a replaced officer loses
+access at the next request. A report about a named person is excluded from
+their own inbox even as a count. Children's reports are invisible to parents
+and teachers; the reporting person sees only number, date and state, because
+devices may be shared. The form is rate-limited to 10 reports/hour/person and
+the refusal carries the school's work phone instead of an error trail.
+
+---
+
 ## 11. Document Control
 
 - Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.
