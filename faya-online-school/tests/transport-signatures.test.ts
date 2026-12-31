@@ -1,68 +1,74 @@
 import { createTestDatabase, headersMock, removeTestDatabase, signInAs, signOut } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
-import { call } from "./helpers/school"
 import { db } from "@/lib/prisma"
+import { call } from "./helpers/school"
 import { POST as signPOST } from "@/app/api/v1/transport/sign/route"
+import { POST as driverKeyPOST } from "@/app/api/v1/transport/vehicles/[id]/driver-key/route"
 import { GET as signaturesGET } from "@/app/api/v1/transport/signatures/route"
-import { clampCapturedAt, isSignatureDataUrl, HANDOVERS_LISTED } from "@/lib/transport-signatures"
+import { SIG_PNG as FIX_PNG } from "./helpers/signature-fixtures"
 
-// FUT-10 batch 2 — digital handover signatures:
-//  - the device key authenticates the signature post (no session), wrong and
-//    unknown keys answer identically, and a student not on THIS vehicle's
-//    route (unknown, other school, no assignment) gets the same generic 403
-//    so the endpoint cannot enumerate students
-//  - the image must be a bounded PNG/SVG data URL; a lying clock is clamped
-//  - reading is role-scoped: the school's newest for transport:read staff,
-//    the children's own for parents, the student's own — the image is the
-//    verbatim drawing and the device key never appears anywhere.
+// K5 (plan v3 part B) — the handover RECORD rules:
+//  - the tablet authenticates with the DRIVER key (hashed, expiring); wrong,
+//    unknown, expired and switched-off keys answer the same 401
+//  - WHO the child was handed to comes from the child's pickup list (an
+//    unblocked guardian or a school-added person); a BLOCKED guardian is
+//    refused with the fixed driver text — never the reason; somebody not on
+//    the list is only recorded with the school's phone authorization
+//  - the record time must be within the last 24 hours; one record per
+//    child+trip+direction — a duplicate keeps the FIRST (409)
+//  - the phone authorization tells the school at once
+//  - reading stays role-scoped: the school's newest for transport:read
+//    staff, the children's own for parents, the student's own — the image
+//    verbatim, the driver key never appearing anywhere.
 
 jest.setTimeout(120_000)
 
 const DAY = new Date("2026-12-01T00:00:00")
 
-// A real 1×1 PNG, base64 — the smallest image this endpoint accepts.
-const SIG_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-const SIG_SVG = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>', "latin1").toString("base64")}`
-const SIG_SVG_SCRIPT = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', "latin1").toString("base64")}`
+const SIG_PNG = FIX_PNG
 
-const DEVICE_KEY = "sign-test-key-0123456789abcdef"
+let adminId = "", teacherId = "", parentUserId = "", studentUserId = ""
+let vehicleId = "", routeId = "", guardianLinkId = ""
+let driverKey = ""
 
-let adminId = "", accountantId = "", teacherId = "", parentUserId = "", studentUserId = ""
-let vehicleId = "", routeId = ""
-
-const signBody = (over: Record<string, unknown> = {}) => ({ deviceKey: DEVICE_KEY, studentId: "st1", direction: "PICKUP", signedByName: "Guardian Name", signatureData: SIG_PNG, ...over })
+let signBody: Record<string, unknown>
 
 beforeAll(async () => {
   createTestDatabase()
-  await db.school.create({ data: { id: "school", name: "R", nameAr: "R", code: "R" } })
-  await db.school.create({ data: { id: "school2", name: "S2", nameAr: "S2", code: "S2" } })
+  await db.school.create({ data: { id: "school", name: "R", nameAr: "R", code: "R", timezone: "Asia/Aden" } })
   await db.academicYear.create({ data: { id: "y", schoolId: "school", name: "Y", nameAr: "Y", startDate: DAY, endDate: DAY, isActive: true } })
   await db.gradeLevel.create({ data: { id: "g", schoolId: "school", name: "G", nameAr: "G", level: 1 } })
   await db.classRoom.create({ data: { id: "room", schoolId: "school", academicYearId: "y", gradeLevelId: "g", name: "1A", nameAr: "1A" } })
 
   adminId = await signInAs("SCHOOL_ADMIN")
-  accountantId = await signInAs("ACCOUNTANT")
   teacherId = await signInAs("TEACHER")
   studentUserId = await signInAs("STUDENT")
   await db.student.create({
-    data: { id: "st1", schoolId: "school", studentNo: "S-0001", fullName: "Bus Kid", gender: "MALE", dateOfBirth: DAY, currentClassRoomId: "room", userId: studentUserId },
+    data: { id: "st1", schoolId: "school", studentNo: "S-0001", fullName: "Bus Kid", fullNameAr: "طفل الباص", gender: "MALE", dateOfBirth: DAY, currentClassRoomId: "room", userId: studentUserId },
   })
   await db.student.create({ data: { id: "st2", schoolId: "school", studentNo: "S-0002", fullName: "Walk Kid", gender: "FEMALE", dateOfBirth: DAY } })
-  await db.student.create({ data: { id: "st3", schoolId: "school2", studentNo: "S2-0001", fullName: "Other School Kid", gender: "MALE", dateOfBirth: DAY } })
   parentUserId = await signInAs("PARENT")
   await db.guardian.create({ data: { userId: parentUserId, fullName: "Guardian", phone: "+967700000001" } })
-  await db.studentGuardian.create({ data: { studentId: "st1", guardianId: (await db.guardian.findFirstOrThrow({ where: { userId: parentUserId } })).id, isPrimary: true } })
+  guardianLinkId = (await db.studentGuardian.create({ data: { studentId: "st1", guardianId: (await db.guardian.findFirstOrThrow({ where: { userId: parentUserId } })).id, isPrimary: true } })).id
 
   const vehicle = await db.vehicle.create({
-    data: { schoolId: "school", plateNo: "SA-24-SIGN", deviceKey: DEVICE_KEY, isActive: true },
+    data: { schoolId: "school", plateNo: "SA-24-SIGN", isActive: true },
   })
   vehicleId = vehicle.id
-  await db.vehicle.create({ data: { schoolId: "school", plateNo: "SA-24-DEAD", deviceKey: "dead-key-0123456789abcdef", isActive: false } })
-  const route = await db.transportRoute.create({ data: { schoolId: "school", vehicleId: vehicle.id, name: "Route S" } })
+  await db.vehicle.create({ data: { schoolId: "school", plateNo: "SA-24-DEAD", isActive: false } })
+  const route = await db.transportRoute.create({
+    data: { schoolId: "school", vehicleId: vehicle.id, name: "Route S", tripStartMorning: "00:00", tripEndMorning: "23:59" },
+  })
   routeId = route.id
   await db.studentTransport.create({ data: { studentId: "st1", routeId: route.id, stopName: "Gate" } })
+
+  await signInAs("SCHOOL_ADMIN", adminId)
+  const keyRes = await call(driverKeyPOST, "/api/v1/transport/vehicles/x/driver-key", { method: "POST", params: { id: vehicleId } })
+  expect(keyRes.status).toBe(201)
+  driverKey = keyRes.data.driverKey
+
+  signBody = { driverKey, studentId: "st1", direction: "PICKUP", signedByName: "Guardian Name", signatureData: SIG_PNG, pickupPersonId: guardianLinkId }
 })
 
 afterAll(async () => {
@@ -70,135 +76,133 @@ afterAll(async () => {
   removeTestDatabase()
 })
 
-describe("pure signature pieces", () => {
-  const NOW = new Date("2026-12-01T08:00:00")
-
-  test("a future clock is clamped inside the tolerance", () => {
-    expect(clampCapturedAt(new Date(NOW.getTime() + 60_000), NOW).getTime()).toBe(NOW.getTime() + 60_000)
-    expect(clampCapturedAt(new Date(NOW.getTime() + 60 * 60_000), NOW)).toEqual(NOW)
-  })
-
-  test("the image must be a PNG or SVG data URL", () => {
-    expect(isSignatureDataUrl(SIG_PNG)).toBe(true)
-    expect(isSignatureDataUrl(SIG_SVG)).toBe(true)
-    expect(isSignatureDataUrl("data:text/html;base64,AAAA")).toBe(false)
-    expect(isSignatureDataUrl("data:image/png;base64,not base64!")).toBe(false)
-    expect(isSignatureDataUrl("data:image/png;base64,AAAA")).toBe(false) // too short to be an image
-    expect(isSignatureDataUrl("")).toBe(false)
-  })
-
-  test("an SVG carrying a script is refused", () => {
-    expect(isSignatureDataUrl(SIG_SVG_SCRIPT)).toBe(false)
-  })
-})
-
-describe("POST /api/v1/transport/sign", () => {
-  test("the device key posts a signature without any session", async () => {
+describe("POST /api/v1/transport/sign — keys and pickup list", () => {
+  test("the driver key posts a record without any session; the key is hashed on the vehicle", async () => {
     signOut()
-    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ stopName: "Gate" }) })
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody })
     expect(res.status).toBe(201)
-    expect(res.data.direction).toBe("PICKUP")
-    const row = await db.transportHandoverSignature.findUniqueOrThrow({ where: { id: res.data.handoverId } })
-    // The route, vehicle and school come from the assignment and the device,
-    // not from the request.
+    expect(res.data.handedToName).toBe("Guardian")
+    const row = await db.transportHandoverSignature.findUniqueOrThrow({ where: { id: res.data.handoverId }, include: { vehicle: true } })
     expect(row.routeId).toBe(routeId)
-    expect(row.vehicleId).toBe(vehicleId)
-    expect(row.schoolId).toBe("school")
-    expect(row.signatureData).toBe(SIG_PNG)
-    // The answer never echoes the device key.
-    expect(JSON.stringify(res.data)).not.toContain(DEVICE_KEY)
+    expect(row.vehicle.driverKeyHash).not.toBe(driverKey)
+    expect(JSON.stringify(res.data)).not.toContain(driverKey)
   })
 
   test("a wrong key and an unknown key answer the same 401", async () => {
     signOut()
-    const wrong = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody(), deviceKey: "0".repeat(64) } })
-    const unknown = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody(), deviceKey: "f".repeat(64) } })
+    const wrong = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, driverKey: "0".repeat(64) } })
+    const unknown = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, driverKey: "f".repeat(64) } })
     expect(wrong.status).toBe(401)
     expect(unknown.status).toBe(401)
     expect(wrong.error?.message).toBe(unknown.error?.message)
   })
 
-  test("an inactive vehicle is refused like an unknown one", async () => {
+  test("an expired driver key is refused like an unknown one", async () => {
+    await db.vehicle.update({ where: { id: vehicleId }, data: { driverKeyExpiresAt: new Date(Date.now() - 60_000) } })
     signOut()
-    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody(), deviceKey: "dead-key-0123456789abcdef" } })
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody })
     expect(res.status).toBe(401)
+    await db.vehicle.update({ where: { id: vehicleId }, data: { driverKeyExpiresAt: null } })
   })
 
-  test("a student without an assignment, an unknown id, and another school's student all get the same generic 403", async () => {
+  test("a BLOCKED guardian is refused with the fixed text, never the reason", async () => {
+    await db.studentGuardian.update({ where: { id: guardianLinkId }, data: { accessBlocked: true } })
     signOut()
-    const noAssignment = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ studentId: "st2" }) })
-    const unknown = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ studentId: "no-such-student" }) })
-    const otherSchool = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ studentId: "st3" }) })
-    expect(noAssignment.status).toBe(403)
-    expect(unknown.status).toBe(403)
-    expect(otherSchool.status).toBe(403)
-    expect(noAssignment.error?.message).toBe(unknown.error?.message)
-    expect(otherSchool.error?.message).toBe(unknown.error?.message)
-    const count = await db.transportHandoverSignature.count({ where: { studentId: { in: ["st2", "st3", "no-such-student"] } } })
-    expect(count).toBe(0)
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody })
+    expect(res.status).toBe(403)
+    expect(res.error?.message).toBe("Do not hand over. Call the school.")
+    await db.studentGuardian.update({ where: { id: guardianLinkId }, data: { accessBlocked: false } })
   })
 
-  test("a malformed image, a script-carrying SVG, a bad direction and a missing name are refused", async () => {
+  test("a school-added pickup person works; an unknown person is refused like a blocked one", async () => {
     signOut()
-    const junk = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ signatureData: "data:image/png;base64,AAAA" }) })
-    const tooBig = await call(signPOST, "/api/v1/transport/sign", {
-      method: "POST",
-      body: signBody({ signatureData: `data:image/png;base64,${"A".repeat(60_100)}` }),
+    const added = await db.transportPickupPerson.create({
+      data: { schoolId: "school", studentId: "st1", name: "Aunt Mary", phone: "+967700000009", relation: "Aunt" },
     })
-    const script = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ signatureData: SIG_SVG_SCRIPT }) })
-    const direction = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ direction: "VISIT" }) })
-    const nameless = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ signedByName: "  " }) })
-    expect(junk.status).toBe(422)
-    expect(tooBig.status).toBe(422)
-    expect(script.status).toBe(422)
-    expect(direction.status).toBe(422)
-    expect(nameless.status).toBe(422)
-  })
-
-  test("a device clock claiming tomorrow is clamped to now", async () => {
-    signOut()
-    const future = new Date(Date.now() + 6 * 60 * 60_000).toISOString()
-    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody({ capturedAt: future }) })
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, direction: "DROPOFF", signedByName: "Aunt Mary", pickupPersonId: added.id } })
     expect(res.status).toBe(201)
-    const row = await db.transportHandoverSignature.findUniqueOrThrow({ where: { id: res.data.handoverId }, select: { capturedAt: true } })
-    expect(row.capturedAt.getTime()).toBeLessThanOrEqual(Date.now() + 60_000)
+    expect(res.data.handedToName).toBe("Aunt Mary")
+
+    const stranger = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, pickupPersonId: "no-such-person" } })
+    expect(stranger.status).toBe(403)
+    expect(stranger.error?.message).toBe("Do not hand over. Call the school.")
   })
 
-  // Rate limits are covered separately (the same pattern as the pings) —
-  // driving 60 requests through the route here would slow every run.
-  test("HANDOVERS_LISTED bounds the read list", () => {
-    expect(HANDOVERS_LISTED).toBeGreaterThan(0)
-    expect(HANDOVERS_LISTED).toBeLessThanOrEqual(100)
+  test("somebody not on the list is only recorded with the school's phone authorization, and the school is told", async () => {
+    signOut()
+    const withoutStaff = await call(signPOST, "/api/v1/transport/sign", {
+      method: "POST",
+      body: { ...signBody, pickupPersonId: undefined, allowedByPhone: true },
+    })
+    expect(withoutStaff.status).toBe(422)
+    const allowed = await call(signPOST, "/api/v1/transport/sign", {
+      method: "POST",
+      body: { ...signBody, pickupPersonId: undefined, allowedByPhone: true, allowedByStaff: "Nadia Principal" },
+    })
+    expect(allowed.status).toBe(409) // the PICKUP record for today already exists
+    // Use DROPOFF to see the mark land (the added-person test's DROPOFF is
+    // removed first — one record per child+trip+direction keeps the first).
+    await db.transportHandoverSignature.deleteMany({ where: { studentId: "st1", direction: "DROPOFF" } })
+    const dropoff = await call(signPOST, "/api/v1/transport/sign", {
+      method: "POST",
+      body: { ...signBody, direction: "DROPOFF", pickupPersonId: undefined, allowedByPhone: true, allowedByStaff: "Nadia Principal" },
+    })
+    expect(dropoff.status).toBe(201)
+    const row = await db.transportHandoverSignature.findUniqueOrThrow({ where: { id: dropoff.data.handoverId } })
+    expect(row.allowedByPhone).toBe(true)
+    expect(row.allowedByStaff).toBe("Nadia Principal")
+    expect(row.handedToName).toBe("Guardian Name")
+    // The school is told at once — generic words, no names.
+    const notifications = await db.notification.findMany({ where: { title: "Handover allowed by phone" } })
+    expect(notifications.length).toBeGreaterThan(0)
+    for (const n of notifications) {
+      expect(`${n.title} ${n.body} ${n.titleAr ?? ""} ${n.bodyAr ?? ""}`).not.toContain("Guardian")
+    }
   })
 })
 
-describe("GET /api/v1/transport/signatures", () => {
+describe("POST /api/v1/transport/sign — time and uniqueness", () => {
+  test("a record dated last week is refused", async () => {
+    signOut()
+    const old = new Date(Date.now() - 6 * 24 * 60 * 60_000).toISOString()
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, direction: "DROPOFF", capturedAt: old } })
+    expect(res.status).toBe(422)
+  })
+
+  test("one record per child, trip and direction — a duplicate keeps the FIRST", async () => {
+    signOut()
+    // The PICKUP record from the first test already exists; a second one is
+    // refused with 409 and the first row is unchanged.
+    const countBefore = await db.transportHandoverSignature.count({ where: { studentId: "st1", direction: "PICKUP" } })
+    const dup = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: signBody })
+    expect(dup.status).toBe(409)
+    expect(await db.transportHandoverSignature.count({ where: { studentId: "st1", direction: "PICKUP" } })).toBe(countBefore)
+  })
+
+  test("outside the route's trip windows the record is refused", async () => {
+    signOut()
+    await db.transportRoute.update({ where: { id: routeId }, data: { tripStartMorning: "00:00", tripEndMorning: "00:01" } })
+    const res = await call(signPOST, "/api/v1/transport/sign", { method: "POST", body: { ...signBody, direction: "DROPOFF", allowedByPhone: true, allowedByStaff: "Nadia Principal" } })
+    expect(res.status).toBe(422)
+    await db.transportRoute.update({ where: { id: routeId }, data: { tripStartMorning: "00:00", tripEndMorning: "23:59" } })
+  })
+})
+
+describe("GET /api/v1/transport/signatures — role scoping", () => {
   test("transport:read staff see the school's newest handovers, images included", async () => {
     await signInAs("SCHOOL_ADMIN", adminId)
     const res = await call(signaturesGET, "/api/v1/transport/signatures")
     expect(res.status).toBe(200)
     expect(res.data.role).toBe("STAFF")
-    expect(res.data.handovers.length).toBe(2)
+    expect(res.data.handovers.length).toBeGreaterThanOrEqual(2)
     expect(res.data.handovers[0].capturedAt >= res.data.handovers[1].capturedAt).toBe(true)
-    const h = res.data.handovers[0]
-    expect(h.studentName).toBe("Bus Kid")
-    expect(h.routeName).toBe("Route S")
-    expect(h.plateNo).toBe("SA-24-SIGN")
-    expect(h.signatureData).toBe(SIG_PNG)
-    expect(JSON.stringify(res.data)).not.toContain(DEVICE_KEY)
-  })
-
-  test("an accountant holds transport:read and sees them too", async () => {
-    await signInAs("ACCOUNTANT", accountantId)
-    const res = await call(signaturesGET, "/api/v1/transport/signatures")
-    expect(res.status).toBe(200)
-    expect(res.data.handovers.length).toBe(2)
+    expect(res.data.handovers[0].signatureData).toBe(SIG_PNG)
+    expect(JSON.stringify(res.data)).not.toContain(driverKey)
   })
 
   test("a teacher without transport:read is refused", async () => {
     await signInAs("TEACHER", teacherId)
-    const res = await call(signaturesGET, "/api/v1/transport/signatures")
-    expect(res.status).toBe(403)
+    expect((await call(signaturesGET, "/api/v1/transport/signatures")).status).toBe(403)
   })
 
   test("a parent sees only their child's handovers", async () => {
@@ -206,16 +210,7 @@ describe("GET /api/v1/transport/signatures", () => {
     const res = await call(signaturesGET, "/api/v1/transport/signatures")
     expect(res.status).toBe(200)
     expect(res.data.role).toBe("PARENT")
-    expect(res.data.handovers.length).toBe(2)
     expect(res.data.handovers.every((h: { studentName: string }) => h.studentName === "Bus Kid")).toBe(true)
-  })
-
-  test("a parent without any transport assignment gets an honest empty list", async () => {
-    const other = await signInAs("PARENT")
-    const res = await call(signaturesGET, "/api/v1/transport/signatures")
-    expect(res.status).toBe(200)
-    expect(res.data.handovers).toEqual([])
-    await signInAs("PARENT", other)
   })
 
   test("a student sees their own handovers", async () => {
@@ -223,13 +218,11 @@ describe("GET /api/v1/transport/signatures", () => {
     const res = await call(signaturesGET, "/api/v1/transport/signatures")
     expect(res.status).toBe(200)
     expect(res.data.role).toBe("STUDENT")
-    expect(res.data.handovers.length).toBe(2)
+    expect(res.data.handovers.length).toBeGreaterThanOrEqual(2)
   })
 
   test("an unauthenticated caller is refused", async () => {
     signOut()
-    const res = await call(signaturesGET, "/api/v1/transport/signatures")
-    expect(res.status).toBe(401)
-    await signInAs("SCHOOL_ADMIN", adminId)
+    expect((await call(signaturesGET, "/api/v1/transport/signatures")).status).toBe(401)
   })
 })

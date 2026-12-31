@@ -11,6 +11,7 @@
  * Run: npx tsx prisma/seed.ts
  */
 import { PrismaClient } from "@prisma/client"
+import { randomBytes, createHash } from "crypto"
 import { deflateSync } from "zlib"
 import bcrypt from "bcryptjs"
 import { DEMO_PASSWORD } from "../src/lib/demo"
@@ -1451,16 +1452,33 @@ async function main() {
     data: { bookId: books[0].id, studentId: students[0].id, borrowedAt: daysAgo(5), dueAt: daysAhead(9), returnedAt: null },
   })
 
+  // K5: the demo keys are RANDOM at every seed (a fixed key in a public
+  // repository would let anyone post positions or records) and are printed
+  // to the person running the seed — they are shown nowhere else.
+  const gpsKey = randomBytes(24).toString("hex")
+  const driverKey = randomBytes(24).toString("hex")
   const vehicle = await db.vehicle.create({
     data: {
       schoolId: school.id, plateNo: "SA-24-1188", model: "Toyota Coaster 2023", capacity: 28,
       driverName: "Ali Sanad", driverPhone: "+967771234500",
-      // FUT-10 demo device key — rotate from /admin/transport on a real school.
-      deviceKey: "demo-bus-key-route1-0123456789abcdef",
+      deviceKeyHash: createHash("sha256").update(gpsKey).digest("hex"),
+      driverKeyHash: createHash("sha256").update(driverKey).digest("hex"),
+      driverKeyExpiresAt: daysAhead(30),
     },
   })
+  console.log(`  transport demo keys — GPS (Route 1, SA-24-1188): ${gpsKey}`)
+  console.log(`  transport demo keys — driver tablet (Route 1):     ${driverKey}`)
   const route = await db.transportRoute.create({
-    data: { schoolId: school.id, vehicleId: vehicle.id, name: "Route 1 - Hadda", nameAr: "خط 1 - حدة", stops: JSON.stringify(["Main gate", "Hadda center", "North loop"]) },
+    data: {
+      schoolId: school.id, vehicleId: vehicle.id, name: "Route 1 - Hadda", nameAr: "خط 1 - حدة",
+      stops: JSON.stringify([
+        { name: "Main gate", lat: 15.3389, lng: 44.1910 },
+        { name: "Hadda center", lat: 15.3452, lng: 44.1978 },
+        { name: "North loop", lat: 15.3491, lng: 44.2015 },
+      ]),
+      tripStartMorning: "06:30", tripEndMorning: "08:30",
+      tripStartAfternoon: "12:30", tripEndAfternoon: "14:30",
+    },
   })
   await db.studentTransport.create({ data: { studentId: students[0].id, routeId: route.id, stopName: "Hadda center", feeAmount: 120000 } })
 
@@ -1477,17 +1495,21 @@ async function main() {
     })
   }
 
-  // FUT-10 batch 2 demo: Route 1 has real handover signatures, so the
-  // signatures panel and the family card have something true to show — this
-  // morning's pickup and yesterday afternoon's drop-off. Route 2 has no
-  // device yet, so it honestly has none.
+  // K5 demo: Route 1 has real handover RECORDS (the renamed "signatures"),
+  // so the records panel and the family card have something true to show —
+  // this morning's pickup and yesterday afternoon's drop-off, each on its
+  // own trip. Route 2 has no device yet, so it honestly has none.
   {
     const png = demoSignaturePng()
     const nowMs = Date.now()
+    const pickupAt = new Date(nowMs - 95 * 60_000)
+    const dropoffAt = new Date(nowMs - 20 * 60 * 60_000)
+    const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Aden", year: "numeric", month: "2-digit", day: "2-digit" })
+    const tripDayOf = (d: Date) => new Date(`${fmt.format(d)}T00:00:00Z`)
     await db.transportHandoverSignature.createMany({
       data: [
-        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "PICKUP", stopName: "Hadda center", signedByName: "Khalid Mohammed", signatureData: png, capturedAt: new Date(nowMs - 95 * 60_000) },
-        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "DROPOFF", stopName: "Hadda center", signedByName: "Khalid Mohammed", signatureData: png, capturedAt: new Date(nowMs - 20 * 60 * 60_000) },
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "PICKUP", trip: "MORNING", tripDay: tripDayOf(pickupAt), stopName: "Hadda center", signedByName: "Khalid Mohammed", handedToName: "Khalid Mohammed", signatureData: png, capturedAt: pickupAt },
+        { schoolId: school.id, vehicleId: vehicle.id, routeId: route.id, studentId: students[0].id, direction: "DROPOFF", trip: "AFTERNOON", tripDay: tripDayOf(dropoffAt), stopName: "Hadda center", signedByName: "Khalid Mohammed", handedToName: "Khalid Mohammed", signatureData: png, capturedAt: dropoffAt },
       ],
     })
   }
@@ -1552,7 +1574,12 @@ async function main() {
     data: { schoolId: school.id, plateNo: "SA-24-2277", model: "Hyundai County 2022", capacity: 24, driverName: "Marim Qassem", driverPhone: "+967771234501" },
   })
   const route2 = await db.transportRoute.create({
-    data: { schoolId: school.id, vehicleId: vehicle2.id, name: "Route 2 - AlRawdah", nameAr: "خط 2 - الروضة", stops: JSON.stringify(["East gate", "AlRawdah street", "University road"]) },
+    data: {
+      schoolId: school.id, vehicleId: vehicle2.id, name: "Route 2 - AlRawdah", nameAr: "خط 2 - الروضة",
+      stops: JSON.stringify(["East gate", "AlRawdah street", "University road"]),
+      tripStartMorning: "06:45", tripEndMorning: "08:45",
+      tripStartAfternoon: "12:45", tripEndAfternoon: "14:45",
+    },
   })
   await db.studentTransport.create({ data: { studentId: students[1].id, routeId: route2.id, stopName: "East gate", feeAmount: 130000 } })
 

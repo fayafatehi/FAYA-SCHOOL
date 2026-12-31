@@ -1,16 +1,16 @@
-// FUT-10 batch 1: the school issues (or rotates) a vehicle's GPS device key.
-//
-// POST /api/v1/transport/vehicles/[id]/device-key
-//   transport:manage only, audit-logged. The key is shown ONCE in the
-//   response — the database stores it (the device must present it on every
-//   ping) but it is never listed again anywhere; rotate to retire a stolen
-//   key. Generating for an inactive vehicle is refused.
+// K5: the school issues (or rotates) a vehicle's GPS DEVICE key and, on a
+// second endpoint, the DRIVER TABLET key. Only a SHA-256 hash of each key is
+// stored; the full key is shown ONCE in the response — never listed again.
+// Rotating replaces the old key at once (the device stops reporting until
+// the new key is entered — the UI asks before rotating). Both keys can be
+// switched off by clearing them (a separate endpoint action); the driver key
+// expires after the school's set number of days.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { generateDeviceKey } from "@/lib/transport-tracking"
+import { generateKeyPair } from "@/lib/transport-tracking"
 
-/** POST /api/v1/transport/vehicles/[id]/device-key */
+/** POST /api/v1/transport/vehicles/[id]/device-key — the GPS device key. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     const g = await guard(req, "transport:manage")
@@ -25,19 +25,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       return fail("VALIDATION_ERROR", "An inactive vehicle cannot get a device key", 422)
     }
 
-    const deviceKey = generateDeviceKey()
-    await db.vehicle.update({ where: { id: vehicle.id }, data: { deviceKey } })
+    const { key, hash } = generateKeyPair()
+    await db.vehicle.update({ where: { id: vehicle.id }, data: { deviceKeyHash: hash } })
 
     await logAudit({
       userId: g.session.sub,
       action: "TRANSPORT_DEVICE_KEY_ROTATE",
       entity: "Vehicle",
       entityId: vehicle.id,
-      meta: { plateNo: vehicle.plateNo },
+      meta: { plateNo: vehicle.plateNo, kind: "GPS" },
       ip: getClientIp(req),
     })
 
     // Shown once: the response is the only place the full key ever appears.
-    return ok({ vehicleId: vehicle.id, plateNo: vehicle.plateNo, deviceKey }, 201)
+    return ok({ vehicleId: vehicle.id, plateNo: vehicle.plateNo, deviceKey: key }, 201)
   })
 }

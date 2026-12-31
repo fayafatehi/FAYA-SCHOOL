@@ -14,6 +14,7 @@ import { ok, fail, handle } from "@/lib/api"
 import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { parseStops } from "@/lib/transport"
+import { hashDeviceKey, driverKeyValid } from "@/lib/transport-tracking"
 import { z } from "zod"
 
 const manifestSchema = z.object({ deviceKey: z.string().min(16).max(128) })
@@ -31,12 +32,15 @@ export async function POST(req: Request) {
       return fail("RATE_LIMITED", "Too many requests — slow down", 429, { retryAfterSec: limiter.retryAfterSec })
     }
 
-    const vehicle = await db.vehicle.findUnique({
-      where: { deviceKey: parsed.data.deviceKey },
-      select: { id: true, plateNo: true, model: true, driverName: true, driverPhone: true, isActive: true },
+    // K5: the tablet authenticates with the DRIVER key (hashed, expiring) —
+    // separate from the GPS device key, which can only post positions.
+    const keyHash = hashDeviceKey(parsed.data.deviceKey)
+    const vehicle = await db.vehicle.findFirst({
+      where: { driverKeyHash: keyHash },
+      select: { id: true, plateNo: true, model: true, driverName: true, driverPhone: true, isActive: true, driverKeyHash: true, driverKeyExpiresAt: true },
     })
-    // Wrong and unknown keys answer identically: no key probing.
-    if (!vehicle || !vehicle.isActive) {
+    // Wrong, unknown, expired and switched-off keys answer identically.
+    if (!vehicle || !vehicle.isActive || !driverKeyValid(vehicle.driverKeyHash, vehicle.driverKeyExpiresAt, new Date())) {
       return fail("UNAUTHENTICATED", "Unknown device key", 401)
     }
 
@@ -50,7 +54,12 @@ export async function POST(req: Request) {
         students: {
           where: { student: { status: "ACTIVE" } },
           orderBy: { stopName: "asc" },
-          select: { stopName: true, student: { select: { id: true, fullName: true } } },
+          select: {
+            stopName: true,
+            student: {
+              select: { id: true, fullName: true, fullNameAr: true, guardians: { select: { id: true, accessBlocked: true, guardian: { select: { fullName: true } } } }, pickupPeople: { select: { id: true, name: true } } },
+            },
+          },
         },
       },
     })
@@ -84,7 +93,18 @@ export async function POST(req: Request) {
         id: r.id,
         name: r.name,
         stops: parseStops(r.stops),
-        students: r.students.map((a) => ({ id: a.student.id, fullName: a.student.fullName, stopName: a.stopName })),
+        students: r.students.map((a) => ({
+          id: a.student.id,
+          fullName: a.student.fullName,
+          fullNameAr: a.student.fullNameAr,
+          stopName: a.stopName,
+          // K5: the pickup list — every unblocked guardian plus the school's
+          // added people. The driver chooses from it; the server checks.
+          pickupList: [
+            ...a.student.guardians.filter((l) => !l.accessBlocked).map((l) => ({ pickupPersonId: l.id, name: l.guardian.fullName })),
+            ...a.student.pickupPeople.map((p) => ({ pickupPersonId: p.id, name: p.name })),
+          ],
+        })),
       })),
       handovers: handovers.map((h) => ({
         id: h.id,

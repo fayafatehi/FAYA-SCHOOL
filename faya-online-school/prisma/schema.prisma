@@ -475,6 +475,7 @@ permissionRequests   PermissionRequest[]
   concernReports       ConcernReport[]
   absenceNotices       AbsenceNotice[]
   handoverSignatures   TransportHandoverSignature[]
+  pickupPeople         TransportPickupPerson[]
 
   @@index([schoolId])
   @@index([status])
@@ -1514,9 +1515,14 @@ model Vehicle {
   driverName  String?
   driverPhone String?
   isActive    Boolean @default(true)
-  // FUT-10: the GPS device's secret, set through the rotate endpoint; a
-  // device posts pings with it and no session.
-  deviceKey   String? @unique
+  // K5: the GPS device and the driver's tablet each hold a secret; only a
+  // SHA-256 hash is stored (a database leak must not yield usable keys).
+  // A null hash = that device is switched off. The driver key expires after
+  // a number of days the school sets. The GPS key can only post positions;
+  // the driver key works the manifest and the handover records.
+  deviceKeyHash       String?   @unique
+  driverKeyHash       String?   @unique
+  driverKeyExpiresAt  DateTime?
 
   school School                @relation(fields: [schoolId], references: [id])
   routes TransportRoute[]
@@ -1549,6 +1555,13 @@ model TransportRoute {
   name      String
   nameAr    String?
   stops     String?
+  // K5: the morning and afternoon trip windows (HH:MM, school time). A
+  // family sees the bus position only inside a window of their child's
+  // route and at most 15 minutes old — otherwise "not on a trip now".
+  tripStartMorning    String?
+  tripEndMorning      String?
+  tripStartAfternoon  String?
+  tripEndAfternoon    String?
 
   school   School             @relation(fields: [schoolId], references: [id])
   vehicle  Vehicle?           @relation(fields: [vehicleId], references: [id])
@@ -1558,7 +1571,7 @@ model TransportRoute {
   @@index([schoolId])
 }
 
-// FUT-10 batch 2: the handover signature — when the bus hands a student to
+// K5: the handover record (formerly "digital signature") — when the bus hands a student to
 // their guardian (DROPOFF) or takes them aboard (PICKUP), the responsible
 // adult signs on the driver's device. The image is kept verbatim; deleting
 // the vehicle is refused while signatures exist (they are the record).
@@ -1575,15 +1588,46 @@ model TransportHandoverSignature {
   capturedAt    DateTime
   receivedAt    DateTime @default(now())
   source        String   @default("DEVICE")
+  // K5: one handover record per child, trip and direction — the unique key
+  // keeps the FIRST record; a later capture answers DUPLICATE. trip is
+  // "MORNING" | "AFTERNOON", derived from the capture time and the route's
+  // windows. The person the child was handed to is one of the child's
+  // pickup-list entries; allowedByPhone + allowedByStaff record the
+  // school's phone authorization for somebody not on the list.
+  trip          String
+  tripDay       DateTime
+  pickupPerson  TransportPickupPerson?   @relation(fields: [pickupPersonId], references: [id])
+  pickupPersonId String?
+  handedToName   String
+  allowedByPhone Boolean @default(false)
+  allowedByStaff String?
 
   school  School         @relation(fields: [schoolId], references: [id])
   vehicle Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
   route   TransportRoute @relation(fields: [routeId], references: [id])
   student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
+  @@unique([studentId, tripDay, trip, direction])
   @@index([vehicleId, capturedAt])
   @@index([studentId, capturedAt])
   @@index([schoolId, capturedAt])
+}
+
+/// K5: a person the school added to a child's pickup list (beyond the
+/// unblocked guardians, who are on the list by default).
+model TransportPickupPerson {
+  id          String  @id @default(cuid())
+  schoolId    String
+  studentId   String
+  name        String
+  phone       String
+  relation    String
+  createdById String?
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  handoverRecords TransportHandoverSignature[]
+
+  @@index([studentId])
 }
 
 model StudentTransport {

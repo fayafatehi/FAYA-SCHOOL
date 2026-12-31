@@ -2,9 +2,12 @@ import { createTestDatabase, headersMock, removeTestDatabase, signInAs, signOut 
 jest.mock("next/headers", () => headersMock)
 
 import { call } from "./helpers/school"
+import { createHash } from "crypto"
+
 import { db } from "@/lib/prisma"
 import { POST as manifestPOST } from "@/app/api/v1/transport/device/manifest/route"
 import { POST as signPOST } from "@/app/api/v1/transport/sign/route"
+import { SIG_PNG } from "./helpers/signature-fixtures"
 
 // FUT-10 batch 3 — the driver console's device manifest:
 //  - the vehicle's device key authenticates (no session), wrong and unknown
@@ -17,14 +20,12 @@ import { POST as signPOST } from "@/app/api/v1/transport/sign/route"
 jest.setTimeout(120_000)
 
 const DAY = new Date("2026-12-01T00:00:00")
-const SIG_PNG =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-const DEVICE_KEY = "manifest-test-key-0123456789abc"
+const DRIVER_KEY = "manifest-test-key-0123456789abc"
 
 let vehicleId = ""
 let routeId = ""
 
-const manifestBody = (over: Record<string, unknown> = {}) => ({ deviceKey: DEVICE_KEY, ...over })
+const manifestBody = (over: Record<string, unknown> = {}) => ({ deviceKey: DRIVER_KEY, ...over })
 
 beforeAll(async () => {
   createTestDatabase()
@@ -46,11 +47,11 @@ beforeAll(async () => {
   })
 
   const vehicle = await db.vehicle.create({
-    data: { schoolId: "school", plateNo: "SA-24-MAN", deviceKey: DEVICE_KEY, isActive: true, driverName: "Test Driver" },
+    data: { schoolId: "school", plateNo: "SA-24-MAN", driverKeyHash: createHash("sha256").update(DRIVER_KEY).digest("hex"), isActive: true, driverName: "Test Driver" },
   })
   vehicleId = vehicle.id
   const route = await db.transportRoute.create({
-    data: { schoolId: "school", vehicleId: vehicle.id, name: "Route M", stops: JSON.stringify(["Gate", "Market"]) },
+    data: { schoolId: "school", vehicleId: vehicle.id, name: "Route M", stops: JSON.stringify(["Gate", "Market"]), tripStartMorning: "00:00", tripEndMorning: "23:59" },
   })
   routeId = route.id
   await db.studentTransport.create({ data: { studentId: "st1", routeId: route.id, stopName: "Gate" } })
@@ -77,7 +78,7 @@ describe("POST /api/v1/transport/device/manifest", () => {
     // Only the ACTIVE riders, with their stop.
     expect(route.students.map((s: { fullName: string }) => s.fullName)).toEqual(["Rider One", "Rider Two"])
     expect(route.students[0].stopName).toBe("Gate")
-    expect(JSON.stringify(res.data)).not.toContain(DEVICE_KEY)
+    expect(JSON.stringify(res.data)).not.toContain(DRIVER_KEY)
     // No signed images in the manifest — the family gets those.
     expect(JSON.stringify(res.data)).not.toContain("image/png")
   })
@@ -101,10 +102,14 @@ describe("POST /api/v1/transport/device/manifest", () => {
 
   test("a handover recorded through /sign appears in the manifest, newest first", async () => {
     signOut()
+    // The rider needs a guardian on the pickup list for the handover record.
+    const guardian = await db.guardian.create({ data: { fullName: "Guardian One", phone: "+967700000009" } })
+    const link = await db.studentGuardian.create({ data: { studentId: "st1", guardianId: guardian.id, isPrimary: true } })
     const sign = await call(signPOST, "/api/v1/transport/sign", {
       method: "POST",
-      body: { deviceKey: DEVICE_KEY, studentId: "st1", direction: "PICKUP", signedByName: "Guardian One", signatureData: SIG_PNG, stopName: "Gate" },
+      body: { driverKey: DRIVER_KEY, studentId: "st1", direction: "PICKUP", signedByName: "Guardian One", signatureData: SIG_PNG, stopName: "Gate", pickupPersonId: link.id },
     })
+    if (sign.status !== 201) console.log("SIGN ERROR:", JSON.stringify(sign.error?.details ?? sign.error))
     expect(sign.status).toBe(201)
 
     const res = await call(manifestPOST, "/api/v1/transport/device/manifest", { method: "POST", body: manifestBody() })
