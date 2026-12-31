@@ -38,6 +38,12 @@ interface RouteItem {
   vehicleId: string | null
   vehicle: { id: string; plateNo: string; model: string | null; capacity: number } | null
   assignedCount: number
+  // L4.2: the trip windows (HH:MM or null) and whether any is set.
+  tripStartMorning?: string | null
+  tripEndMorning?: string | null
+  tripStartAfternoon?: string | null
+  tripEndAfternoon?: string | null
+  hasTripTimes?: boolean
 }
 
 interface AssignmentItem {
@@ -77,7 +83,7 @@ function utilizationBadge(u: number) {
 }
 
 /** Phase 7 admin: transport fleet, routes and student assignments. */
-export function TransportClient({ canManage }: { canManage: boolean }) {
+export function TransportClient({ canManage, canManagePickups }: { canManage: boolean; canManagePickups?: boolean }) {
   const t = useT()
   const tr = t.transport
   const { locale } = useLocale()
@@ -147,6 +153,7 @@ export function TransportClient({ canManage }: { canManage: boolean }) {
             loading={loading}
             reload={loadAll}
             canManage={canManage}
+            canManagePickups={canManagePickups === true}
             locale={locale}
             confirm={confirm}
           />
@@ -378,14 +385,23 @@ function RoutesTab({
   const t = useT()
   const tr = t.transport
   const [dialog, setDialog] = useState<{ mode: "create" | "edit"; route?: RouteItem } | null>(null)
-  const [form, setForm] = useState({ name: "", nameAr: "", vehicleId: "", stops: "" })
+  const [form, setForm] = useState({ name: "", nameAr: "", vehicleId: "", stops: "", tripStartMorning: "", tripEndMorning: "", tripStartAfternoon: "", tripEndAfternoon: "" })
 
   const openCreate = () => {
-    setForm({ name: "", nameAr: "", vehicleId: "", stops: "" })
+    setForm({ name: "", nameAr: "", vehicleId: "", stops: "", tripStartMorning: "", tripEndMorning: "", tripStartAfternoon: "", tripEndAfternoon: "" })
     setDialog({ mode: "create" })
   }
   const openEdit = (r: RouteItem) => {
-    setForm({ name: r.name, nameAr: r.nameAr ?? "", vehicleId: r.vehicleId ?? "", stops: parseStops(r.stops).join("\n") })
+    setForm({
+      name: r.name,
+      nameAr: r.nameAr ?? "",
+      vehicleId: r.vehicleId ?? "",
+      stops: parseStops(r.stops).join("\n"),
+      tripStartMorning: r.tripStartMorning ?? "",
+      tripEndMorning: r.tripEndMorning ?? "",
+      tripStartAfternoon: r.tripStartAfternoon ?? "",
+      tripEndAfternoon: r.tripEndAfternoon ?? "",
+    })
     setDialog({ mode: "edit", route: r })
   }
 
@@ -396,6 +412,11 @@ function RoutesTab({
       nameAr: form.nameAr || undefined,
       vehicleId: form.vehicleId || undefined,
       stops: form.stops.split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 30),
+      // L4.2: the trip windows travel with the route; an empty pair clears.
+      tripStartMorning: form.tripStartMorning || null,
+      tripEndMorning: form.tripEndMorning || null,
+      tripStartAfternoon: form.tripStartAfternoon || null,
+      tripEndAfternoon: form.tripEndAfternoon || null,
     }
     try {
       if (dialog.mode === "create") {
@@ -456,6 +477,16 @@ function RoutesTab({
                         {r.vehicle ? ` · ${tr.capacity}: ` : ""}
                         {r.vehicle ? <span dir="ltr">{r.vehicle.capacity}</span> : null}
                       </p>
+                      {/* L4.2: the trip windows on the card, and a warning
+                          when the route has none — the driver screen and the
+                          family view depend on them. */}
+                      {r.hasTripTimes ? (
+                        <p className="text-muted-foreground text-xs" dir="ltr">
+                          {r.tripStartMorning && r.tripEndMorning ? `${r.tripStartMorning}–${r.tripEndMorning}` : ""}{r.tripStartMorning && r.tripEndMorning && r.tripStartAfternoon && r.tripEndAfternoon ? " · " : ""}{r.tripStartAfternoon && r.tripEndAfternoon ? `${r.tripStartAfternoon}–${r.tripEndAfternoon}` : ""}
+                        </p>
+                      ) : (
+                        <p className="text-warning text-xs" data-testid="route-no-times-warning">⚠ {tr.noTripTimesWarning}</p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       {utilizationBadge(utilization)}
@@ -515,6 +546,18 @@ function RoutesTab({
               <Textarea rows={4} value={form.stops} onChange={(e) => setForm({ ...form, stops: e.target.value })} />
               <p className="text-muted-foreground text-xs">{tr.stopsHint}</p>
             </div>
+            {/* L4.2: the trip windows — four HH:MM inputs, validated by the
+                server (end after start, both-or-none, no overlap). */}
+            <div className="grid gap-1.5">
+              <Label>{tr.tripTimesLabel}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input dir="ltr" inputMode="numeric" placeholder="06:45" value={form.tripStartMorning} onChange={(e) => setForm({ ...form, tripStartMorning: e.target.value })} data-testid="route-trip-start-morning" />
+                <Input dir="ltr" inputMode="numeric" placeholder="07:30" value={form.tripEndMorning} onChange={(e) => setForm({ ...form, tripEndMorning: e.target.value })} data-testid="route-trip-end-morning" />
+                <Input dir="ltr" inputMode="numeric" placeholder="13:00" value={form.tripStartAfternoon} onChange={(e) => setForm({ ...form, tripStartAfternoon: e.target.value })} data-testid="route-trip-start-afternoon" />
+                <Input dir="ltr" inputMode="numeric" placeholder="13:45" value={form.tripEndAfternoon} onChange={(e) => setForm({ ...form, tripEndAfternoon: e.target.value })} data-testid="route-trip-end-afternoon" />
+              </div>
+              <p className="text-muted-foreground text-xs">{tr.tripTimesHint}</p>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>{t.common.cancel}</Button>
@@ -538,6 +581,7 @@ function AssignmentsTab({
   loading,
   reload,
   canManage,
+  canManagePickups,
   locale,
   confirm,
 }: {
@@ -547,6 +591,7 @@ function AssignmentsTab({
   loading: boolean
   reload: () => Promise<void>
   canManage: boolean
+  canManagePickups: boolean
   locale: string
   confirm: ReturnType<typeof useConfirm>
 }) {
@@ -572,6 +617,50 @@ function AssignmentsTab({
     setForm({ studentId: "", routeId: "", stopName: "", feeAmount: "0" })
     setStudentSearch("")
     setAssignOpen(true)
+  }
+
+  // L4.3: the child's pickup list — read, add, remove (guardians:manage).
+  const [pickupsFor, setPickupsFor] = useState<AssignmentItem | null>(null)
+  const [pickupRows, setPickupRows] = useState<{ pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "GUARDIAN" | "ADDED" }[]>([])
+  const [pickupForm, setPickupForm] = useState({ name: "", phone: "", relation: "" })
+  const [pickupSaving, setPickupSaving] = useState(false)
+
+  const openPickups = async (a: AssignmentItem) => {
+    setPickupsFor(a)
+    setPickupRows([])
+    setPickupForm({ name: "", phone: "", relation: "" })
+    try {
+      const res = await apiRequest<{ guardians: { pickupPersonId: string; name: string; phone?: string | null; kind: "GUARDIAN" }[]; added: { pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "ADDED" }[] }>(`/api/v1/transport/students/${a.studentId}/pickup-people`)
+      setPickupRows([...res.guardians, ...res.added])
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const addPickup = async () => {
+    if (!pickupsFor) return
+    setPickupSaving(true)
+    try {
+      await apiRequest(`/api/v1/transport/students/${pickupsFor.studentId}/pickup-people`, { method: "POST", body: JSON.stringify({ name: pickupForm.name.trim(), phone: pickupForm.phone.trim(), relation: pickupForm.relation.trim() }) })
+      toast.success(tr.saved)
+      setPickupForm({ name: "", phone: "", relation: "" })
+      await openPickups(pickupsFor)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setPickupSaving(false)
+    }
+  }
+
+  const removePickup = async (pickupPersonId: string) => {
+    if (!pickupsFor) return
+    try {
+      await apiRequest(`/api/v1/transport/pickup-people/${pickupPersonId}`, { method: "DELETE" })
+      toast.success(t.common.deleted)
+      await openPickups(pickupsFor)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   const chosenRoute = routes.find((r) => r.id === form.routeId)
@@ -673,6 +762,9 @@ function AssignmentsTab({
                     <span dir="ltr">{a.feeAmount}</span>
                   </p>
                 </div>
+                {canManagePickups && (
+                  <Button size="sm" variant="outline" onClick={() => openPickups(a)} data-testid="pickup-list-btn">{tr.pickupListBtn}</Button>
+                )}
                 {canManage && (
                   <Button size="sm" variant="destructive" onClick={() => unassign(a)}>{tr.unassign}</Button>
                 )}
@@ -681,6 +773,48 @@ function AssignmentsTab({
           ))}
         </div>
       )}
+
+      {/* L4.3: the child's pickup list — every unblocked guardian is on it
+          by default; the school's added people can be added and removed
+          (guardians:manage). A blocked guardian's name or phone is refused
+          by the server and the reason shows here. */}
+      <Dialog open={!!pickupsFor} onOpenChange={(o) => !o && setPickupsFor(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{tr.pickupListBtn}{pickupsFor ? ` — ${pick(locale, pickupsFor.student.fullName, pickupsFor.student.fullNameAr)}` : ""}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="space-y-1.5" data-testid="pickup-list-rows">
+              {pickupRows.length === 0 && <p className="text-muted-foreground text-sm">{tr.pickupListEmpty}</p>}
+              {pickupRows.map((p) => (
+                <div key={p.pickupPersonId} className="flex items-center justify-between gap-2 border-b pb-1.5 last:border-0">
+                  <div className="min-w-0 text-sm">
+                    {p.name}
+                    {p.kind === "ADDED" && p.relation ? <span className="text-muted-foreground"> · {p.relation}</span> : null}
+                    {p.phone ? <span className="text-muted-foreground ms-2 text-xs" dir="ltr">{p.phone}</span> : null}
+                    <Badge variant={p.kind === "GUARDIAN" ? "secondary" : "outline"} className="ms-2">{p.kind === "GUARDIAN" ? tr.pickupGuardian : tr.pickupAdded}</Badge>
+                  </div>
+                  {canManagePickups && p.kind === "ADDED" && (
+                    <Button size="sm" variant="destructive" onClick={() => void removePickup(p.pickupPersonId)}>{t.common.delete}</Button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {canManagePickups && (
+              <div className="grid gap-2 border-t pt-3" data-testid="pickup-add-form">
+                <div className="grid grid-cols-2 gap-2">
+                  <Input placeholder={tr.pickupName} value={pickupForm.name} onChange={(e) => setPickupForm({ ...pickupForm, name: e.target.value })} data-testid="pickup-name-input" />
+                  <Input dir="ltr" placeholder={tr.pickupPhone} value={pickupForm.phone} onChange={(e) => setPickupForm({ ...pickupForm, phone: e.target.value })} data-testid="pickup-phone-input" />
+                </div>
+                <Input placeholder={tr.pickupRelation} value={pickupForm.relation} onChange={(e) => setPickupForm({ ...pickupForm, relation: e.target.value })} data-testid="pickup-relation-input" />
+                <Button onClick={() => void addPickup()} disabled={pickupForm.name.trim().length < 2 || pickupForm.phone.trim().length < 5 || pickupForm.relation.trim().length < 2 || pickupSaving} data-testid="pickup-add-btn">
+                  + {tr.pickupAdd}
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={assignOpen} onOpenChange={(o) => !o && setAssignOpen(false)}>
         <DialogContent className="max-w-lg">

@@ -268,6 +268,22 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   name shows when stops carry positions. Inactive buses are hidden.
 - The user-facing name is "handover record" (سجل التسليم), not "digital
   signature".
+- The driver's dialog shows the child's pickup list (nobody preselected) —
+  every unblocked guardian and the people the school added — and below it
+  "Somebody else — the school allowed it by phone", which asks for the
+  typed name and the staff member who allowed it (chosen from the list the
+  server provides). The school and that staff member are told at once when
+  a handover is phone-authorized. A name matching a guardian who is
+  BLOCKED for that child is always refused with "Do not hand over. Call
+  the school." — the reason never shows on the bus.
+- Records that could not be sent (no signal) stay on the tablet with their
+  record time and go out when the connection returns; a record the server
+  refuses for good (a duplicate, a blocked person, a bad request) leaves
+  the waiting list with the reason shown.
+- Routes carry their trip windows (morning and afternoon, HH:MM) — set
+  them on the transport page; the list warns when a route has none, and
+  the driver screen and the family view only show a bus position inside a
+  window.
 
 ### 4.0f AI Study Helper Gates (مساعد الدراسة الذكي) — K6
 

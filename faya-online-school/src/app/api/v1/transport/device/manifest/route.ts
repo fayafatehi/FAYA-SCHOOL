@@ -74,21 +74,40 @@ export async function POST(req: Request) {
         stopName: true,
         signedByName: true,
         capturedAt: true,
-        student: { select: { fullName: true } },
+        student: { select: { fullName: true, fullNameAr: true } },
       },
     })
 
+    // L4.6: no part of the key ever reaches a log line.
     await logAudit({
       userId: null,
       action: "TRANSPORT_DEVICE_MANIFEST",
       entity: "Vehicle",
       entityId: vehicle.id,
-      meta: { plateNo: vehicle.plateNo, keyPrefix: parsed.data.deviceKey.slice(0, 6) },
+      meta: { plateNo: vehicle.plateNo },
       ip: getClientIp(req),
     })
 
+    // L4.4: the staff who may allow a pickup by phone — open accounts
+    // holding guardians:manage or the PRINCIPAL role. The driver picks from
+    // this list; the sign route re-checks the choice against the same rule.
+    const phoneStaff = await db.userRole.findMany({
+      where: { role: { key: { in: ["PRINCIPAL", "SCHOOL_ADMIN", "ADMISSION_OFFICER", "ACADEMIC_MANAGER", "REGISTRAR"] } }, user: { isActive: true } },
+      select: { user: { select: { id: true, fullName: true, fullNameAr: true, roles: { select: { role: { select: { key: true } } } } } } },
+    })
+    const seenStaff = new Set<string>()
+    const phoneStaffList = phoneStaff
+      .map((p) => p.user)
+      .filter((u) => {
+        if (seenStaff.has(u.id)) return false
+        seenStaff.add(u.id)
+        return true
+      })
+      .map((u) => ({ id: u.id, fullName: u.fullName, fullNameAr: u.fullNameAr }))
+
     return ok({
       vehicle: { plateNo: vehicle.plateNo, model: vehicle.model, driverName: vehicle.driverName, driverPhone: vehicle.driverPhone },
+      phoneStaff: phoneStaffList,
       routes: routes.map((r) => ({
         id: r.id,
         name: r.name,
@@ -109,6 +128,7 @@ export async function POST(req: Request) {
       handovers: handovers.map((h) => ({
         id: h.id,
         studentName: h.student.fullName,
+        studentNameAr: h.student.fullNameAr,
         direction: h.direction,
         stopName: h.stopName,
         signedByName: h.signedByName,

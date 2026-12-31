@@ -7,6 +7,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess, staffHasPermission } from "@/lib/student-access"
+import { normalizeForSafety } from "@/lib/student-safety"
 import { z } from "zod"
 
 /** GET /api/v1/transport/students/[id]/pickup-people */
@@ -65,6 +66,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const parsed = addSchema.safeParse(await req.json())
     if (!parsed.success) {
       return fail("VALIDATION_ERROR", "Invalid request data", 422, parsed.error.issues)
+    }
+
+    // L4.4: a BLOCKED guardian may never come back through the side door —
+    // a name or a phone matching a blocked guardian of this child is
+    // refused (normalized compare, English and Arabic).
+    const blockedLinks = await db.studentGuardian.findMany({
+      where: { studentId: student.id, accessBlocked: true },
+      select: { guardian: { select: { fullName: true, fullNameAr: true, phone: true } } },
+    })
+    const typedName = normalizeForSafety(parsed.data.name)
+    const typedPhone = parsed.data.phone.replace(/[\s\-()]/g, "")
+    for (const link of blockedLinks) {
+      const names = [link.guardian.fullName, link.guardian.fullNameAr ?? ""].map((n) => normalizeForSafety(n)).filter(Boolean)
+      const phoneMatch = link.guardian.phone && typedPhone.length >= 5 && link.guardian.phone.replace(/[\s\-()]/g, "").endsWith(typedPhone.slice(-7))
+      if (names.some((n) => n === typedName || (typedName.length >= 5 && n.includes(typedName))) || phoneMatch) {
+        return fail("FORBIDDEN", "That person matches a guardian who is blocked for this child", 403)
+      }
     }
 
     const person = await db.transportPickupPerson.create({

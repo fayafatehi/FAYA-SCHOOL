@@ -48,12 +48,18 @@ export async function POST(req: Request) {
       select: { id: true, schoolId: true, plateNo: true, isActive: true },
     })
     if (!vehicle || !vehicle.isActive) {
+      // L4.6: at most ONE refused line per address per minute, and no part
+      // of the key in any log. The per-ping TRANSPORT_PING lines are gone
+      // entirely — five positions were five log lines.
+      if (!rateLimit(`ping-refused-log:${getClientIp(req)}`, 1, 60_000).allowed) {
+        return fail("UNAUTHENTICATED", "Unknown device key", 401)
+      }
       await logAudit({
         userId: null,
         action: "TRANSPORT_PING_REFUSED",
         entity: "Vehicle",
         entityId: null,
-        meta: { keyPrefix: body.deviceKey.slice(0, 6) },
+        meta: {},
         ip: getClientIp(req),
       })
       return fail("UNAUTHENTICATED", "Unknown device key", 401)
@@ -106,7 +112,8 @@ export async function POST(req: Request) {
       return { created, isConnect }
     })
 
-    if (ping.isConnect) {
+    if (ping.isConnect && rateLimit(`ping-connect-log:${getClientIp(req)}`, 1, 60_000).allowed) {
+      // L4.6: one connect line at most per address per minute.
       await logAudit({
         userId: null,
         action: "TRANSPORT_DEVICE_CONNECT",
@@ -116,15 +123,6 @@ export async function POST(req: Request) {
         ip: getClientIp(req),
       })
     }
-
-    await logAudit({
-      userId: null,
-      action: "TRANSPORT_PING",
-      entity: "Vehicle",
-      entityId: vehicle.id,
-      meta: { plateNo: vehicle.plateNo, pingId: ping.created.id, keyPrefix: body.deviceKey.slice(0, 6) },
-      ip: getClientIp(req),
-    })
 
     return ok({ vehicleId: vehicle.id, pingId: ping.created.id, recordedAt: ping.created.recordedAt.toISOString() }, 201)
   })

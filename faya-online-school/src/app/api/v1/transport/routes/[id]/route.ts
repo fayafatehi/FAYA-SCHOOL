@@ -3,12 +3,18 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { validateTripTimes } from "@/lib/transport-tracking"
 
 const patchSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   nameAr: z.string().trim().max(100).nullable().optional(),
   vehicleId: z.string().min(1).nullable().optional(),
   stops: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  // L4.2: the trip windows (HH:MM) — validated together; null clears.
+  tripStartMorning: z.string().trim().max(5).nullable().optional(),
+  tripEndMorning: z.string().trim().max(5).nullable().optional(),
+  tripStartAfternoon: z.string().trim().max(5).nullable().optional(),
+  tripEndAfternoon: z.string().trim().max(5).nullable().optional(),
 })
 
 /** PATCH /api/v1/transport/routes/[id] — partial update (transport:manage). */
@@ -30,6 +36,19 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
     const stops = body.stops ? [...new Set(body.stops.filter((s) => s.length > 0))].slice(0, 30) : undefined
 
+    // L4.2: validate against the values THIS request leaves in force — a
+    // partial patch of one window still checks the whole pair.
+    const merged = {
+      tripStartMorning: body.tripStartMorning !== undefined ? body.tripStartMorning : route.tripStartMorning,
+      tripEndMorning: body.tripEndMorning !== undefined ? body.tripEndMorning : route.tripEndMorning,
+      tripStartAfternoon: body.tripStartAfternoon !== undefined ? body.tripStartAfternoon : route.tripStartAfternoon,
+      tripEndAfternoon: body.tripEndAfternoon !== undefined ? body.tripEndAfternoon : route.tripEndAfternoon,
+    }
+    const times = validateTripTimes(merged)
+    if (!times.ok) {
+      return fail("VALIDATION_ERROR", times.error, 422)
+    }
+
     const updated = await db.transportRoute.update({
       where: { id },
       data: {
@@ -37,6 +56,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         nameAr: body.nameAr !== undefined ? body.nameAr || null : undefined,
         vehicleId: body.vehicleId !== undefined ? body.vehicleId || null : undefined,
         stops: stops !== undefined ? (stops.length > 0 ? JSON.stringify(stops) : null) : undefined,
+        tripStartMorning: body.tripStartMorning !== undefined ? times.value.tripStartMorning : undefined,
+        tripEndMorning: body.tripEndMorning !== undefined ? times.value.tripEndMorning : undefined,
+        tripStartAfternoon: body.tripStartAfternoon !== undefined ? times.value.tripStartAfternoon : undefined,
+        tripEndAfternoon: body.tripEndAfternoon !== undefined ? times.value.tripEndAfternoon : undefined,
       },
     })
 

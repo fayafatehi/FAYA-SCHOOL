@@ -3,12 +3,18 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { validateTripTimes } from "@/lib/transport-tracking"
 
 const routeSchema = z.object({
   name: z.string().trim().min(1).max(100),
   nameAr: z.string().trim().max(100).optional(),
   vehicleId: z.string().min(1).optional(),
   stops: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
+  // L4.2: the trip windows (HH:MM, school time) — validated together.
+  tripStartMorning: z.string().trim().max(5).optional(),
+  tripEndMorning: z.string().trim().max(5).optional(),
+  tripStartAfternoon: z.string().trim().max(5).optional(),
+  tripEndAfternoon: z.string().trim().max(5).optional(),
 })
 
 /** GET /api/v1/transport/routes — routes with vehicle info and assignment counts. */
@@ -63,6 +69,13 @@ export async function POST(req: Request) {
 
     const stops = body.stops ? [...new Set(body.stops.filter((s) => s.length > 0))].slice(0, 30) : []
 
+    // L4.2: the four windows are validated together — HH:MM, all-or-nothing
+    // per pair, end after start, no overlap.
+    const times = validateTripTimes(body)
+    if (!times.ok) {
+      return fail("VALIDATION_ERROR", times.error, 422)
+    }
+
     const route = await db.transportRoute.create({
       data: {
         schoolId: school.id,
@@ -70,6 +83,10 @@ export async function POST(req: Request) {
         nameAr: body.nameAr || null,
         vehicleId: body.vehicleId || null,
         stops: stops.length > 0 ? JSON.stringify(stops) : null,
+        tripStartMorning: times.value.tripStartMorning,
+        tripEndMorning: times.value.tripEndMorning,
+        tripStartAfternoon: times.value.tripStartAfternoon,
+        tripEndAfternoon: times.value.tripEndAfternoon,
       },
     })
 

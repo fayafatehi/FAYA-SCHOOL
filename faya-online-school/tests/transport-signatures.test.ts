@@ -135,9 +135,12 @@ describe("POST /api/v1/transport/sign — keys and pickup list", () => {
       body: { ...signBody, pickupPersonId: undefined, allowedByPhone: true },
     })
     expect(withoutStaff.status).toBe(422)
+    // L4.4: the staff member is chosen from the SERVER's list (an id of an
+    // open account holding the authorizing roles) and is re-checked here —
+    // a bare typed name is no longer trusted.
     const allowed = await call(signPOST, "/api/v1/transport/sign", {
       method: "POST",
-      body: { ...signBody, pickupPersonId: undefined, allowedByPhone: true, allowedByStaff: "Nadia Principal" },
+      body: { ...signBody, pickupPersonId: undefined, allowedByPhone: true, allowedByStaffId: adminId },
     })
     expect(allowed.status).toBe(409) // the PICKUP record for today already exists
     // Use DROPOFF to see the mark land (the added-person test's DROPOFF is
@@ -145,12 +148,14 @@ describe("POST /api/v1/transport/sign — keys and pickup list", () => {
     await db.transportHandoverSignature.deleteMany({ where: { studentId: "st1", direction: "DROPOFF" } })
     const dropoff = await call(signPOST, "/api/v1/transport/sign", {
       method: "POST",
-      body: { ...signBody, direction: "DROPOFF", pickupPersonId: undefined, allowedByPhone: true, allowedByStaff: "Nadia Principal" },
+      body: { ...signBody, direction: "DROPOFF", pickupPersonId: undefined, allowedByPhone: true, allowedByStaffId: adminId },
     })
     expect(dropoff.status).toBe(201)
     const row = await db.transportHandoverSignature.findUniqueOrThrow({ where: { id: dropoff.data.handoverId } })
     expect(row.allowedByPhone).toBe(true)
-    expect(row.allowedByStaff).toBe("Nadia Principal")
+    expect(row.allowedByStaffId).toBe(adminId)
+    expect(row.allowedByStaff).not.toBe("Guardian Name") // the ACCOUNT's name
+    expect(row.allowedByStaff).toBeTruthy()
     expect(row.handedToName).toBe("Guardian Name")
     // The school is told at once — generic words, no names.
     const notifications = await db.notification.findMany({ where: { title: "Handover allowed by phone" } })
@@ -200,9 +205,16 @@ describe("GET /api/v1/transport/signatures — role scoping", () => {
     expect(JSON.stringify(res.data)).not.toContain(driverKey)
   })
 
-  test("a teacher without transport:read is refused", async () => {
+  test("a teacher without transport:read sees no records (the family branch, like GET /live)", async () => {
+    // L4.7: the route now scopes exactly like GET /live — the staff side is
+    // decided by the STAFF ROLES; a teacher's role carries no
+    // transport:read, so they fall to their own children (none) instead of
+    // an error.
     await signInAs("TEACHER", teacherId)
-    expect((await call(signaturesGET, "/api/v1/transport/signatures")).status).toBe(403)
+    const res = await call(signaturesGET, "/api/v1/transport/signatures")
+    expect(res.status).toBe(200)
+    expect(res.data.role).toBe("PARENT")
+    expect(res.data.handovers).toEqual([])
   })
 
   test("a parent sees only their child's handovers", async () => {

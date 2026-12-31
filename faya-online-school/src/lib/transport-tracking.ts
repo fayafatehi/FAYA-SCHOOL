@@ -107,3 +107,71 @@ export function tripDayOf(moment: Date, timezone: string): Date {
   const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(moment)
   return new Date(`${ymd}T00:00:00Z`)
 }
+
+// L4.2: the trip windows become real, testable data — POST/PATCH on
+// transport/routes accept four HH:MM times and the validation lives here,
+// pure, so the tests and the form agree with the server.
+
+export interface TripTimeInput {
+  tripStartMorning?: string | null
+  tripEndMorning?: string | null
+  tripStartAfternoon?: string | null
+  tripEndAfternoon?: string | null
+}
+
+export interface TripTimes {
+  tripStartMorning: string | null
+  tripEndMorning: string | null
+  tripStartAfternoon: string | null
+  tripEndAfternoon: string | null
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
+
+const toMinutes = (hhmm: string): number => {
+  const [h, m] = hhmm.split(":").map((x) => parseInt(x, 10))
+  return h * 60 + m
+}
+
+/** L4.2: validate the four trip windows sent to POST/PATCH transport/routes.
+ *  Rules: every present value is a real HH:MM time; a window is ALL OR
+ *  NOTHING (a start without an end is refused); the end is after the start
+ *  (a window cannot cross midnight — school trips do not); and the morning
+ *  and afternoon windows never overlap. Everything absent means "no times
+ *  set" — the route keeps working, the admin list warns about it. */
+export function validateTripTimes(input: TripTimeInput): { ok: true; value: TripTimes } | { ok: false; error: string } {
+  const fields: (keyof TripTimeInput)[] = ["tripStartMorning", "tripEndMorning", "tripStartAfternoon", "tripEndAfternoon"]
+  for (const f of fields) {
+    const v = input[f]
+    if (v !== undefined && v !== null && v !== "" && !HHMM.test(v)) {
+      return { ok: false, error: `${f} must be a time in HH:MM format` }
+    }
+  }
+  const morning = [input.tripStartMorning, input.tripEndMorning].map((v) => (v === "" ? undefined : v))
+  const afternoon = [input.tripStartAfternoon, input.tripEndAfternoon].map((v) => (v === "" ? undefined : v))
+  for (const [label, pair] of [["morning", morning], ["afternoon", afternoon]] as const) {
+    const [start, end] = pair
+    if ((start === undefined || start === null) !== (end === undefined || end === null)) {
+      return { ok: false, error: `The ${label} window needs both a start and an end (or neither)` }
+    }
+    if (start && end && toMinutes(end) <= toMinutes(start)) {
+      return { ok: false, error: `The ${label} window's end must be after its start` }
+    }
+  }
+  if (morning[0] && morning[1] && afternoon[0] && afternoon[1]) {
+    const m0 = toMinutes(morning[0]!), m1 = toMinutes(morning[1]!), a0 = toMinutes(afternoon[0]!), a1 = toMinutes(afternoon[1]!)
+    if (m0 < a1 && a0 < m1) {
+      return { ok: false, error: "The morning and afternoon windows must not overlap" }
+    }
+  }
+  const clean = (v: string | null | undefined) => (v === undefined || v === null || v === "" ? null : v)
+  return {
+    ok: true,
+    value: {
+      tripStartMorning: clean(input.tripStartMorning),
+      tripEndMorning: clean(input.tripEndMorning),
+      tripStartAfternoon: clean(input.tripStartAfternoon),
+      tripEndAfternoon: clean(input.tripEndAfternoon),
+    },
+  }
+}

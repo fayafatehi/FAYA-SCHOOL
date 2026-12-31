@@ -286,14 +286,23 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    The switches and templates live in Setting rows (absence.enabled, absence.whatsapp, absence.titleEn/titleAr/
    bodyEn/bodyAr) and default to in-app on, WhatsApp off. The SQLite file was tested on a database built from
    8b2949a; the PostgreSQL statements equal Prisma's diff output but were NOT run against a live server.
-   K5 (bus/handover) drops the readable device key and adds the hashed keys, the trip windows, the handover
-   columns and the TransportPickupPerson table: on an existing database run, after a backup,
-   `npx prisma db execute --file prisma/changes/2026-12-31-k5-bus.sqlite.sql --schema prisma/schema.prisma`
-   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-31-k5-bus.postgresql.sql --schema prisma/schema.prisma`
+   L4.9 (bus/handover) replaces the three FUT-era files with ONE pair — `prisma/changes/2026-12-31-bus.sqlite.sql`
+   and `prisma/changes/2026-12-31-bus.postgresql.sql` — generated with `prisma migrate diff` from the state the
+   earlier change files leave a database in straight to the current schema: the hashed GPS/driver keys, the trip
+   windows and the VehicleLocationPing, TransportHandoverSignature and TransportPickupPerson tables. On an
+   existing database run, after a backup, and ONLY AFTER all the files above in this exact order:
+   2026-12-28-blocked-guardian, 2026-12-31-concerns (+ welfare-officer script), 2026-12-31-consents,
+   2026-12-31-message-review (+ permission script), 2026-12-31-absence-notices, then
+   `npx prisma db execute --file prisma/changes/2026-12-31-bus.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-31-bus.postgresql.sql --schema prisma/schema.prisma`
    (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`. IMPORTANT: existing
    device keys STOP WORKING (a hash cannot replace a stored plaintext) — issue new GPS and driver keys from the
-   transport screen after deploying. No role script is needed. The SQLite file was tested on a database built
-   from 8b2949a; the PostgreSQL statements match Prisma's diff but were NOT run against a live server.
+   transport screen after deploying. No role script is needed. VERIFIED: the SQLite file was applied to a
+   database built from main's schema plus the two files before it, WITH ROWS in School, User, Vehicle,
+   TransportRoute, Student, MessageReviewLog and AbsenceNotice — after applying it, `prisma migrate diff`
+   against the current schema is EMPTY and every planted row survived; the PostgreSQL statements come from the
+   same Prisma diff in the PostgreSQL dialect but were NOT run against a live server (no PostgreSQL in the
+   sandbox).
    K6 (AI helper gates) adds no schema — the switches live in Setting rows (ai.enabled, ai.agreementNote,
    ai.agreementDate) and the AI_HELPER consent uses the K2 tables. The helper is OFF until the school turns it on.
    The S5 repair adds three columns to Invoice (a discounted invoice's approval reason and

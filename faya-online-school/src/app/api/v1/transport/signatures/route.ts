@@ -11,6 +11,7 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { hasPermission } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 import { getParentChildren } from "@/lib/portal"
 import { HANDOVERS_LISTED } from "@/lib/transport-signatures"
 
@@ -36,10 +37,13 @@ export async function GET(req: Request) {
     const userId = g.session.sub
 
     // The scoping comes from the roles and the assignments, never from ids
-    // in the request.
+    // in the request. L4.7: the STAFF side is decided by the STAFF roles
+    // only (staffHasPermission — the rule GET /live already has), so a
+    // principal who is also a parent is STAFF here, not a family view of
+    // nobody's children.
     let where: Record<string, unknown>
     let role: "STAFF" | "PARENT" | "STUDENT"
-    if (!roles.includes("STUDENT") && !roles.includes("PARENT")) {
+    if (staffHasPermission(roles, "transport:read")) {
       if (!hasPermission(g.session.perms, "transport:read")) {
         return fail("FORBIDDEN", "Insufficient permissions", 403)
       }

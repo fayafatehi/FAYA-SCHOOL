@@ -18,6 +18,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { clampCapturedAt, isSignatureDataUrl, SIGNATURE_DATA_MAX_CHARS } from "@/lib/transport-signatures"
 import { hashDeviceKey, driverKeyValid, tripForMoment, tripDayOf } from "@/lib/transport-tracking"
+import { normalizeForSafety } from "@/lib/student-safety"
 import { z } from "zod"
 
 const signSchema = z.object({
@@ -32,9 +33,12 @@ const signSchema = z.object({
   capturedAt: z.string().datetime({ offset: true }).optional(),
   // The chosen pickup-list entry (a guardian link id or a pickup person id).
   pickupPersonId: z.string().max(64).optional(),
-  // Somebody not on the list, allowed by the school over the phone.
+  // Somebody not on the list, allowed by the school over the phone. The
+  // staff member is CHOSEN FROM A LIST the server provides (open accounts
+  // holding guardians:manage or the PRINCIPAL role) and is CHECKED here —
+  // a typed free-text name is never trusted.
   allowedByPhone: z.boolean().optional(),
-  allowedByStaff: z.string().trim().min(2).max(80).optional(),
+  allowedByStaffId: z.string().trim().min(1).max(64).optional(),
 })
 
 /** The fixed driver-facing text for a blocked guardian — never the reason. */
@@ -108,6 +112,7 @@ export async function POST(req: Request) {
     let pickupPersonId: string | null = null
     let allowedByPhone = false
     let allowedByStaff: string | null = null
+    let allowedByStaffId: string | null = null
     if (body.pickupPersonId) {
       const guardianLink = await db.studentGuardian.findFirst({
         where: { id: body.pickupPersonId, studentId: body.studentId },
@@ -126,12 +131,41 @@ export async function POST(req: Request) {
         pickupPersonId = person.id
       }
     } else if (body.allowedByPhone) {
-      if (!body.allowedByStaff) {
-        return fail("VALIDATION_ERROR", "The name of the staff member who allowed it is required", 422)
+      // L4.4: the staff member comes from the server's own list and is
+      // re-checked here — an open account holding guardians:manage or the
+      // PRINCIPAL role. The typed person must not match a BLOCKED guardian
+      // (normalized compare, English and Arabic): that is exactly the
+      // guardian the school took off the list.
+      if (!body.allowedByStaffId) {
+        return fail("VALIDATION_ERROR", "The staff member who allowed it is required", 422)
+      }
+      const staff = await db.user.findUnique({
+        where: { id: body.allowedByStaffId },
+        select: { id: true, isActive: true, fullName: true, roles: { select: { role: { select: { key: true } } } } },
+      })
+      const staffRoleKeys = (staff?.roles ?? []).map((r) => r.role.key)
+      const canAuthorize = staff && staff.isActive && (staffRoleKeys.includes("PRINCIPAL") || staffRoleKeys.includes("SCHOOL_ADMIN") || staffRoleKeys.includes("ADMISSION_OFFICER") || staffRoleKeys.includes("ACADEMIC_MANAGER") || staffRoleKeys.includes("REGISTRAR"))
+      if (!canAuthorize) {
+        return fail("FORBIDDEN", "That staff member cannot allow a pickup by phone", 403)
+      }
+      // The typed name must not match a blocked guardian of THIS child —
+      // normalized, so diacritics, case and letter shapes cannot sneak by.
+      const blockedLinks = await db.studentGuardian.findMany({
+        where: { studentId: body.studentId, accessBlocked: true },
+        select: { guardian: { select: { fullName: true, fullNameAr: true, phone: true } } },
+      })
+      const typed = normalizeForSafety(body.signedByName)
+      for (const link of blockedLinks) {
+        const names = [link.guardian.fullName, link.guardian.fullNameAr ?? ""].map((n) => normalizeForSafety(n)).filter(Boolean)
+        if (typed.length >= 3 && names.some((n) => n === typed || (typed.length >= 5 && n.includes(typed)))) {
+          await tellSchoolBlockedAttempt()
+          return fail("FORBIDDEN", BLOCKED_TEXT, 403)
+        }
       }
       handedToName = body.signedByName
       allowedByPhone = true
-      allowedByStaff = body.allowedByStaff
+      allowedByStaff = staff.fullName
+      allowedByStaffId = staff.id
     } else {
       return fail("VALIDATION_ERROR", "Choose who the child was handed to", 422)
     }
@@ -161,6 +195,7 @@ export async function POST(req: Request) {
         pickupPersonId,
         allowedByPhone,
         allowedByStaff,
+        allowedByStaffId,
         signatureData: body.signatureData,
         capturedAt,
       },
@@ -176,16 +211,18 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    // K5: a phone-authorized handover is told to the school at once — the
-    // administrator and the principal, generic text, no names.
+    // K5 + L4.4: a phone-authorized handover is told to the school at once
+    // (the administrator and the principal, generic text, no names), and the
+    // staff member who allowed it is told about their own record.
     if (allowedByPhone) {
       const recipients = await db.userRole.findMany({
         where: { role: { key: { in: ["SCHOOL_ADMIN", "PRINCIPAL"] } }, user: { isActive: true } },
         select: { userId: true },
       })
+      const recipientIds = [...new Set([...recipients.map((r) => r.userId), ...(allowedByStaffId ? [allowedByStaffId] : [])])]
       await db.notification.createMany({
-        data: recipients.map((r) => ({
-          userId: r.userId,
+        data: recipientIds.map((r) => ({
+          userId: r,
           title: "Handover allowed by phone",
           titleAr: "تسليم تم السماح به هاتفيًا",
           body: "A handover was recorded for somebody not on the pickup list — the school allowed it by phone. Review it in the handover records.",
@@ -207,5 +244,26 @@ export async function POST(req: Request) {
       },
       201,
     )
+  })
+}
+
+/** L4.4: somebody typed the name of a BLOCKED guardian — the school is told
+ *  at once (generic words at the school side; the DRIVER only ever sees the
+ *  fixed text, never the reason). */
+async function tellSchoolBlockedAttempt(): Promise<void> {
+  const recipients = await db.userRole.findMany({
+    where: { role: { key: { in: ["SCHOOL_ADMIN", "PRINCIPAL"] } }, user: { isActive: true } },
+    select: { userId: true },
+  })
+  await db.notification.createMany({
+    data: recipients.map((r) => ({
+      userId: r.userId,
+      title: "Blocked pickup attempt",
+      titleAr: "محاولة استلام من محظور",
+      body: "A handover was refused because the name given matches a guardian who is blocked for this child. Review the child's pickup list.",
+      bodyAr: "رُفض تسليم لأن الاسم المُدخل يطابق ولي أمر محظورًا على هذا الطفل. راجع قائمة الاستلام الخاصة بالطفل.",
+      type: "WARNING",
+      link: "/admin/transport",
+    })),
   })
 }

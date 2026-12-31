@@ -1149,6 +1149,12 @@ const en = {
     queuedToast: "No signal — the record is kept on this device and will go out automatically",
     pendingNote: "{n} record(s) are waiting on this device to be sent — they are safe here",
     resend: "Send waiting records",
+    // L4.1: the pickup list in the handover dialog.
+    pickupListLabel: "Who was the child handed to?",
+    pickupListEmpty: "The pickup list is empty — the school must allow this by phone.",
+    byPhoneLabel: "Somebody else — the school allowed it by phone",
+    staffLabel: "The staff member who allowed it",
+    staffPickPlaceholder: "Choose the staff member…",
   },
   studyCoach: {
     title: "Study coach",
@@ -1564,6 +1570,19 @@ const en = {
     routeNameAr: "Route name (Arabic)",
     stops: "Stops (one per line)",
     stopsHint: "Each line becomes a stop name",
+    // L4.2: the trip windows.
+    noTripTimesWarning: "No trip times set — the driver screen and the family view need them",
+    // L4.3: the pickup list on the child's assignment row.
+    pickupListBtn: "Pickup list",
+    pickupListEmpty: "Nobody is on this list yet.",
+    pickupGuardian: "Guardian",
+    pickupAdded: "Added by the school",
+    pickupName: "Name",
+    pickupPhone: "Phone",
+    pickupRelation: "Relation (father, uncle, neighbour…)",
+    pickupAdd: "Add to the pickup list",
+    tripTimesLabel: "Trip windows (school time)",
+    tripTimesHint: "Morning and afternoon, HH:MM — each window needs a start and an end, the end after the start, and the two windows must not overlap.",
     vehicle: "Vehicle",
     studentsAssigned: "Assigned students",
     assignStudent: "Assign student",
