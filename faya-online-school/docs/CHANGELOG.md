@@ -2,6 +2,21 @@
 
 ## [Unreleased] — Fix list
 
+- **L3 — AI helper voice and history fixes (branch `fix/l3-assistant`, stacked on `fix/l2-messages`; merges origin/fix/k6-assistant, 2026-12-31):**
+  the voice recording and the pronunciation audio no longer leave the
+  server before the checks — ONE gate (school switch, the child's AI
+  consent, the daily limit) runs in all three assistant routes first. The
+  daily limit actually works now (student id, pronunciation attempts
+  counted, School.timezone day) and the student sees the specific reason
+  ("switched off" / "needs your family's consent" / "come back tomorrow").
+  A dangerous question asked earlier never reaches the AI company through
+  the history — server and screen both strip dangerous turns and their
+  answers — and the detector normalizes diacritics, elongation, alef/yeh/
+  taa forms and quote styles before comparing, with photo-request keywords
+  scoped to the body so homework photos stay quiet. The recorded mime type
+  travels with every transcription, and the microphone permission is again
+  portal-only (verified on the built server).
+
 - **L2 — message review and absence-queue fixes (branch `fix/l2-messages`, stacked on `fix/l1-reports-consents`, 2026-12-31):**
   the reviewer's own messages are left out of every look and counted in the
   answer; the person search lists closed accounts marked closed and matches

@@ -278,11 +278,17 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   kind text with the emergency line and the concern-form button — the text
   never reaches the AI company, nothing is stored, and nobody is notified
   automatically. The wording is "to be approved" by a child welfare
-  professional.
+  professional. A dangerous question asked earlier never travels again:
+  the conversation history is cleaned of it on the server and on the
+  student's own screen.
 - The child's name never goes to the provider. Daily limits: 40 turns per
-  student, 600 per school. Recordings are capped at five minutes and carry
-  their real file type; the pronunciation coach always tells the service
-  the language is Arabic.
+  student (practice aloud counts too), 600 per school — the day is the
+  school's own day. Recordings are capped at five minutes and carry their
+  real file type; the pronunciation coach always tells the service the
+  language is Arabic.
+- When the helper is unavailable the student sees the exact reason — the
+  school switched it off, the family's consent is missing, or the daily
+  limit is reached ("come back tomorrow").
 - The student portal is the only page where the microphone is allowed.
 
 ### 4.1 Dashboard (لوحة التحكم)

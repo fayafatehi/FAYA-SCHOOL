@@ -689,6 +689,27 @@ before the provider; the transcription request carries the real recorded
 type and the coach's Arabic language hint. The student portal is the only
 surface whose CSP allows microphone=(self) and blob: media.
 
+## 10.7 L3 — AI helper voice and history fixes (2026-12-31)
+
+One gate — assistantGate — now runs in all three assistant routes (text
+chat, voice, pronunciation) BEFORE anything is sent: no recording reaches
+the speech company and no question reaches the model while the school
+switch, the child's AI_HELPER consent or the daily limit says no (a local
+HTTP speech stand-in that counts requests receives ZERO during refusals).
+The daily limit finally works — it keys the STUDENT id, counts
+pronunciation attempts, and measures the day in School.timezone — and the
+refusal codes are distinct so the student sees the specific reason in
+their own language (school off / consent missing / daily limit). A
+dangerous turn never rides to the provider in the history: the server
+strips every dangerous user turn and the answers after it, and the
+student's own screen strips the same history before sending. The detector
+compares NORMALIZED text (vowel marks, tatweel, alef forms, ى/ي, ة/ه,
+repeated letters, curly quotes, apostrophe-less English) with photo-request
+keywords scoped to the child's body or self, so homework photo requests
+stay quiet. The recorded mime type travels with every transcription, and
+the Permissions-Policy override (microphone on the portal only) is verified
+on the built server for /portal, /portal/*, /admin, /login and /driver.
+
 ---
 
 ## 11. Document Control

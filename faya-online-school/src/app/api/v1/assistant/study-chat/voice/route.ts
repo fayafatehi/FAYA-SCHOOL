@@ -17,7 +17,7 @@
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { answerStudentChat, dangerStopAnswer } from "@/lib/study-chat-server"
+import { assistantGate, answerStudentChat, dangerStopAnswer } from "@/lib/study-chat-server"
 import { resolveTranscriber, resolveSpeaker, speakReply } from "@/lib/speech"
 import { z } from "zod"
 
@@ -53,6 +53,15 @@ export async function POST(req: Request) {
     }
     const body = parsed.data
 
+    // L3.1: the ONE gate BEFORE anything is sent — the recording must not
+    // reach the speech company while the school switch, the child's consent
+    // or the daily limit says no.
+    const gate = await assistantGate(g.session.sub)
+    if (!gate.allowed) {
+      // L3.8: distinct codes so the card can name the exact reason.
+      return fail(gate.failure.code, gate.failure.message, gate.failure.http)
+    }
+
     const transcriber = await resolveTranscriber()
     if (!transcriber) {
       return fail("VOICE_UNAVAILABLE", "Voice questions are not configured on this server", 501)
@@ -67,7 +76,9 @@ export async function POST(req: Request) {
 
     let transcript: string
     try {
-      transcript = await transcriber.transcribe(body.audio)
+      // L3.6: the recorded mime type travels with the audio — iPhones send
+      // mp4, most browsers send webm; the service no longer guesses.
+      transcript = await transcriber.transcribe(body.audio, body.mimeType, body.lang)
     } catch (e) {
       console.error("[assistant] voice transcribe failed:", (e as Error).message)
       return fail("VOICE_TRANSCRIBE_ERROR", "The recording could not be transcribed — please try again", 502)
@@ -78,17 +89,15 @@ export async function POST(req: Request) {
 
     // K6.8: the voice question continues the conversation — the last turns
     // travel with it, exactly like the text chat.
-    const outcome = await answerStudentChat(g.session.sub, [...body.history, { role: "user", content: transcript.slice(0, 1000) }], body.lang)
+    // L3.3: the transcribed question and the cleaned history go through the
+    // same pipeline — the strip of older dangerous turns happens there.
+    const outcome = await answerStudentChat(gate.student, g.session.sub, [...body.history, { role: "user", content: transcript.slice(0, 1000) }], body.lang)
     if (!outcome.ok) {
-      if (outcome.error === "NO_PROFILE") return fail("FORBIDDEN", "No student profile linked", 403)
       if (outcome.error === "DANGER_STOP") {
         // K6.1: the fixed, kind answer as TEXT — the transcribed audio never
         // left the server, nothing stored, nobody notified.
         return ok({ transcript, dangerStop: true, reply: dangerStopAnswer(body.lang), provider: "safety-stop", audio: undefined })
       }
-      if (outcome.error === "AI_OFF") return fail("ASSISTANT_UNAVAILABLE", "The AI helper is switched off by the school", 503)
-      if (outcome.error === "DAILY_LIMIT") return fail("RATE_LIMITED", "The daily AI helper limit is reached — come back tomorrow", 429)
-      if (outcome.error === "NO_AI_CONSENT") return fail("FORBIDDEN", "The AI helper needs the family's consent for this child", 403)
       if (outcome.error === "NO_PROVIDER") return fail("ASSISTANT_UNAVAILABLE", "The AI assistant is not configured on this server", 501)
       if (outcome.error === "TIMEOUT") return fail("ASSISTANT_TIMEOUT", "The assistant took too long — please try again", 504)
       return fail("ASSISTANT_PROVIDER_ERROR", "The assistant is not answering right now — please try again later", 502)

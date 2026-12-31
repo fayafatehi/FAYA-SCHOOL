@@ -1115,6 +1115,10 @@ const en = {
     transcribeError: "The recording could not be transcribed — try again.",
     noSpeech: "No speech was heard — try again a little louder.",
     rateLimited: "Too many attempts — please wait a minute.",
+    // L3.8: the specific reason the gate said no.
+    schoolOff: "The AI helper is switched off at your school right now.",
+    consentMissing: "Voice practice needs your family's consent first — ask them to switch it on in the portal.",
+    dailyLimit: "You have practised a lot today — come back tomorrow.",
     requestError: "The coach could not be loaded — try again.",
   },
   driverConsole: {
@@ -1165,6 +1169,10 @@ const en = {
     rateLimited: "Too many questions — please wait a minute and try again.",
     unavailable: "Not available",
     unavailableHint: "The AI study assistant is not configured on this server.",
+    // L3.8: the student sees the SPECIFIC reason.
+    schoolOff: "The AI helper is switched off at your school right now.",
+    consentMissing: "The AI helper needs your family's consent first — ask them to switch it on in the portal.",
+    dailyLimit: "You have used the AI helper a lot today — come back tomorrow.",
     error: "Something went wrong. Please try again.",
     voice: "The microphone is not available — you can still type your question.",
     noSpeech: "No speech was heard — hold the microphone and speak, then press stop.",

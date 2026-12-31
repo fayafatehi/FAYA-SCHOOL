@@ -96,7 +96,14 @@ export function PronunciationCard() {
                   ? pc.transcribeError
                   : code === "RATE_LIMITED"
                     ? pc.rateLimited
-                    : pc.requestError,
+                    // L3.8: the specific reason the gate said no.
+                    : code === "AI_OFF"
+                      ? pc.schoolOff
+                      : code === "AI_CONSENT_REQUIRED"
+                        ? pc.consentMissing
+                        : code === "DAILY_LIMIT"
+                          ? pc.dailyLimit
+                          : pc.requestError,
           )
           return
         }

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { ApiError } from "@/components/app/api-client"
 import { Mic, Send, Square, ShieldAlert, HeartHandshake } from "lucide-react"
 import type { CoachCard } from "@/lib/study-coach"
+import { stripDangerTurns } from "@/lib/student-safety"
 
 interface StudyCoachPayload {
   role: string
@@ -48,7 +49,7 @@ export function StudyChatCard() {
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
-  const [error, setError] = useState<"rateLimited" | "unavailable" | "error" | "voice" | "noSpeech" | null>(null)
+  const [error, setError] = useState<"rateLimited" | "unavailable" | "schoolOff" | "consentMissing" | "dailyLimit" | "error" | "voice" | "noSpeech" | null>(null)
   const [recording, setRecording] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const recorderRef = useRef<MediaRecorder | null>(null)
@@ -67,8 +68,12 @@ export function StudyChatCard() {
 
   const lang = () => (document.documentElement.lang === "ar" ? "ar" : "en")
 
-  function mapError(code: string): "rateLimited" | "unavailable" | "error" | "voice" | "noSpeech" {
+  function mapError(code: string): "rateLimited" | "unavailable" | "schoolOff" | "consentMissing" | "dailyLimit" | "error" | "voice" | "noSpeech" {
     if (code === "RATE_LIMITED") return "rateLimited"
+    // L3.8: the specific reason the server decided, in the student's words.
+    if (code === "AI_OFF") return "schoolOff"
+    if (code === "AI_CONSENT_REQUIRED") return "consentMissing"
+    if (code === "DAILY_LIMIT") return "dailyLimit"
     if (code === "ASSISTANT_UNAVAILABLE" || code === "VOICE_UNAVAILABLE") return "unavailable"
     if (code === "VOICE_NO_SPEECH") return "noSpeech"
     if (code === "VOICE_TRANSCRIBE_ERROR") return "voice"
@@ -80,7 +85,9 @@ export function StudyChatCard() {
     if (!content || sending) return
     setError(null)
     setSending(true)
-    const history: ChatTurn[] = [...turns, { role: "user" as const, content }].slice(-18)
+    // L3.3: the client strips its own history too — every user turn that
+    // carried a danger sign and the answers after it never travel again.
+    const history: ChatTurn[] = [...stripDangerTurns(turns), { role: "user" as const, content }].slice(-18)
     try {
       const res = await loadJson<{ reply: string }>("/api/v1/assistant/study-chat", {
         method: "POST",
@@ -152,9 +159,10 @@ export function StudyChatCard() {
           mimeType: blob.type.split(";")[0],
           lang: lang(),
           wantAudio: true,
-          // K6.8: the conversation continues — the last turns travel with the
-          // voice question exactly as the text chat sends them.
-          history: turns.slice(-8),
+          // K6.8 + L3.3: the conversation continues — the last turns travel
+          // with the voice question, stripped of any dangerous turn and its
+          // answers, exactly as the text chat sends them.
+          history: stripDangerTurns(turns).slice(-8),
         }),
       })
       setTurns((prev) => [...prev, { role: "user" as const, content: res.transcript }, { role: "assistant" as const, content: res.reply }].slice(-18))

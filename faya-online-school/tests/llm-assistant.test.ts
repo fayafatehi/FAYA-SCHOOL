@@ -258,7 +258,7 @@ describe("POST /api/v1/assistant/study-chat", () => {
     await signInAs("STUDENT", profilelessStudentUserId)
     const res = await call(chatPOST, "/api/v1/assistant/study-chat", { method: "POST", body: chatBody() })
     expect(res.status).toBe(403)
-    expect(res.error?.code).toBe("FORBIDDEN")
+    expect(res.error?.code).toBe("NO_PROFILE")
   })
 
   test("refuses an unauthenticated caller", async () => {

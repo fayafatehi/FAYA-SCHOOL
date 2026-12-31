@@ -48,6 +48,13 @@ beforeAll(async () => {
   await db.guardian.create({ data: { userId: parentUserId, fullName: "Guardian", phone: "+967700000001" } })
   await db.studentGuardian.create({ data: { studentId: "st1", guardianId: (await db.guardian.findFirstOrThrow({ where: { userId: parentUserId } })).id, isPrimary: true } })
 
+  // L3.1: the attempt route now runs through the SAME gate as the chat —
+  // the fixtures grant the school switch and the child's AI_HELPER consent.
+  await db.setting.create({ data: { key: "ai.enabled", value: "1" } })
+  await db.consentAnswer.create({
+    data: { schoolId: "school", kind: "AI_HELPER", subjectKind: "CHILD", studentId: "st1", guardianId: (await db.guardian.findFirstOrThrow({ where: { userId: parentUserId } })).id, value: "YES", textVersion: 1, channel: "PORTAL" },
+  })
+
   ;(resolveTranscriber as jest.Mock).mockImplementation(async () => ({
     name: "stub-asr",
     transcribe: async () => "انا اذهب الى المدرسة كل صباح",
@@ -154,7 +161,7 @@ describe("POST /api/v1/assistant/pronunciation/attempt", () => {
     expect(res.data.band).toBe("EXCELLENT")
     expect(res.data.words).toHaveLength(6)
     // Nothing is stored — the words exist only in this response.
-    const stored = await db.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) as count FROM AuditLog`
+    const stored = await db.$queryRaw<{ count: bigint }[]>`SELECT COUNT(*) as count FROM "AuditLog"`
     expect(Number(stored[0].count)).toBeGreaterThan(0)
   })
 

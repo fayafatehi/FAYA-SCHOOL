@@ -106,8 +106,8 @@ export async function PUT(req: Request) {
       else if (k === "absenceBodyEn" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyEn] = v as string
       else if (k === "absenceBodyAr" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyAr] = v as string
       else if (k === "aiEnabled" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.enabled] = v as string
-      else if (k === "aiAgreementNote" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.agreementNote] = v as string
-      else if (k === "aiAgreementDate" && v !== undefined && v !== "") absenceUpdates[K6_SETTINGS.agreementDate] = v as string
+      else if (k === "aiAgreementNote") absenceUpdates[K6_SETTINGS.agreementNote] = v as string
+      else if (k === "aiAgreementDate") absenceUpdates[K6_SETTINGS.agreementDate] = v as string
       if (v !== undefined) data[k] = v === "" ? null : v
     }
     delete data.absenceEnabled
@@ -119,6 +119,35 @@ export async function PUT(req: Request) {
     delete data.aiEnabled
     delete data.aiAgreementNote
     delete data.aiAgreementDate
+
+    // L3.7: the AI helper may switch ON only with a written agreement — the
+    // note filled and a real date that is not in the future. Switching OFF
+    // always works, and an empty note or date CLEARS the stored text. The
+    // check uses the values THIS request leaves in force (the sent ones
+    // when present, otherwise the stored ones).
+    const switchOn = body.aiEnabled === "1"
+    const clearingAgreement = (body.aiAgreementNote === "" || body.aiAgreementDate === "") && !switchOn
+    if (switchOn || clearingAgreement) {
+      const stored = await aiHelperSettings(db)
+      const note = body.aiAgreementNote !== undefined ? body.aiAgreementNote : stored.agreementNote
+      const dateStr = body.aiAgreementDate !== undefined ? body.aiAgreementDate : stored.agreementDate
+      if (switchOn) {
+        if (!note.trim()) {
+          return fail("VALIDATION_ERROR", "The AI helper needs the written agreement note before it can be switched on", 422)
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+          return fail("VALIDATION_ERROR", "The AI helper needs the agreement date (YYYY-MM-DD) before it can be switched on", 422)
+        }
+        const parsed = new Date(`${dateStr.trim()}T00:00:00Z`)
+        if (Number.isNaN(parsed.getTime())) {
+          return fail("VALIDATION_ERROR", "The agreement date is not a real date", 422)
+        }
+        const today = new Date().toISOString().slice(0, 10)
+        if (dateStr.trim() > today) {
+          return fail("VALIDATION_ERROR", "The agreement date cannot be in the future", 422)
+        }
+      }
+    }
 
     // L1.4: the named people are validated only when THIS request changes
     // them — a closed account elsewhere must never block saving the school's
