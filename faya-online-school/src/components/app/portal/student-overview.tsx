@@ -9,6 +9,7 @@ import { PortalSection, PortalEmpty, PortalError, PortalLoading } from "@/compon
 import { StudyCoachCard } from "@/components/app/portal/study-coach-card"
 import { StudyChatCard } from "@/components/app/portal/study-chat-card"
 import { PracticeQuizCard } from "@/components/app/portal/practice-quiz-card"
+import { PronunciationCard } from "@/components/app/portal/pronunciation-card"
 import { AchievementsCards } from "@/components/app/portal/achievements-cards"
 import { FamilyTransportCard } from "@/components/app/portal/family-transport-card"
 import { FamilyHandoverCard } from "@/components/app/portal/family-handover-card"
@@ -130,6 +131,9 @@ export function StudentOverview({
 
       {/* FUT-05: adaptive practice quiz from the question bank (weak subjects first) */}
       <PracticeQuizCard />
+
+      {/* FUT-07 batch 2: Arabic pronunciation coach (speak and score) */}
+      <PronunciationCard />
 
       {/* FUT-09: badge shelf + digital portfolio */}
       <AchievementsCards />
