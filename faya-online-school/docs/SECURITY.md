@@ -598,6 +598,37 @@ student data; the family's own page shows only their own children.
 
 ---
 
+## 10.3 K3 — Message Review (plan v3, 2026-12-31)
+
+Message review is an audited, reason-gated capability held exactly by the
+accounts carrying the SCHOOL_ADMIN or PRINCIPAL role — the check is on the
+role keys (src/lib/message-review.ts), so a SUPER_ADMIN account without one
+of those roles never gains it through "*". A look requires a reason of at
+least ten characters, is itself stored (who, whose, period, reason, when),
+and is listed to both roles without any way to change or delete it. The
+review surface is strictly read-only: no edit, no delete, no answering in
+somebody else's name, and looking never marks a message as read. The
+reviewed message text is treated like concern text: the audit log records
+that a look happened (never the words), and POST messages no longer writes
+the subject into the audit log.
+
+---
+
+## 10.4 K4 — Absence Messages (plan v3, 2026-12-31)
+
+The absence queue rides inside the attendance transaction with a database
+unique key — a save can never duplicate a message and never fails or waits
+on the sending, which happens after the commit and marks each row sent,
+failed or not connected. Guardians are selected only through the unblocked
+links (a blocked guardian hears nothing), the WhatsApp channel asks the K2
+gate (consent) on top of the school's switch and a connected provider, and
+the message template carries the child's name, the school day, the school's
+phone and an answer-in-the-app line — never grades, reasons or discipline.
+The child's notices die with the child's record (ON DELETE SET NULL) and the
+per-day counts shown to the teacher carry no phone numbers.
+
+---
+
 ## 11. Document Control
 
 - Owner: FAYA-Online-School engineering; reviewed at each release and before production go-live. Changes are tracked via repository history and CHANGELOG.md.

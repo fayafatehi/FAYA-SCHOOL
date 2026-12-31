@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PortalEmpty, PortalError, PortalLoading, PortalSection, loadJson, usePortalResource } from "@/components/app/portal/portal-shell"
 import { useLocale, useT } from "@/components/app/locale-provider"
 import { ApiError } from "@/components/app/api-client"
+import { MessageReviewNotice, MessageReportButton } from "@/components/app/portal/message-safety-bar"
 import {
   DateText,
   asItems,
@@ -71,6 +72,9 @@ export function StudentMessages() {
         }
       />
 
+      {compose && (
+        <MessageReviewNotice />
+      )}
       {compose && (
         <ComposeDialog
           initial={compose}
@@ -195,6 +199,7 @@ function MessageBox({
                   {m.markRead}
                 </Button>
               )}
+              {box === "inbox" && <MessageReportButton messageId={selected.id} />}
             </div>
           </div>
         )}

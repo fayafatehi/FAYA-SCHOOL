@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { K1_SETTINGS, welfareSetting } from "@/lib/concern-settings"
+import { K4_SETTINGS, absenceSettings } from "@/lib/absence-settings"
 
 /** GET /api/v1/settings */
 export async function GET(req: Request) {
@@ -32,6 +33,7 @@ export async function GET(req: Request) {
       school,
       activeYear,
       activeTerm,
+      absence: await absenceSettings(db),
       welfare: {
         officerUserId: school.welfareOfficerUserId,
         backupUserId: school.welfareBackupUserId,
@@ -60,6 +62,13 @@ const updateSchema = z.object({
   welfareOfficerUserId: z.string().trim().max(64).optional().or(z.literal("")),
   welfareBackupUserId: z.string().trim().max(64).optional().or(z.literal("")),
   welfareWorkPhone: z.string().trim().max(40).optional().or(z.literal("")),
+  // K4: the absence-message switches and the school's templates.
+  absenceEnabled: z.enum(["0", "1"]).optional(),
+  absenceWhatsapp: z.enum(["0", "1"]).optional(),
+  absenceTitleEn: z.string().trim().max(120).optional().or(z.literal("")),
+  absenceTitleAr: z.string().trim().max(120).optional().or(z.literal("")),
+  absenceBodyEn: z.string().trim().max(1000).optional().or(z.literal("")),
+  absenceBodyAr: z.string().trim().max(1000).optional().or(z.literal("")),
 })
 
 /** One active user holding the WELFARE_OFFICER role, or null. */
@@ -81,10 +90,23 @@ export async function PUT(req: Request) {
     if (!school) return fail("INTERNAL", "School not configured", 500)
 
     const data: Record<string, unknown> = {}
+    const absenceUpdates: Record<string, string> = {}
     for (const [k, v] of Object.entries(body)) {
       if (k === "welfareOfficerUserId" || k === "welfareBackupUserId" || k === "welfareWorkPhone") continue
+      if (k === "absenceEnabled" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.enabled] = v as string
+      else if (k === "absenceWhatsapp" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.whatsapp] = v as string
+      else if (k === "absenceTitleEn" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.titleEn] = v as string
+      else if (k === "absenceTitleAr" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.titleAr] = v as string
+      else if (k === "absenceBodyEn" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyEn] = v as string
+      else if (k === "absenceBodyAr" && v !== undefined && v !== "") absenceUpdates[K4_SETTINGS.bodyAr] = v as string
       if (v !== undefined) data[k] = v === "" ? null : v
     }
+    delete data.absenceEnabled
+    delete data.absenceWhatsapp
+    delete data.absenceTitleEn
+    delete data.absenceTitleAr
+    delete data.absenceBodyEn
+    delete data.absenceBodyAr
 
     // L1.4: the named people are validated only when THIS request changes
     // them — a closed account elsewhere must never block saving the school's
@@ -106,6 +128,9 @@ export async function PUT(req: Request) {
 
     const updated = await db.$transaction(async (tx) => {
       const saved = await tx.school.update({ where: { id: school.id }, data })
+      for (const [key, value] of Object.entries(absenceUpdates)) {
+        await tx.setting.upsert({ where: { key }, update: { value }, create: { key, value } })
+      }
       if (body.welfareWorkPhone !== undefined) {
         await tx.setting.upsert({
           where: { key: K1_SETTINGS.workPhone },

@@ -139,7 +139,10 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "Message",
       entityId: message.id,
-      meta: { recipientId: recipient.id, subject: body.subject },
+      // K3: the subject is message text — the audit log records who wrote to
+      // whom, never the words. The bell keeps the subject (only the
+      // recipient sees it).
+      meta: { recipientId: recipient.id },
       ip: getClientIp(req),
     })
 

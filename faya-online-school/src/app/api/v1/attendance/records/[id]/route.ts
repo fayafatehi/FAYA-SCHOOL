@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices } from "@/lib/absence-notices"
+import { toDateString } from "@/lib/utils"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
@@ -57,7 +59,27 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       data.checkOutAt = body.checkOutAt ? atTime(record.session.date, body.checkOutAt) : null
     }
 
+    const before = record.status
     await db.attendanceRecord.update({ where: { id }, data })
+
+    // K4: a single-record correction flows through the same absence-message
+    // rules as a full list save.
+    const school = await db.school.findFirst({ select: { id: true, timezone: true } })
+    if (school) {
+      const noticeRows = await prepareAbsenceNotices({
+        schoolId: school.id,
+        dateString: toDateString(record.session.date),
+        date: record.session.date,
+        now: new Date(),
+        becameAbsent: before !== "ABSENT" && (data.status as string | undefined) === "ABSENT" ? [record.studentId] : [],
+        corrected: before === "ABSENT" && ["PRESENT", "LATE"].includes(data.status as string) ? [record.studentId] : [],
+      })
+      await db.$transaction(async (tx) => {
+        await writeAbsenceNotices(tx, noticeRows)
+      })
+      const summary = await sendPendingAbsenceNotices(school.id, record.session.date, new Date(), toDateString(record.session.date))
+      void summary
+    }
 
     await logAudit({
       userId: g.session.sub,

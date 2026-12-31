@@ -29,7 +29,16 @@ interface SchoolProfile {
   email: string | null
 }
 
-export interface WelfareSettings {
+export interface AbsenceSettings {
+  enabled: boolean
+  whatsapp: boolean
+  titleEn: string
+  titleAr: string
+  bodyEn: string
+  bodyAr: string
+}
+
+interface WelfareSettings {
   officerUserId: string | null
   backupUserId: string | null
   workPhone: string
@@ -46,12 +55,14 @@ export function SettingsClient({
   activeTerm,
   canManage,
   welfare,
+  absence,
 }: {
   school: SchoolProfile
   activeYear: { name: string; startDate: string; endDate: string } | null
   activeTerm: { name: string; startDate: string; endDate: string } | null
   canManage: boolean
   welfare: WelfareSettings
+  absence: AbsenceSettings
 }) {
   const t = useT()
   const s = t.settings
@@ -73,6 +84,28 @@ export function SettingsClient({
   })
   const [saving, setSaving] = useState(false)
   const [savingWelfare, setSavingWelfare] = useState(false)
+  const [absenceForm, setAbsenceForm] = useState({
+    absenceEnabled: absence.enabled ? "1" : "0",
+    absenceWhatsapp: absence.whatsapp ? "1" : "0",
+    absenceTitleEn: absence.titleEn,
+    absenceTitleAr: absence.titleAr,
+    absenceBodyEn: absence.bodyEn,
+    absenceBodyAr: absence.bodyAr,
+  })
+  const [savingAbsence, setSavingAbsence] = useState(false)
+
+  async function saveAbsence(e: React.FormEvent) {
+    e.preventDefault()
+    setSavingAbsence(true)
+    try {
+      await apiRequest("/api/v1/settings", { method: "PUT", body: JSON.stringify(absenceForm) })
+      toast.success(s.saved)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSavingAbsence(false)
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -252,6 +285,43 @@ export function SettingsClient({
 
         {/* K2: the consent texts — a change is a new version and asks again. */}
         <ConsentTextsCard canManage={canManage} />
+
+        {/* K4: the absence-message switches and templates. */}
+        <Card data-testid="absence-settings">
+          <CardHeader>
+            <CardTitle className="text-base">{t.absenceMessages.settingsTitle}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={saveAbsence} className="space-y-3" data-testid="absence-settings-form">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={absenceForm.absenceEnabled === "1"} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceEnabled: e.target.checked ? "1" : "0" })} disabled={!canManage} data-testid="absence-enabled" />
+                  {t.absenceMessages.switchEnabled}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={absenceForm.absenceWhatsapp === "1"} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceWhatsapp: e.target.checked ? "1" : "0" })} disabled={!canManage} data-testid="absence-whatsapp" />
+                  {t.absenceMessages.switchWhatsapp}
+                </label>
+              </div>
+              <div className="grid gap-1.5">
+                <Label dir="ltr">EN</Label>
+                <Input dir="ltr" disabled={!canManage} value={absenceForm.absenceTitleEn} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceTitleEn: e.target.value })} />
+                <textarea dir="ltr" rows={3} disabled={!canManage} value={absenceForm.absenceBodyEn} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceBodyEn: e.target.value })} className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm" />
+              </div>
+              <div className="grid gap-1.5">
+                <Label dir="rtl">AR</Label>
+                <Input dir="rtl" disabled={!canManage} value={absenceForm.absenceTitleAr} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceTitleAr: e.target.value })} />
+                <textarea dir="rtl" rows={3} disabled={!canManage} value={absenceForm.absenceBodyAr} onChange={(e) => setAbsenceForm({ ...absenceForm, absenceBodyAr: e.target.value })} className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm" />
+              </div>
+              <p className="text-muted-foreground text-xs">{t.absenceMessages.placeholders}</p>
+              {canManage && (
+                <Button type="submit" disabled={savingAbsence}>
+                  {savingAbsence ? t.common.saving : t.common.save}
+                </Button>
+              )}
+            </form>
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

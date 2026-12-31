@@ -88,6 +88,7 @@ export const PERMISSIONS: PermissionDef[] = [
 
   { key: "notify:read", name: "View notification center", nameAr: "عرض مركز الإشعارات", category: "integrations" },
   { key: "notify:send", name: "Send notifications", nameAr: "إرسال الإشعارات", category: "integrations" },
+  { key: "messages:review", name: "Review messages with a reason", nameAr: "مراجعة الرسائل بسبب مُسجّل", category: "communication" },
   { key: "integrations:manage", name: "Manage integrations", nameAr: "إدارة التكاملات", category: "integrations" },
   { key: "webhooks:read", name: "View webhooks", nameAr: "عرض خطافات الويب", category: "integrations" },
   { key: "webhooks:manage", name: "Manage webhooks", nameAr: "إدارة خطافات الويب", category: "integrations" },
@@ -150,6 +151,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "library:read", "library:manage", "transport:read", "transport:manage",
     "hr:read", "hr:manage",
     "notify:read", "notify:send", "integrations:manage", "webhooks:read", "webhooks:manage",
+    "messages:review",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "users:read", "users:create", "users:update", "users:delete",
     "roles:read", "settings:read", "settings:manage", "audit:read",
@@ -163,6 +165,7 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
     "library:read", "transport:read", "hr:read",
     "notify:read", "notify:send",
+    "messages:review",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
   ],

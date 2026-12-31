@@ -204,6 +204,42 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
 - WhatsApp: messages on the WhatsApp channel go only to guardians who said
   yes; the broadcast preview shows how many are left out and why.
 
+### 4.0c Message Review (مراجعة الرسائل) — K3
+
+- Purpose: the school can review messages when it needs to — and everybody
+  knows it. Every message screen shows "The school can read these messages
+  when it needs to." above the compose box.
+- Who: the school administrator and the principal. Nobody else — not even a
+  platform owner whose account does not also hold one of those roles.
+- Where: /admin/messages. Choose a person or a class and a period, write a
+  reason (at least 10 characters) — the conversations open only then.
+- Rules: read-only (no edit, no delete, no answering, and looking never
+  marks a message as read); a reviewer cannot review their own
+  conversations here; every look is stored (who, whose, period, reason,
+  when) and listed on the same page — nobody can change or delete it.
+- Reporting: a received message carries "Report this message" — it opens
+  the concern form with the message attached. The welfare officer sees that
+  one message's text and who sent it; the sender is never told.
+- New permission: `messages:review` (school administrator, principal).
+
+### 4.0d Absence Messages (رسائل الغياب) — K4
+
+- Purpose: the family hears the same day that a child is absent. When the
+  teacher marks a child ABSENT today, every guardian of that child who is
+  not blocked receives one message — in the app, and on WhatsApp only if
+  the family said yes and the school connected a provider.
+- The message: the child's name, the date, the school's phone number and
+  "answer in the app if you know the reason". Nothing else.
+- Dedupe: saving the list again, or two teachers saving at once, never
+  doubles a message. If the teacher corrects ABSENT to present or late the
+  same day, the guardians who were told get one correction.
+- The attendance screen shows how many families were told and how many
+  could not be reached — without phone numbers — and has "Try again" for
+  the failed ones.
+- Settings (school administrator): a switch for the whole feature (in-app is
+  on at first) and one for WhatsApp (off), plus the message templates in
+  Arabic and English with {{studentName}}, {{date}} and {{schoolPhone}}.
+
 ### 4.1 Dashboard (لوحة التحكم)
 
 - Purpose: the landing screen with key statistics for the active school.

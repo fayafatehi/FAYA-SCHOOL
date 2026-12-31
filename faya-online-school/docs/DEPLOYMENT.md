@@ -271,6 +271,21 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`. No role script is
    needed (no new role or permission). The SQLite file was tested on a database built from 8b2949a; the
    PostgreSQL statements equal Prisma's own diff output but were NOT run against a live PostgreSQL server.
+   K3 (message review) adds the MessageReviewLog table and the ConcernReport.aboutMessageId column: on an
+   existing database run, after a backup,
+   `npx prisma db execute --file prisma/changes/2026-12-31-message-review.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-31-message-review.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`, then
+   `npx tsx prisma/changes/2026-12-31-message-review-permission.ts` (adds the messages:review permission and
+   links it to SCHOOL_ADMIN and PRINCIPAL; safe to run twice). The SQLite file was tested on a database built
+   from 8b2949a; the PostgreSQL statements equal Prisma's diff output but were NOT run against a live server.
+   K4 (absence messages) adds the AbsenceNotice table: on an existing database run, after a backup,
+   `npx prisma db execute --file prisma/changes/2026-12-31-absence-notices.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2026-12-31-absence-notices.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`. No role script is needed.
+   The switches and templates live in Setting rows (absence.enabled, absence.whatsapp, absence.titleEn/titleAr/
+   bodyEn/bodyAr) and default to in-app on, WhatsApp off. The SQLite file was tested on a database built from
+   8b2949a; the PostgreSQL statements equal Prisma's diff output but were NOT run against a live server.
    The S5 repair adds three columns to Invoice (a discounted invoice's approval reason and
    who decided it and when): on an existing database run
    `npx prisma db execute --file prisma/changes/2026-12-29-invoice-approval.sqlite.sql --schema prisma/schema.prisma`

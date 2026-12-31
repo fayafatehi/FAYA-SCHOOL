@@ -42,6 +42,16 @@ export function ConcernForm() {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<{ referenceNo: number } | null>(null)
+  // K3: the form can be opened with a reported message attached
+  // (?message=<id>) — the id travels with the POST, and the officer sees that
+  // one message's text and sender.
+  const [messageId, setMessageId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const m = params.get("message")
+    if (m) setMessageId(m)
+  }, [])
 
   const loadMine = useCallback(async () => {
     try {
@@ -87,6 +97,7 @@ export function ConcernForm() {
           studentId: aboutKind === "CHILD" ? studentId : undefined,
           aboutText: aboutKind === "OTHER" ? aboutText : undefined,
           aboutOfficer: aboutOfficer || undefined,
+          messageId: messageId ?? undefined,
           body: body.trim(),
         }),
       })
@@ -138,6 +149,11 @@ export function ConcernForm() {
             )}
           </div>
           <p className="text-muted-foreground text-sm">{c.formHint}</p>
+          {messageId && (
+            <p className="rounded-lg border px-3 py-2 text-sm" data-testid="concern-attached-message">
+              {c.attachedMessage}
+            </p>
+          )}
 
           {sent && (
             <div className="rounded-lg border bg-card px-4 py-3" data-testid="concern-sent">

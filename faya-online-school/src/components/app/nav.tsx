@@ -31,7 +31,7 @@ const NAV_ICONS = {
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "consentsList" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
+  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "consentsList" | "messagesReview" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
     | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
   /** One permission, or several of which ANY one is enough (R5: same rule as the page gate). */
@@ -76,6 +76,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/library", labelKey: "library", icon: NAV_ICONS.library, permission: "library:read" },
       { href: "/admin/transport", labelKey: "transport", icon: NAV_ICONS.transport, permission: "transport:read" },
       { href: "/admin/concerns", labelKey: "concerns", icon: HeartHandshake, permission: "concerns:manage" },
+      { href: "/admin/messages", labelKey: "messagesReview", icon: ScrollText, permission: "messages:review" },
       { href: "/admin/hr", labelKey: "hr", icon: UsersRound, permission: "hr:read" },
       { href: "/admin/sessions", labelKey: "sessions", icon: NAV_ICONS.live, permission: "live:read" },
       { href: "/admin/integrations", labelKey: "integrations", icon: PlugZap, permission: "notify:read" },

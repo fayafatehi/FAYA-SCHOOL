@@ -2,6 +2,7 @@ import { db } from "@/lib/prisma"
 import { getFreshSession } from "@/lib/auth/fresh-session"
 import { hasPermission } from "@/lib/rbac"
 import { welfareSetting } from "@/lib/concern-settings"
+import { absenceSettings } from "@/lib/absence-settings"
 import { SettingsClient } from "@/components/app/settings-client"
 import { ForbiddenScreen } from "@/components/app/forbidden"
 
@@ -13,10 +14,11 @@ export default async function SettingsPage() {
   const school = await db.school.findFirst()
   if (!school) return <ForbiddenScreen />
 
-  const [activeYear, activeTerm, workPhone] = await Promise.all([
+  const [activeYear, activeTerm, workPhone, absence] = await Promise.all([
     db.academicYear.findFirst({ where: { isActive: true } }),
     db.term.findFirst({ where: { isActive: true } }),
     welfareSetting(db),
+    absenceSettings(db),
   ])
 
   // The naming selects need the active WELFARE_OFFICER holders.
@@ -28,6 +30,7 @@ export default async function SettingsPage() {
 
   return (
     <SettingsClient
+      absence={absence}
       welfare={{
         officerUserId: school.welfareOfficerUserId,
         backupUserId: school.welfareBackupUserId,
