@@ -18,6 +18,19 @@ import { SignaturePad } from "@/components/app/signature-pad"
 // exactly like the GPS tracker. No school account is needed on the bus.
 
 const LS_KEY = "faya.driver.deviceKey"
+// K5.10: records that could not be sent stay on the tablet until they go
+// through — never lost with the signal.
+const LS_QUEUE = "faya.driver.pendingRecords"
+
+interface PendingRecord {
+  studentId: string
+  studentName: string
+  direction: "PICKUP" | "DROPOFF"
+  signedByName: string
+  stopName: string | null
+  signatureData: string
+  failedAt: string
+}
 
 interface DeviceManifest {
   vehicle: { plateNo: string; model: string | null; driverName: string | null; driverPhone: string | null }
@@ -50,12 +63,65 @@ export function DriverConsole() {
   const [guardianName, setGuardianName] = useState("")
   const [signatureData, setSignatureData] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState<PendingRecord[]>([])
 
   useEffect(() => {
     const stored = window.localStorage.getItem(LS_KEY)
     if (stored) setDeviceKey(stored)
+    try {
+      setPending(JSON.parse(window.localStorage.getItem(LS_QUEUE) ?? "[]") as PendingRecord[])
+    } catch {
+      setPending([])
+    }
     setReady(true)
   }, [])
+
+  const persistQueue = (rows: PendingRecord[]) => {
+    setPending(rows)
+    window.localStorage.setItem(LS_QUEUE, JSON.stringify(rows))
+  }
+
+  const enqueue = (row: PendingRecord) => persistQueue([...pending, row])
+
+  // Resend: everything waiting goes through again; whatever still fails
+  // stays in the queue.
+  const resendPending = useCallback(async () => {
+    if (!deviceKey || pending.length === 0) return
+    const remaining: PendingRecord[] = []
+    for (const row of pending) {
+      try {
+        const res = await fetch("/api/v1/transport/sign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            driverKey: deviceKey,
+            studentId: row.studentId,
+            direction: row.direction,
+            signedByName: row.signedByName,
+            stopName: row.stopName ?? undefined,
+            signatureData: row.signatureData,
+          }),
+        })
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json?.ok) remaining.push(row)
+      } catch {
+        remaining.push(row)
+      }
+    }
+    persistQueue(remaining)
+    if (pending.length > remaining.length) {
+      toast.success(`${pending.length - remaining.length} sent`)
+      const m = await devicePost<DeviceManifest>("/api/v1/transport/device/manifest", { deviceKey }).catch(() => null)
+      if (m) setManifest(m)
+    }
+  }, [pending, deviceKey])
+
+  // Auto-resend when the console comes back online.
+  useEffect(() => {
+    const onOnline = () => void resendPending()
+    window.addEventListener("online", onOnline)
+    return () => window.removeEventListener("online", onOnline)
+  }, [resendPending])
 
   const fetchManifest = useCallback(async (key: string) => {
     setBusy(true)
@@ -120,7 +186,24 @@ export function DriverConsole() {
       setSigning(null)
       await fetchManifest(deviceKey)
     } catch (e) {
-      setError((e as Error).message)
+      // K5.10: no signal is not data loss — the record stays on the tablet
+      // and goes out when the connection returns.
+      const message = (e as Error).message
+      if (message === "Failed to fetch" || !navigator.onLine) {
+        enqueue({
+          studentId: signing.studentId,
+          studentName: signing.studentName,
+          direction: signing.direction,
+          signedByName: guardianName.trim(),
+          stopName: signing.stopName,
+          signatureData: signatureData,
+          failedAt: new Date().toISOString(),
+        })
+        toast.success(dp.queuedToast)
+        setSigning(null)
+      } else {
+        setError(message)
+      }
     } finally {
       setSaving(false)
     }
@@ -167,6 +250,11 @@ export function DriverConsole() {
 
   return (
     <div className="space-y-5" data-testid="driver-console">
+      {pending.length > 0 && (
+        <p className="text-warning rounded-lg border border-warning/50 bg-warning-soft px-3 py-2 text-sm" data-testid="driver-pending">
+          {dp.pendingNote.replace("{n}", String(pending.length))}
+        </p>
+      )}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
           <div className="min-w-0">
@@ -178,6 +266,11 @@ export function DriverConsole() {
             {m?.vehicle.driverName && <p className="text-muted-foreground text-xs">{dp.driverLabel}: {m.vehicle.driverName}</p>}
           </div>
           <div className="flex gap-1.5">
+            {pending.length > 0 && (
+              <Button size="sm" variant="secondary" onClick={() => void resendPending()} data-testid="driver-resend" disabled={busy}>
+                {dp.resend} ({pending.length})
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => deviceKey && void fetchManifest(deviceKey)} disabled={busy} data-testid="driver-refresh">
               <RefreshCw className="size-4" />
               {dp.refresh}

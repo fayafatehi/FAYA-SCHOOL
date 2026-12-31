@@ -227,16 +227,29 @@ function VehiclesTab({
     })
   }
 
-  // FUT-10: issue (or rotate) the vehicle's device key — shown once, for the
-  // GPS tracker and the driver console (/driver on the bus tablet).
+  // K5: issue (or rotate) a key — shown once, for the GPS tracker (device
+  // key) and the driver console (/driver on the bus tablet, driver key).
+  // Rotating replaces the old key AT ONCE: the user is asked first, with the
+  // warning that the bus stops reporting until the new key is entered.
   const [issuedKey, setIssuedKey] = useState<{ plateNo: string; deviceKey: string } | null>(null)
-  const issueKey = async (v: VehicleItem) => {
-    try {
-      const res = await apiRequest<{ plateNo: string; deviceKey: string }>(`/api/v1/transport/vehicles/${v.id}/device-key`, { method: "POST" })
-      setIssuedKey(res)
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
+  const issueKey = (v: VehicleItem, kind: "GPS" | "DRIVER") => {
+    confirm.confirm({
+      title: kind === "GPS" ? tr.deviceKeyConfirmTitle : tr.driverKeyConfirmTitle,
+      description: tr.deviceKeyConfirmBody.replace("{plate}", v.plateNo),
+      onConfirm: async () => {
+        try {
+          if (kind === "GPS") {
+            const res = await apiRequest<{ plateNo: string; deviceKey: string }>(`/api/v1/transport/vehicles/${v.id}/device-key`, { method: "POST" })
+            setIssuedKey(res)
+          } else {
+            const res = await apiRequest<{ plateNo: string; driverKey: string }>(`/api/v1/transport/vehicles/${v.id}/driver-key`, { method: "POST" })
+            setIssuedKey({ plateNo: res.plateNo, deviceKey: res.driverKey })
+          }
+        } catch (e) {
+          toast.error((e as Error).message)
+        }
+      },
+    })
   }
 
   return (
@@ -268,7 +281,8 @@ function VehiclesTab({
                 </div>
                 {canManage && (
                   <div className="flex gap-1">
-                    <Button size="sm" variant="outline" onClick={() => void issueKey(v)} data-testid={`device-key-${v.plateNo}`}>{tr.deviceKeyButton}</Button>
+                    <Button size="sm" variant="outline" onClick={() => issueKey(v, "GPS")} data-testid={`device-key-${v.plateNo}`}>{tr.deviceKeyButton}</Button>
+                    <Button size="sm" variant="outline" onClick={() => issueKey(v, "DRIVER")} data-testid={`driver-key-${v.plateNo}`}>{tr.driverKeyButton}</Button>
                     <Button size="sm" variant="outline" onClick={() => openEdit(v)}>{t.common.edit}</Button>
                     <Button size="sm" variant="destructive" onClick={() => remove(v)}>{t.common.delete}</Button>
                   </div>

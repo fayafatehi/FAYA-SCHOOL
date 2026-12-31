@@ -21,6 +21,12 @@ export interface LiveVehicle {
   speedKmh: number | null
   headingDeg: number | null
   recordedAt: string | null
+  // K5: family answers only — a trip flag, the nearest stop name (when the
+  // stops carry positions) and the "not on a trip now" note.
+  trip?: string | null
+  onTrip?: boolean
+  tripNote?: string | null
+  nearestStop?: string | null
 }
 
 const FRESHNESS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "warning" | "outline"> = {
@@ -65,7 +71,23 @@ export function LivePositionsList({ payload }: { payload: { vehicles: LiveVehicl
             {v.driverName && <span>{v.driverName}</span>}
             {v.stops && v.stops.length > 0 && <span>{v.driverName ? " · " : ""}{tl.stops}: {v.stops.join(", ")}</span>}
           </div>
-          {v.recordedAt ? (
+          {v.onTrip === false ? (
+            <p className="text-muted-foreground mt-1 text-xs" data-testid="transport-not-on-trip">
+              {v.tripNote ?? tl.notOnTrip}
+            </p>
+          ) : v.nearestStop ? (
+            <div className="mt-1 text-xs">
+              <span className="text-foreground font-medium">{v.nearestStop}</span>
+              {v.speedKmh !== null && (
+                <span className="text-muted-foreground" dir="ltr">
+                  {" · "}{v.speedKmh.toFixed(0)} km/h
+                </span>
+              )}
+              <span className="text-muted-foreground">
+                {" · "}{tl.lastSeen}: {new Date(v.recordedAt!).toLocaleTimeString()}
+              </span>
+            </div>
+          ) : v.recordedAt ? (
             <div className="mt-1 text-xs">
               <span dir="ltr" className="font-mono">
                 {v.lat?.toFixed(5)}, {v.lng?.toFixed(5)}
