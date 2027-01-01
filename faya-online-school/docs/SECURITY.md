@@ -320,6 +320,18 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- M5 (2027-01-01, branch `feat/m5-closing`): the daily closing. finance:manage closes
+  the day, and confirming (or sending it back) needs finance:approve from ANOTHER
+  person — the closer is refused whatever their role is, and the accountant holds no
+  finance:approve. The claim of the day's money happens in ONE Serializable
+  transaction with a conditional claim (closingId still null in the where), so no
+  payment is counted twice and none is skipped, even when somebody pays at the same
+  second. The counted numbers come from the screen, the expected sums and the
+  differences are worked out by the server; a difference is refused without a reason.
+  A confirmed closing never changes; a sent-back closing keeps the same payments and
+  its old counts go to the log as amounts. The whole surface is finance-staff only —
+  families and teachers never see any of it, and the CSV export needs finance:export.
+
 - M4 (2027-01-01, branch `feat/m4-instalments`): instalments. Only staff with
   finance:manage split an invoice or a whole fee generation, and a plan can be
   replaced only while the invoice is open — the reason is required and the

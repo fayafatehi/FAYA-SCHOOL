@@ -2,6 +2,23 @@
 
 ## [Unreleased] — Fix list
 
+- **M5 — the daily closing (branch `feat/m5-closing`, on `feat/m4-instalments`, 2027-01-01):**
+  a new "Daily closing" tab in Finance (finance staff only — families and teachers never
+  see it): the person counts the money first (cash, the bank, card, online and each
+  wallet), saves, and the server answers with the expected sums per channel and the
+  differences, worked out in ONE Serializable transaction that claims every payment and
+  every refund marked as paid that is in NO closing yet, up to this moment — nothing
+  lands in two closings and nothing falls between two, also when somebody pays at the
+  same second; the very first closing starts at the beginning of today in the school's
+  time zone and the screen says once how many older payments stay without a closing;
+  a difference needs a reason; finance:approve confirms or sends back with a reason —
+  never the person who closed it; a sent-back closing takes new counts on the same
+  payments (the old counts stay in the log as amounts); a confirmed closing never
+  changes; a printed page with two signature lines and a CSV export through
+  finance:export; the closing counts the families' payments and refunds only — not
+  expenses and not the change money in the box (SCHEMA CHANGE: Closing + ClosingLine,
+  Payment.closingId + Refund.closingId, no backfill).
+
 - **M4 — instalments with their own due dates (branch `feat/m4-instalments`, on `feat/m3-credit-notes`, 2027-01-01):**
   a plan holds 2–12 parts summing exactly to the invoice's total (whole numbers, the
   last takes the rest, dates go up; SCHEMA CHANGE: new Instalment table); what is

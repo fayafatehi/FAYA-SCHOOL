@@ -56,6 +56,7 @@ model School {
   feeTypes           FeeType[]
   invoices           Invoice[]
   creditNotes        CreditNote[]
+  closings           Closing[]
   expenses           Expense[]
   announcements      Announcement[]
   events             Event[]
@@ -164,6 +165,8 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   invoicesDecided     Invoice[]              @relation("InvoiceDecider")
   creditNotesRequested CreditNote[]          @relation("CreditNoteRequester")
   creditNotesDecided  CreditNote[]           @relation("CreditNoteDecider")
+  closingsClosed      Closing[]              @relation("ClosingCloser")
+  closingsConfirmed   Closing[]              @relation("ClosingConfirmer")
   deliveries          NotificationDelivery[]
   badgeAwards         StudentBadge[]         @relation("BadgeAwards")
   badgeRevocations    StudentBadge[]         @relation("BadgeRevocations")
@@ -1188,9 +1191,14 @@ model Payment {
   paidAt       DateTime @default(now())
   receivedById String?
   note         String?
+  // M5: the daily closing that counted this payment (null until then).
+  closingId    String?
 
   invoice Invoice  @relation(fields: [invoiceId], references: [id])
   refunds Refund[]
+  closing Closing? @relation(fields: [closingId], references: [id])
+
+  @@index([closingId])
 
   @@index([invoiceId])
   @@index([paidAt])
@@ -1486,16 +1494,21 @@ model Refund {
   method        String?
   walletName    String?
   reference     String?
+  // M5: the daily closing that counted this paid-back refund (null until
+  // then; only refunds marked as PAID are ever counted).
+  closingId     String?
   createdAt     DateTime  @default(now())
 
   school     School   @relation(fields: [schoolId], references: [id])
   payment    Payment  @relation(fields: [paymentId], references: [id])
   paidBy     User?    @relation("RefundPayer", fields: [paidById], references: [id])
+  closing    Closing? @relation(fields: [closingId], references: [id])
   requested  User?    @relation("RefundRequester", fields: [requestedById], references: [id])
   decided    User?    @relation("RefundDecider", fields: [decidedById], references: [id])
 
   @@index([schoolId])
   @@index([status])
+  @@index([closingId])
 }
 
 // M3: a credit note takes an invoice (or part of it) back. finance:manage
@@ -1538,6 +1551,60 @@ model Instalment {
 
   @@unique([invoiceId, number])
   @@index([invoiceId])
+}
+
+// M5: the daily closing. finance:manage counts the day's money and closes;
+// somebody else with finance:approve confirms or sends it back with a
+// reason. A closing takes every payment and every refund marked as paid
+// that is in NO closing yet, up to this moment, in one Serializable
+// transaction — nothing lands in two closings and nothing falls between
+// two. The very first closing starts at the beginning of today in the
+// school's time zone; older payments stay without a closing. A confirmed
+// closing never changes.
+model Closing {
+  id            String    @id @default(cuid())
+  schoolId      String
+  closingNo     String    @unique
+  from          DateTime
+  to            DateTime
+  status        String    @default("OPEN") // OPEN | SENT_BACK | CONFIRMED
+  closedById    String?
+  confirmedById String?
+  confirmedAt   DateTime?
+  // The difference's reason (required when a line's counted ≠ expected) or
+  // the send-back reason — both live here, on the closing.
+  note          String?
+  createdAt     DateTime  @default(now())
+
+  school      School        @relation(fields: [schoolId], references: [id])
+  closedBy    User?         @relation("ClosingCloser", fields: [closedById], references: [id])
+  confirmedBy User?         @relation("ClosingConfirmer", fields: [confirmedById], references: [id])
+  lines       ClosingLine[]
+  payments    Payment[]
+  refunds     Refund[]
+
+  @@index([schoolId])
+  @@index([status])
+}
+
+// One line per method + wallet of a closing: what was received, what was
+// given back, what the server expects in the drawer, what the person
+// counted, and the difference (worked out by the server, never sent).
+model ClosingLine {
+  id            String  @id @default(cuid())
+  closingId     String
+  method        String
+  walletName    String?
+  countPayments Int     @default(0)
+  received      Float   @default(0)
+  givenBack     Float   @default(0)
+  expected      Float   @default(0)
+  counted       Float?
+  difference    Float?
+
+  closing Closing @relation(fields: [closingId], references: [id], onDelete: Cascade)
+
+  @@index([closingId])
 }
 
 // -----------------------------------------------------------------------------

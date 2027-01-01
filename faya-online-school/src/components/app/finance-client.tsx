@@ -893,6 +893,7 @@ export function FinanceClient({
         <TabsList>
           <TabsTrigger value="invoices">{f.invoices}</TabsTrigger>
           {canApprove && <TabsTrigger value="approvals">{e.tabApprovals}</TabsTrigger>}
+          {canManage && <TabsTrigger value="closings">{e.tabClosings}</TabsTrigger>}
           <TabsTrigger value="fees">{f.fees}</TabsTrigger>
           <TabsTrigger value="expenses">{f.expenses}</TabsTrigger>
           <TabsTrigger value="structures">{e.tabStructures}</TabsTrigger>
@@ -1342,6 +1343,8 @@ export function FinanceClient({
           </Card>
         </TabsContent>
 
+        {/* --------------------------- M5: the daily closing (finance only) */}
+        {canManage && <ClosingsTab wallets={wallets} canApprove={canApprove} onSaved={loadAll} />}
         {/* ----------------------------------------------- refunds */}
         <TabsContent value="refunds" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -2118,4 +2121,330 @@ export function FinanceClient({
       {confirmDialog}
     </div>
   )
+}
+
+// ---------------------------------------------------------------------------
+// M5: the daily closing. The person counts first; the server claims the
+// money and works out the expected sums and the differences. Counts
+// families' payments and refunds only — not expenses, not the change money
+// in the box.
+// ---------------------------------------------------------------------------
+
+interface ClosingLineView {
+  id: string
+  method: string
+  walletName: string | null
+  countPayments: number
+  received: number
+  givenBack: number
+  expected: number
+  counted: number | null
+  difference: number | null
+}
+
+interface ClosingView {
+  id: string
+  closingNo: string
+  from: string
+  to: string
+  status: string
+  note: string | null
+  closedBy: string | null
+  confirmedBy: string | null
+  confirmedAt: string | null
+  lines: ClosingLineView[]
+}
+
+function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]; canApprove: boolean; onSaved: () => void }) {
+  const t = useT()
+  const e = t.financeExtra
+  const f = t.finance
+  const { locale } = useLocale()
+  const { confirm, confirmDialog } = useConfirm()
+  const [items, setItems] = useState<ClosingView[]>([])
+  const [older, setOlder] = useState<{ payments: number; received: number; refunds: number; givenBack: number } | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [result, setResult] = useState<{ closingNo: string; lines: ClosingLineView[] } | null>(null)
+  // The counted numbers per channel: cash, bank, card, online and each wallet.
+  const [counted, setCounted] = useState<Record<string, string>>({})
+  const [note, setNote] = useState("")
+  const [recountId, setRecountId] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await apiRequest<{ items: ClosingView[]; older: { payments: number; received: number; refunds: number; givenBack: number } }>("/api/v1/finance/closings")
+      setItems(data.items)
+      setOlder(data.older)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setLoading(false)
+    }
+  }, [t.common.errorGeneric])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const channels: { key: string; label: string; method: string; walletName?: string }[] = [
+    { key: "CASH", label: f.cash, method: "CASH" },
+    { key: "BANK_TRANSFER", label: f.bankTransfer, method: "BANK_TRANSFER" },
+    { key: "CARD", label: f.card, method: "CARD" },
+    { key: "ONLINE", label: f.online, method: "ONLINE" },
+    ...wallets.filter((w) => w.active).map((w) => ({ key: `WALLET:${w.name}`, label: `${f.wallet}: ${locale === "ar" ? w.nameAr : w.name}`, method: "WALLET", walletName: w.name })),
+  ]
+
+  async function submitClosing(recountOf?: string) {
+    const countedList = Object.entries(counted)
+      .filter(([, v]) => v !== "" && Number(v) >= 0)
+      .map(([key, v]) => {
+        const ch = channels.find((c) => c.key === key)
+        return { method: ch!.method, walletName: ch!.walletName ?? "", amount: Number(v) }
+      })
+    setSaving(true)
+    try {
+      if (recountOf) {
+        await apiRequest(`/api/v1/finance/closings/${recountOf}`, { method: "POST", body: JSON.stringify({ counted: countedList, note: note.trim() }) })
+        toast.success(e.splitDone)
+      } else {
+        const res = await apiRequest<{ closingNo: string; lines: ClosingLineView[] }>("/api/v1/finance/closings", {
+          method: "POST",
+          body: JSON.stringify({ counted: countedList, note: note.trim() }),
+        })
+        setResult({ closingNo: res.closingNo, lines: res.lines })
+        toast.success(e.closingDone)
+      }
+      setCounted({})
+      setNote("")
+      setRecountId(null)
+      load()
+      onSaved()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function decide(closing: ClosingView, action: "CONFIRM" | "SEND_BACK") {
+    if (action === "SEND_BACK") {
+      confirm({
+        title: e.sendBack,
+        description: closing.closingNo,
+        onConfirm: async () => {
+          // The reason comes from the prompt below (sendReason state).
+          await sendBack(closing, sendReason)
+        },
+      })
+    } else {
+      void doDecide(closing, "CONFIRM")
+    }
+  }
+
+  const [sendReason, setSendReason] = useState("")
+
+  async function doDecide(closing: ClosingView, action: "CONFIRM" | "SEND_BACK", reason?: string) {
+    setSaving(true)
+    try {
+      await apiRequest(`/api/v1/finance/closings/${closing.id}`, { method: "PATCH", body: JSON.stringify({ action, reason }) })
+      toast.success(e.saved)
+      setSendReason("")
+      load()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function sendBack(closing: ClosingView, reason: string) {
+    if (reason.trim().length < 3) {
+      toast.error(e.sendBackNeedsReason)
+      return
+    }
+    await doDecide(closing, "SEND_BACK", reason.trim())
+  }
+
+  const statusVariant = (st: string): "success" | "warning" | "info" => (st === "CONFIRMED" ? "success" : st === "SENT_BACK" ? "warning" : "info")
+
+  return (
+    <TabsContent value="closings" className="space-y-3">
+      {/* The once-only note about money from before the very first closing. */}
+      {older && older.payments > 0 && (
+        <p className="rounded-md border bg-muted/30 p-3 text-sm">
+          {e.olderMoney}: {older.payments} ({formatMoney(older.received, locale)}), {e.olderRefunds}: {older.refunds} ({formatMoney(older.givenBack, locale)})
+        </p>
+      )}
+      <p className="text-muted-foreground text-xs">{e.closingScopeNote}</p>
+
+      {/* The count form — the expected sums appear only in the server's
+          answer, after the counted numbers are in. */}
+      <Card className="py-0" data-testid="closing-form">
+        <CardContent className="py-3">
+          <div className="grid gap-2 sm:grid-cols-3">
+            {channels.map((ch) => (
+              <div key={ch.key} className="space-y-1">
+                <Label className="text-xs">{ch.label}</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  dir="ltr"
+                  value={counted[ch.key] ?? ""}
+                  onChange={(ev) => setCounted({ ...counted, [ch.key]: ev.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 space-y-1.5">
+            <Label className="text-xs">{e.closingNote}</Label>
+            <Input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder={e.closingNoteHint} />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button onClick={() => submitClosing(recountId ?? undefined)} disabled={saving}>
+              {recountId ? e.recountApply : e.closeTheDay}
+            </Button>
+            {recountId && (
+              <Button variant="outline" onClick={() => { setRecountId(null); setCounted({}); setNote("") }}>
+                {t.common.cancel}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* The server's answer for the newest closing. */}
+      {result && (
+        <Card className="py-0">
+          <CardHeader>
+            <CardTitle className="text-base">{e.closingResult}: {result.closingNo}</CardTitle>
+          </CardHeader>
+          <CardContent className="py-0">
+            <ClosingLinesTable lines={result.lines} />
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="py-0">
+        <CardContent className="py-0">
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-sm font-medium">{e.tabClosings}</span>
+            {/* A file download, not a page navigation — eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <Button asChild variant="ghost" size="sm">
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/api/v1/finance/closings?format=csv">CSV</a>
+            </Button>
+          </div>
+          {loading ? (
+            <p className="text-muted-foreground px-3 pb-3 text-sm">…</p>
+          ) : items.length === 0 ? (
+            <p className="text-muted-foreground px-3 pb-3 text-sm">{t.common.noResults}</p>
+          ) : (
+            <div className="space-y-3 px-3 pb-3">
+              {items.map((c) => (
+                <div key={c.id} className="rounded-lg border p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs" dir="ltr">{c.closingNo}</span>
+                      <div className="text-muted-foreground text-xs">
+                        {formatDateTime(c.from, locale)} → {formatDateTime(c.to, locale)}
+                        {c.closedBy ? ` · ${c.closedBy}` : ""}
+                        {c.confirmedBy ? ` · ${e.confirmedBy}: ${c.confirmedBy}` : ""}
+                      </div>
+                      {c.note && <div className="text-muted-foreground mt-0.5 max-w-80 truncate text-xs" title={c.note}>{c.note}</div>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant={statusVariant(c.status)}>{c.status}</Badge>
+                      {c.status !== "CONFIRMED" && (
+                        <Button asChild variant="ghost" size="sm">
+                          <a href={`/admin/print/closing/${c.id}`}>
+                            <Printer className="size-3.5" /> {t.printDocs.print}
+                          </a>
+                        </Button>
+                      )}
+                      {canApprove && c.status === "OPEN" && c.closedBy !== null && (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => decide(c, "CONFIRM")}>
+                            <Check className="size-3.5" /> {e.confirmClosing}
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => decide(c, "SEND_BACK")}>
+                            <X className="size-3.5" /> {e.sendBack}
+                          </Button>
+                        </>
+                      )}
+                      {canApprove && c.status === "SENT_BACK" && c.confirmedBy === null && (
+                        <Button size="sm" variant="outline" onClick={() => decide(c, "CONFIRM")}>
+                          <Check className="size-3.5" /> {e.confirmClosing}
+                        </Button>
+                      )}
+                      {c.status === "SENT_BACK" && (
+                        <Button size="sm" variant="outline" onClick={() => { setRecountId(c.id); setCounted({}); window.scrollTo({ top: 0, behavior: "smooth" }) }}>
+                          <Banknote className="size-3.5" /> {e.recount}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <ClosingLinesTable lines={c.lines} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      {confirmDialog}
+    </TabsContent>
+  )
+}
+
+function ClosingLinesTable({ lines }: { lines: ClosingLineView[] }) {
+  const { locale } = useLocale()
+  const t = useT()
+  const f = t.finance
+  return (
+    <table className="w-full text-xs">
+      <thead>
+        <tr className="border-b">
+          <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{f.paymentMethod}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-start font-medium">{t.finance.paymentRecorded}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-end font-medium">{e2(t).receivedCol}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-end font-medium">{e2(t).givenBackCol}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-end font-medium">{e2(t).expected}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-end font-medium">{e2(t).counted}</th>
+          <th className="text-muted-foreground px-2 py-1.5 text-end font-medium">{e2(t).difference}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((l) => (
+          <tr key={l.id + l.method + (l.walletName ?? "")} className="border-b last:border-0">
+            <td className="px-2 py-1.5">{f.cash === "" ? "" : methodLabelOf(l.method, l.walletName, locale)}</td>
+            <td className="px-2 py-1.5">{l.countPayments}</td>
+            <td className="px-2 py-1.5 text-end" dir="ltr">{formatMoney(l.received, locale)}</td>
+            <td className="px-2 py-1.5 text-end" dir="ltr">{formatMoney(l.givenBack, locale)}</td>
+            <td className="px-2 py-1.5 text-end" dir="ltr">{formatMoney(l.expected, locale)}</td>
+            <td className="px-2 py-1.5 text-end" dir="ltr">{l.counted === null ? "—" : formatMoney(l.counted, locale)}</td>
+            <td className={`px-2 py-1.5 text-end ${l.difference !== null && l.difference !== 0 ? "font-semibold text-destructive" : ""}`} dir="ltr">
+              {l.difference === null ? "—" : formatMoney(l.difference, locale)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function methodLabelOf(method: string, walletName: string | null, locale: string): string {
+  if (method === "WALLET") return `${locale === "ar" ? "محفظة" : "Wallet"}: ${walletName ?? ""}`
+  if (method === "CASH") return locale === "ar" ? "نقداً" : "Cash"
+  if (method === "BANK_TRANSFER") return locale === "ar" ? "حوالة بنكية" : "Bank transfer"
+  if (method === "CARD") return locale === "ar" ? "بطاقة" : "Card"
+  if (method === "ONLINE") return locale === "ar" ? "دفع إلكتروني" : "Online"
+  return method
+}
+
+function e2(t: ReturnType<typeof useT>) {
+  return t.financeExtra
 }

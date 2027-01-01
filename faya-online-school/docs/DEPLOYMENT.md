@@ -350,6 +350,14 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    Run it AFTER the credit-notes file. No backfill: no invoice had a plan before this
    change. What is PAID of a part is never stored — it is worked out from the
    invoice's numbers by src/lib/instalments.ts.
+   M5 (the daily closing) adds the Closing + ClosingLine tables and Payment.closingId +
+   Refund.closingId: on an existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-01-daily-closing.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-01-daily-closing.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Run it AFTER the instalments file. No backfill: money made BEFORE this change stays
+   without a closing, and the closing screen says once how many payments and paid-back
+   refunds that is and what they add up to.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

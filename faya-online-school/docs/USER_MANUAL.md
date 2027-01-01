@@ -445,6 +445,21 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   who paid it, when and by which channel — and the family owes that amount again unless a
   credit note first took it off (the refund form and the approval say so in plain words).
   The family sees and prints its approved credit notes from the portal.
+- **Daily closing (جرد اليوم):** the Finance screen carries a **Daily closing** tab for the
+  finance office (families and teachers never see it). The person counts the money first —
+  the form asks for the counted cash, the bank, the card, online and each wallet — saves,
+  and the server then answers with the expected sums per channel and the differences. A
+  difference needs a reason. Somebody else with the approval right confirms the closing or
+  sends it back with a reason; a sent-back closing takes new counts on the same payments.
+  A confirmed closing never changes. A printable page with two signature lines and a CSV
+  export are there for the office. The closing counts the families' payments and refunds
+  only — not expenses, and not the change money in the box.
+  **A payment typed with a wrong amount** is never deleted: correct it with a refund, and
+  the next closing counts both. Example: the tuition of 500 is recorded as 5000 by mistake.
+  Ask a refund of 4500 against that receipt (approved and marked as paid), so the family's
+  invoice shows the right 500 again. The day's closing then shows received 5000 and given
+  back 4500 on the cash line — expected 500 — and the next closing carries the refund too,
+  so the drawer and the app agree.
 - **Instalments (الأقساط):** an open invoice can be paid in 2–12 parts, each with its own
   due date. Use **Split into instalments** on the Finance screen for one invoice, or the
   instalments card on the Fee structures tab for a whole fee generation (the same parts and
