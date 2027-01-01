@@ -1,6 +1,7 @@
 // Parent view of a child's finance: invoices + payments (student-scoped via the
 // invoice relation). Admins must use the admin finance pages.
 import { db } from "@/lib/prisma"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { getParentChildren, isChildOfParent } from "@/lib/portal"
 
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
         // S5: a DRAFT invoice waits for approval — the family never sees one.
         where: { studentId: child.studentId, status: { notIn: ["DRAFT"] } },
         orderBy: { issueDate: "desc" },
-        select: { id: true, invoiceNo: true, issueDate: true, dueDate: true, total: true, paid: true, status: true },
+        select: { id: true, invoiceNo: true, issueDate: true, dueDate: true, total: true, paid: true, credited: true, refunded: true, status: true, creditNotes: { where: { status: "APPROVED" }, select: { id: true, creditNo: true, amount: true, createdAt: true } } },
       }),
       // Payments reach the student through their invoices.
       db.payment.findMany({
@@ -55,8 +56,12 @@ export async function GET(req: Request) {
         dueDate: i.dueDate,
         total: i.total,
         paid: i.paid,
-        balance: i.total - i.paid,
+        // M3: balance becomes the owed amount from the one rule; the family
+        // also sees its APPROVED credit notes.
+        credited: i.credited,
+        balance: invoiceOutstanding(i),
         status: i.status,
+        creditNotes: i.creditNotes,
       })),
       payments: payments.map((p) => ({
         id: p.id,

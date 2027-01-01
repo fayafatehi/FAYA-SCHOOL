@@ -123,6 +123,11 @@ export interface FeeInvoice {
   issueDate?: string | null
   total?: number | null
   paid?: number | null
+  /** M3: the server sends the owed amount from the one rule. */
+  balance?: number | null
+  credited?: number | null
+  /** M3: the family sees its APPROVED credit notes. */
+  creditNotes?: { id: string; creditNo: string; amount: number; createdAt: string }[]
   status?: string | null
 }
 

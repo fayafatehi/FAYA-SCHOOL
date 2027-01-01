@@ -13,6 +13,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { sendInApp } from "@/lib/notify"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
+import { owedOf, invoiceStatusOf } from "@/lib/invoice-money"
 
 type ConfirmOutcome =
   | { ok: true; paymentId: string; receiptNo: string; invoiceStatus: string }
@@ -44,7 +45,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           where: { id },
           include: {
             invoice: {
-              select: { id: true, invoiceNo: true, total: true, paid: true, status: true },
+              select: { id: true, invoiceNo: true, total: true, paid: true, credited: true, refunded: true, status: true },
             },
           },
         })
@@ -64,8 +65,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         if (["PAID", "CANCELLED"].includes(fresh.invoice.status)) {
           return { ok: false, code: "ALREADY_SETTLED", message: "Invoice already settled", status: 409 }
         }
-        const balance = fresh.invoice.total - fresh.invoice.paid
-        if (fresh.amount > balance + 0.001) {
+        // M3: what the family owes follows the ONE rule (credit notes and
+        // money given back join the arithmetic).
+        const owed = owedOf(fresh.invoice)
+        if (fresh.amount > owed + 0.001) {
           return { ok: false, code: "OVER_PAYMENT", message: "Payment exceeds remaining balance", status: 422 }
         }
 
@@ -87,8 +90,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         })
 
         const newPaid = fresh.invoice.paid + fresh.amount
-        const invoiceStatus =
-          newPaid >= fresh.invoice.total - 0.001 ? "PAID" : fresh.invoice.status === "ISSUED" ? "PARTIALLY_PAID" : fresh.invoice.status
+        const invoiceStatus = invoiceStatusOf({ ...fresh.invoice, paid: newPaid })
         // Move the invoice only if nobody has touched it since the read above.
         const moved = await tx.invoice.updateMany({
           where: { id: fresh.invoiceId, paid: fresh.invoice.paid, status: fresh.invoice.status },
@@ -97,6 +99,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         if (moved.count === 0) {
           // Thrown, not returned: the receipt created above must be undone.
           throw new RolledBack<ConfirmOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Refresh and try again.", status: 409 })
+        }
+        // M3: an invoice that just became PAID no longer needs the family's
+        // OTHER waiting payment requests — closed in the same transaction,
+        // except the one being confirmed right here.
+        if (invoiceStatus === "PAID") {
+          await tx.paymentIntent.updateMany({
+            where: { invoiceId: fresh.invoiceId, id: { not: fresh.id }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
+            data: { status: "CANCELLED" },
+          })
         }
 
         // Close the intent only if it is still awaiting confirmation; on a

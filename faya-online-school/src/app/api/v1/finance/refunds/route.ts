@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { maxRefundable } from "@/lib/finance-extras"
+import { owedOf, toGiveBackOf } from "@/lib/invoice-money"
 import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const createSchema = z.object({
@@ -38,6 +39,11 @@ export async function GET(req: Request) {
               select: {
                 id: true,
                 invoiceNo: true,
+                total: true,
+                paid: true,
+                credited: true,
+                refunded: true,
+                status: true,
                 student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } },
               },
             },
@@ -69,6 +75,12 @@ export async function GET(req: Request) {
           studentName: r.payment.invoice.student.fullName,
           studentNameAr: r.payment.invoice.student.fullNameAr,
           studentNo: r.payment.invoice.student.studentNo,
+          // M3: the invoice's numbers under the one rule — the "owes X again"
+          // warning reads owed from here.
+          invoice: {
+            owed: owedOf(r.payment.invoice),
+            toGiveBack: toGiveBackOf(r.payment.invoice),
+          },
         },
         // What can still be refunded from this payment right now.
         refundable: maxRefundable(r.payment),

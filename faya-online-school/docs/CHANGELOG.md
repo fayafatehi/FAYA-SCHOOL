@@ -2,6 +2,30 @@
 
 ## [Unreleased] — Fix list
 
+- **M3 — credit notes and one rule for what is owed (branch `feat/m3-credit-notes`, on `feat/m2-wallets`, 2027-01-01):**
+  src/lib/invoice-money.ts holds the rule (net paid, owed, to give back, status) and
+  every place that wrote "total − paid" or decided a status now goes through it —
+  POST and GET finance, finance/statements, reports/finance, online-payments/intents
+  and its confirm, portal/fees, portal/summary, reminders, the pay page, the admin
+  student page and home page, invoiceOutstanding, finance-client and parent-fees;
+  the APIs keep `paid`, `balance` becomes the owed amount and `credited`, `refunded`,
+  `toGiveBack` are new (SCHEMA CHANGE: Invoice.credited/refunded, Refund payout
+  columns, new CreditNote table — NO backfill, old paid refunds keep refunded 0);
+  finance:manage asks for a credit note, somebody else with finance:approve decides
+  (the asker and the accountant are refused), all approved notes never pass the
+  invoice's total — re-read in the same transaction with a conditional update;
+  "Cancel this invoice" asks for a note over everything not credited yet (nothing
+  paid → CANCELLED, something paid → the screen says what to give back and the
+  payout through the refunds that exist cancels it); an invoice that becomes
+  CANCELLED or PAID closes the family's waiting payment requests in the same
+  transaction and notifies them without staff notes; marking a refund PAID records
+  who paid it out, when, method, wallet and reference and adds to invoice.refunded
+  so the family owes it again ("After this refund, the family owes X again…"); a
+  fully credited invoice no longer counts as billed in fee generation; the finance
+  summary and admin home count invoiced minus credited and received minus given
+  back; the statement shows credit notes as their own lines and its totals add up;
+  a printed bilingual credit note (staff and family) with a verifiable QR code.
+
 - **M2 — payment by wallet (branch `feat/m2-wallets`, on `fix/m1-billing-year`, 2027-01-01):**
   the school keeps its own wallet list beside the bank details (Setting row
   `finance.wallets`, ships empty, stable ids, SCHEMA CHANGE: Payment.walletName +

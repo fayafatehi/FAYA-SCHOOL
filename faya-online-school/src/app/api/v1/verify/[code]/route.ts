@@ -53,6 +53,31 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
       })
     }
 
+    // M3: a credit note verifies like a receipt — minimal public fields.
+    if (parsed.kind === "CREDIT_NOTE") {
+      const note = await db.creditNote.findUnique({
+        where: { id: parsed.id },
+        select: {
+          creditNo: true,
+          amount: true,
+          createdAt: true,
+          status: true,
+          invoice: { select: { invoiceNo: true } },
+        },
+      })
+      if (!note) return NOT_VALID()
+      return ok({
+        kind: "CREDIT_NOTE",
+        doc: {
+          creditNo: note.creditNo,
+          amount: note.amount,
+          createdAt: note.createdAt,
+          status: note.status,
+          invoiceNo: note.invoice.invoiceNo,
+        },
+      })
+    }
+
     const card = await db.reportCard.findUnique({
       where: { id: parsed.id },
       select: {

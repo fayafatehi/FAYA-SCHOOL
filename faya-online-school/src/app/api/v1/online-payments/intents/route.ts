@@ -11,6 +11,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess } from "@/lib/student-access"
 import { isRealGatewayConnected } from "@/lib/finance-extras"
 import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
+import { owedOf } from "@/lib/invoice-money"
 import type { WalletConfig } from "@/lib/wallets"
 import type { SessionPayload } from "@/lib/auth/session"
 
@@ -210,7 +211,9 @@ export async function POST(req: Request) {
     }
 
     const activeIntents = invoice.paymentIntents.reduce((sum, it) => sum + it.amount, 0)
-    const remaining = invoice.total - invoice.paid - activeIntents
+    // M3: what remains follows the ONE rule (credit notes and given-back
+    // money join the arithmetic).
+    const remaining = owedOf(invoice) - activeIntents
     if (body.amount > remaining + 0.001) {
       return fail("VALIDATION_ERROR", "Payment intent exceeds the remaining due", 422, { remaining: Math.max(0, remaining) })
     }

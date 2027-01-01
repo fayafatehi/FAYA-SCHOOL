@@ -320,6 +320,24 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- M3 (2027-01-01, branch `feat/m3-credit-notes`): credit notes and the rule for what
+  is owed. One file (src/lib/invoice-money.ts) decides what an invoice owes — every
+  screen and API reads the same number, so two surfaces can never disagree about
+  money. Nobody moves money alone: finance:manage asks for a credit note, somebody
+  else with finance:approve decides (the asker is refused whatever their role is,
+  the accountant holds no finance:approve); at the decision the invoice is read
+  again in the same transaction and all APPROVED credit notes never pass the
+  invoice's total; the credited amount moves with the invoice's old values in the
+  where, so a concurrent payment or refund loses cleanly. An invoice that becomes
+  CANCELLED or PAID closes its family's waiting payment requests in the same
+  transaction — a family can never pay a cancelled invoice through a stale request.
+  Marking a refund as paid records who paid it out, when, the channel and the
+  reference (the reference never reaches a log or an error message), and the amount
+  joins invoice.refunded so the family owes it again unless a credit note took it
+  off. Old paid refunds keep refunded = 0 (no backfill), so nobody suddenly owes
+  money from before the change. Families see only APPROVED credit notes — never one
+  that waits or was refused.
+
 - M2 (2027-01-01, branch `feat/m2-wallets`): payment by wallet. The school's wallet list
   lives in the Setting row `finance.wallets` (JSON, stable id per wallet, ships empty —
   no brand names in the code) and is edited beside the bank details with finance:manage.

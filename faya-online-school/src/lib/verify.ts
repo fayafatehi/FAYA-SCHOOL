@@ -9,9 +9,9 @@ import { authSecret } from "@/lib/auth/secret"
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32 (no I/L/O/U)
 
-export type DocKind = "RECEIPT" | "REPORT"
+export type DocKind = "RECEIPT" | "REPORT" | "CREDIT_NOTE"
 
-const DOC_KINDS: readonly string[] = ["RECEIPT", "REPORT"]
+const DOC_KINDS: readonly string[] = ["RECEIPT", "REPORT", "CREDIT_NOTE"]
 
 const MAC_LENGTH = 10
 

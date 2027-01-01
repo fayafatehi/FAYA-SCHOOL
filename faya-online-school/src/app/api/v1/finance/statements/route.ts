@@ -1,7 +1,7 @@
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { canReadStudent, studentAccess } from "@/lib/student-access"
-import { invoiceOutstanding, refundsTotalForPayment, round2 } from "@/lib/finance-extras"
+import { invoiceOutstanding, round2 } from "@/lib/finance-extras"
 
 /**
  * GET /api/v1/finance/statements?studentId — per-student financial statement:
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     const student = await db.student.findUnique({ where: { id: studentId } })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
-    const [invoices, refunds, scholarships] = await Promise.all([
+    const [invoices, refunds, scholarships, creditNotes] = await Promise.all([
       db.invoice.findMany({
         where: { studentId },
         orderBy: { issueDate: "desc" },
@@ -43,6 +43,13 @@ export async function GET(req: Request) {
       db.scholarship.findMany({
         where: { studentId, isActive: true },
         orderBy: { id: "desc" },
+      }),
+      // M3: credit notes are their own lines — a family sees APPROVED ones
+      // only; one that waits or was refused is staff business.
+      db.creditNote.findMany({
+        where: { invoice: { studentId }, ...(access.all ? {} : { status: "APPROVED" }) },
+        orderBy: { createdAt: "desc" },
+        include: { invoice: { select: { invoiceNo: true } } },
       }),
     ])
 
@@ -65,14 +72,14 @@ export async function GET(req: Request) {
       refundsByPayment.set(r.paymentId, group)
     }
 
+    // M3: the totals follow the one rule — invoiced minus credited, received
+    // minus given back — so every line and the totals add up.
+    const visibleCreditNotes = access.all ? creditNotes : creditNotes.filter((c) => c.status === "APPROVED")
     const totals = {
-      invoiced: round2(activeInvoices.reduce((sum, inv) => sum + inv.total, 0)),
+      invoiced: round2(activeInvoices.reduce((sum, inv) => sum + inv.total - inv.credited, 0)),
+      credited: round2(activeInvoices.reduce((sum, inv) => sum + inv.credited, 0)),
       paid: round2(activeInvoices.reduce((sum, inv) => sum + inv.paid, 0)),
-      refunded: round2([...refundsByPayment.entries()].reduce((sum, [paymentId, group]) => {
-        const payment = paymentsById.get(paymentId)
-        if (!payment) return sum
-        return sum + refundsTotalForPayment({ amount: payment.amount, refunds: group })
-      }, 0)),
+      refunded: round2(activeInvoices.reduce((sum, inv) => sum + inv.refunded, 0)),
       outstanding: round2(activeInvoices.reduce((sum, inv) => sum + invoiceOutstanding(inv), 0)),
     }
 
@@ -94,6 +101,8 @@ export async function GET(req: Request) {
         discount: inv.discount,
         total: inv.total,
         paid: inv.paid,
+        credited: inv.credited,
+        refunded: inv.refunded,
         outstanding: invoiceOutstanding(inv),
         itemsCount: inv.items.length,
         payments: inv.payments.map((pm) => ({
@@ -104,6 +113,14 @@ export async function GET(req: Request) {
           walletName: pm.walletName,
           paidAt: pm.paidAt,
         })),
+      })),
+      creditNotes: visibleCreditNotes.map((c) => ({
+        id: c.id,
+        creditNo: c.creditNo,
+        invoiceNo: c.invoice.invoiceNo,
+        amount: c.amount,
+        status: c.status,
+        createdAt: c.createdAt,
       })),
       refunds: refunds.map((r) => ({
         id: r.id,

@@ -6,10 +6,12 @@ import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } fr
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
-import { moreThanTwoDecimals } from "@/lib/finance-extras"
+import { moreThanTwoDecimals, round2 } from "@/lib/finance-extras"
+import { owedOf, toGiveBackOf, invoiceStatusOf } from "@/lib/invoice-money"
 import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
 import type { WalletConfig } from "@/lib/wallets"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
+import { sendInApp } from "@/lib/notify"
 
 const feeTypeSchema = z.object({
   code: z.string().trim().min(1).max(10).toUpperCase(),
@@ -45,14 +47,18 @@ export async function GET(req: Request) {
     }
 
     if (kind === "summary") {
-      const [invoiced, paid, expenses] = await Promise.all([
+      // M3: invoiced minus credited (credit notes take invoices back) and
+      // received minus given back (refunds marked as paid leave again).
+      const [invoiced, creditedSum, paid, givenBack, expenses] = await Promise.all([
         db.invoice.aggregate({ where: { status: { notIn: ["CANCELLED", "DRAFT"] } }, _sum: { total: true }, _count: { _all: true } }),
+        db.invoice.aggregate({ where: { status: { notIn: ["CANCELLED", "DRAFT"] } }, _sum: { credited: true } }),
         db.payment.aggregate({ _sum: { amount: true } }),
+        db.refund.aggregate({ where: { status: "PAID" }, _sum: { amount: true } }),
         db.expense.aggregate({ _sum: { amount: true } }),
       ])
       return ok({
-        invoicedTotal: invoiced._sum.total ?? 0,
-        paidTotal: paid._sum.amount ?? 0,
+        invoicedTotal: round2((invoiced._sum.total ?? 0) - (creditedSum._sum.credited ?? 0)),
+        paidTotal: round2((paid._sum.amount ?? 0) - (givenBack._sum.amount ?? 0)),
         expensesTotal: expenses._sum.amount ?? 0,
         invoiceCount: invoiced._count._all,
       })
@@ -107,7 +113,12 @@ export async function GET(req: Request) {
         discountReason: inv.discountReason,
         total: inv.total,
         paid: inv.paid,
-        balance: inv.total - inv.paid,
+        // M3: the balance IS the owed amount from the one rule; credited,
+        // refunded and toGiveBack are new fields.
+        credited: inv.credited,
+        refunded: inv.refunded,
+        toGiveBack: toGiveBackOf(inv),
+        balance: owedOf(inv),
         payments: inv.payments.map((pm) => ({
           id: pm.id,
           receiptNo: pm.receiptNo,
@@ -297,10 +308,12 @@ export async function POST(req: Request) {
     // (as fee-structures/generate does) retries the whole transaction when the
     // receipt number collides, regenerating it from current data.
     type PaymentOutcome =
-      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string; sameTransferOf: string | null }
+      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string; sameTransferOf: string | null; closedIntentUserIds: string[] }
       | { ok: false; code: string; message: string; status: number; details?: unknown }
+    let closedIntentUserIds: string[] = []
     const result = await undoable(() => nextReference(async (): Promise<PaymentOutcome> => {
       return db.$transaction(async (tx): Promise<PaymentOutcome> => {
+        closedIntentUserIds = []
         const invoice = await tx.invoice.findUnique({ where: { id: body.invoiceId } })
         if (!invoice) return { ok: false, code: "NOT_FOUND", message: "Invoice not found", status: 404 }
         // S5: a DRAFT takes no payment — it is not a real bill yet.
@@ -308,8 +321,10 @@ export async function POST(req: Request) {
         if (["PAID", "CANCELLED"].includes(invoice.status)) {
           return { ok: false, code: "ALREADY_SETTLED", message: "Invoice already settled", status: 409 }
         }
-        const balance = invoice.total - invoice.paid
-        if (body.amount > balance + 0.001) {
+        // M3: what the family owes follows the ONE rule — credit notes and
+        // money given back join the arithmetic.
+        const owed = owedOf(invoice)
+        if (body.amount > owed + 0.001) {
           return { ok: false, code: "OVER_PAYMENT", message: "Payment exceeds remaining balance", status: 422 }
         }
 
@@ -351,7 +366,7 @@ export async function POST(req: Request) {
           },
         })
 
-        const status = newPaid >= invoice.total - 0.001 ? "PAID" : invoice.status === "ISSUED" ? "PARTIALLY_PAID" : invoice.status
+        const status = invoiceStatusOf({ ...invoice, paid: newPaid })
         // Move the invoice only if nobody has touched it since the read above;
         // on a loss the caller gets a clear answer and no second receipt.
         const moved = await tx.invoice.updateMany({
@@ -362,7 +377,24 @@ export async function POST(req: Request) {
           // Thrown, not returned: the receipt created above must be undone.
           throw new RolledBack<PaymentOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 })
         }
-        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId, sameTransferOf }
+        // M3: an invoice that just became PAID (or CANCELLED — never here)
+        // no longer needs the family's waiting payment requests. They close
+        // in the same transaction and the family hears it without staff
+        // notes.
+        if (status === "PAID") {
+          const waiting = await tx.paymentIntent.findMany({
+            where: { invoiceId: invoice.id, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
+            select: { id: true, createdById: true },
+          })
+          if (waiting.length > 0) {
+            await tx.paymentIntent.updateMany({
+              where: { id: { in: waiting.map((w) => w.id) }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
+              data: { status: "CANCELLED" },
+            })
+            closedIntentUserIds = waiting.map((w) => w.createdById).filter((v): v is string => !!v)
+          }
+        }
+        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId, sameTransferOf, closedIntentUserIds }
       })
     }))
 
@@ -370,6 +402,20 @@ export async function POST(req: Request) {
 
     // Non-fatal: emitWebhook contains its own errors (never breaks the response).
     await emitWebhook(result.schoolId, "payment.recorded", { receiptNo: result.receiptNo, amount: body.amount, invoiceId: body.invoiceId })
+
+    // M3: the family hears that their waiting payment requests were closed —
+    // the invoice is settled. No staff notes in the message.
+    if (result.closedIntentUserIds.length > 0) {
+      await sendInApp({
+        userIds: result.closedIntentUserIds,
+        title: "Payment request closed",
+        titleAr: "أُغلق طلب الدفع",
+        body: `${result.invoiceNo} — ${result.receiptNo}`,
+        bodyAr: `${result.invoiceNo} — ${result.receiptNo}`,
+        type: "INFO",
+        link: "/portal/pay",
+      })
+    }
 
     await logAudit({
       userId: g.session.sub,

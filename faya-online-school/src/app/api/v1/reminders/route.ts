@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { eventsForAudiences } from "@/lib/events"
@@ -117,6 +118,8 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
         studentId: true,
         total: true,
         paid: true,
+        credited: true,
+        refunded: true,
         dueDate: true,
         student: { select: { fullName: true, fullNameAr: true } },
       },
@@ -132,7 +135,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
         studentName: inv.student.fullNameAr ?? inv.student.fullName,
         payload: {
           studentName: inv.student.fullNameAr ?? inv.student.fullName,
-          amount: formatMoney(Math.max(0, inv.total - inv.paid)),
+          amount: formatMoney(invoiceOutstanding(inv)),
           dueDate: inv.dueDate ? isoDate(inv.dueDate) : "",
         },
       }))

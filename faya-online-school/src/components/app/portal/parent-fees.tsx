@@ -37,6 +37,11 @@ export function ParentFees({ child }: { child: ChildSummary }) {
 
   const invoices: FeeInvoice[] = listOf<FeeInvoice>(fees.data?.invoices)
   const payments: FeePayment[] = listOf<FeePayment>(fees.data?.payments)
+  // M3: the family sees its APPROVED credit notes (never one that waits or
+  // was refused — the server filters them out) and can print each one.
+  const creditNotes: { id: string; creditNo: string; amount: number; createdAt: string }[] = invoices.flatMap(
+    (i) => (Array.isArray(i.creditNotes) ? i.creditNotes : [])
+  )
 
   return (
     <div className="space-y-4" data-testid="parent-fees">
@@ -86,7 +91,11 @@ export function ParentFees({ child }: { child: ChildSummary }) {
                 render: (inv) => {
                   const total = typeof inv.total === "number" ? inv.total : null
                   const paid = typeof inv.paid === "number" ? inv.paid : null
-                  const balance = total !== null && paid !== null ? total - paid : null
+                  // M3: the server sends the owed amount from the ONE rule
+                  // (credit notes and given-back money join the arithmetic);
+                  // older payloads fall back to the plain difference.
+                  const owed = typeof inv.balance === "number" ? inv.balance : total !== null && paid !== null ? total - paid : null
+                  const balance = owed
                   return (
                     <span dir="ltr" className={balance !== null && balance > 0 ? "text-destructive font-medium" : "text-emerald-600 dark:text-emerald-400"}>
                       {moneyOrDash(balance, locale)}
@@ -106,6 +115,32 @@ export function ParentFees({ child }: { child: ChildSummary }) {
           />
         )}
       </PortalSection>
+
+      {creditNotes.length > 0 && (
+        <PortalSection title={locale === "ar" ? "الإشعارات الدائنة" : "Credit notes"}>
+          <div className="space-y-2">
+            {creditNotes.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                <div className="min-w-0">
+                  <span className="font-mono text-xs" dir="ltr">{c.creditNo}</span>
+                  <div className="text-muted-foreground mt-0.5 text-xs">
+                    {t.feesPortal.paymentDate}: <span dir="ltr">{formatDate(c.createdAt, locale)}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-display font-semibold text-emerald-600 dark:text-emerald-400" dir="ltr">
+                    {moneyOrDash(c.amount, locale)}
+                  </span>
+                  <Badge variant="success">{locale === "ar" ? "معتمد" : "Approved"}</Badge>
+                  <a href={`/portal/credit-notes/${c.id}/print`} className="underline text-sm">
+                    {locale === "ar" ? "طباعة" : "Print"}
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </PortalSection>
+      )}
 
       <PortalSection title={t.feesPortal.payments}>
         {fees.loading ? (

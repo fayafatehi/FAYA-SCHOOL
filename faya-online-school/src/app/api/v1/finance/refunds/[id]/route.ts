@@ -4,9 +4,16 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { staffHasPermission } from "@/lib/student-access"
+import { invoiceStatusOf } from "@/lib/invoice-money"
+import { getWallets, usableWallet } from "@/lib/wallets"
+import { RolledBack } from "@/lib/seq"
 
 const patchSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED", "PAID"]),
+  // M3: how the money went back to the family (recorded when marking PAID).
+  method: z.enum(["CASH", "BANK_TRANSFER", "CARD", "ONLINE", "WALLET"]).optional(),
+  reference: z.string().trim().max(80).optional().or(z.literal("")),
+  walletId: z.string().trim().optional().or(z.literal("")),
 })
 
 /** Allowed lifecycle transitions: PENDING -> APPROVED/REJECTED, APPROVED -> PAID. */
@@ -17,7 +24,9 @@ const TRANSITIONS: Record<string, string[]> = {
   PAID: [],
 }
 
-type RefundOutcome = { ok: true; status: string } | { ok: false; code: string; message: string; status: number }
+type RefundOutcome =
+  | { ok: true; status: string; invoiceStatus?: string }
+  | { ok: false; code: string; message: string; status: number }
 
 /**
  * PATCH /api/v1/finance/refunds/[id] — decide (approve/reject) or mark paid.
@@ -59,6 +68,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       }
     }
 
+    // M3: the wallet's name comes from the server's own list, resolved
+    // before the transaction (after any database error a transaction is
+    // lost — no retry-worthy read inside it).
+    let walletName: string | null = null
+    if (body.status === "PAID" && body.method === "WALLET") {
+      const wallet = usableWallet(await getWallets(), body.walletId)
+      if (!wallet) return fail("VALIDATION_ERROR", "Choose an active wallet for a wallet refund", 422)
+      walletName = wallet.name
+    }
+
     const result = await db.$transaction(async (tx): Promise<RefundOutcome> => {
       const fresh = await tx.refund.findUnique({ where: { id } })
       if (!fresh) return { ok: false, code: "NOT_FOUND", message: "Refund not found", status: 404 }
@@ -83,6 +102,42 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         if (taken + fresh.amount > payment.amount + 0.001) {
           return { ok: false, code: "VALIDATION_ERROR", message: "Approving this refund would pass the payment's amount", status: 422 }
         }
+      }
+
+      if (body.status === "PAID") {
+        // M3: the money actually leaves — who paid it out, when, by which
+        // channel, and the amount joins invoice.refunded so the family owes
+        // it again unless a credit note took it off. All in the same
+        // transaction, with the invoice's old values in the where.
+        const payment = await tx.payment.findUnique({ where: { id: fresh.paymentId }, include: { invoice: true } })
+        if (!payment) return { ok: false, code: "NOT_FOUND", message: "Payment not found", status: 404 }
+        const paidData = {
+          status: "PAID" as const,
+          paidById: g.session.sub,
+          paidAt: new Date(),
+          method: body.method ?? null,
+          walletName,
+          reference: body.reference || null,
+        }
+        const moved = await tx.refund.updateMany({
+          where: { id, status: fresh.status },
+          data: paidData,
+        })
+        if (moved.count === 0) {
+          return { ok: false, code: "CONCURRENT_UPDATE", message: "The refund was decided at the same moment. Refresh and try again.", status: 409 }
+        }
+        const invoice = payment.invoice
+        const newRefunded = invoice.refunded + fresh.amount
+        const nextStatus = invoiceStatusOf({ ...invoice, refunded: newRefunded })
+        const movedInvoice = await tx.invoice.updateMany({
+          where: { id: invoice.id, refunded: invoice.refunded, paid: invoice.paid, status: invoice.status },
+          data: { refunded: newRefunded, status: nextStatus },
+        })
+        if (movedInvoice.count === 0) {
+          // Thrown, not returned: the paid mark must be undone with it.
+          throw new RolledBack<RefundOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment. Refresh and try again.", status: 409 })
+        }
+        return { ok: true, status: "PAID", invoiceStatus: nextStatus }
       }
 
       const moved = await tx.refund.updateMany({

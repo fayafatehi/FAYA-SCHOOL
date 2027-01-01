@@ -47,6 +47,10 @@ interface InvoiceRow {
   discountReason: string | null
   total: number
   paid: number
+  // M3: the one rule for what is owed — the server sends the numbers.
+  credited: number
+  refunded: number
+  toGiveBack: number
   balance: number
   payments: { id: string; receiptNo: string; amount: number; method: string; paidAt: string }[]
 }
@@ -108,6 +112,11 @@ interface RefundRow {
   decidedAt: string | null
   requestedBy: string | null
   decidedBy: string | null
+  paidBy?: string | null
+  paidAt?: string | null
+  method?: string | null
+  walletName?: string | null
+  reference?: string | null
   payment: {
     id: string
     receiptNo: string
@@ -118,8 +127,31 @@ interface RefundRow {
     studentName: string
     studentNameAr: string | null
     studentNo: string
+    // M3: the invoice's numbers under the one rule — the "owes X again"
+    // warning on the refund form and the approval reads owed from here.
+    invoice: { owed: number; toGiveBack: number }
   }
   refundable: number
+}
+
+interface CreditNoteRow {
+  id: string
+  creditNo: string
+  invoiceId: string
+  invoiceNo: string
+  studentId: string
+  studentName: string
+  studentNameAr: string | null
+  studentNo: string | null
+  amount: number
+  reason: string
+  status: string
+  createdAt: string
+  decidedAt: string | null
+  requestedBy: string | null
+  decidedBy: string | null
+  owed: number
+  toGiveBack: number
 }
 interface PaymentOption {
   id: string
@@ -210,6 +242,12 @@ export function FinanceClient({
   // S5: the waiting-for-approval lists, for finance:approve holders.
   const [waitingInvoices, setWaitingInvoices] = useState<InvoiceRow[]>([])
   const [pendingRefunds, setPendingRefunds] = useState<RefundRow[]>([])
+  // M3: waiting credit notes live in the same waiting-for-approval tab.
+  const [waitingNotes, setWaitingNotes] = useState<CreditNoteRow[]>([])
+  const [cancelDialog, setCancelDialog] = useState<InvoiceRow | null>(null)
+  const [cancelReason, setCancelReason] = useState("")
+  const [paidDialog, setPaidDialog] = useState<RefundRow | null>(null)
+  const [paidForm, setPaidForm] = useState({ method: "CASH", reference: "", walletId: "" })
 
   const loadAll = useCallback(
     async (page = 1) => {
@@ -239,6 +277,10 @@ export function FinanceClient({
           ])
           setWaitingInvoices(wi.items)
           setPendingRefunds(pr.items)
+          // M3: waiting credit notes join the same tab.
+          apiRequest<{ items: CreditNoteRow[] }>("/api/v1/finance/credit-notes?status=PENDING")
+            .then((cn) => setWaitingNotes(cn.items))
+            .catch(() => setWaitingNotes([]))
         }
       } catch (e) {
         toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
@@ -603,7 +645,55 @@ export function FinanceClient({
 
   async function decideRefund(refund: RefundRow, status: "APPROVED" | "REJECTED" | "PAID") {
     try {
+      // M3: marking a refund as paid records the channel and moves the money
+      // off the invoice's paid amount — the server recomputes the status.
+      const body =
+        status === "PAID"
+          ? { status, method: paidForm.method, reference: paidForm.reference, walletId: paidForm.walletId }
+          : { status }
       await apiRequest(`/api/v1/finance/refunds/${refund.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      })
+      toast.success(e.saved)
+      setPaidDialog(null)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    }
+  }
+
+  // M3: "Cancel this invoice" asks for a credit note that takes everything
+  // not credited yet (the server works the amount out).
+  async function cancelInvoice() {
+    if (!cancelDialog) return
+    if (cancelReason.trim().length < 3) {
+      toast.error(e.creditReasonRequired)
+      return
+    }
+    setSaving(true)
+    try {
+      await apiRequest("/api/v1/finance/credit-notes", {
+        method: "POST",
+        body: JSON.stringify({ invoiceId: cancelDialog.id, cancelAll: true, reason: cancelReason.trim() }),
+      })
+      toast.success(e.creditNoteAsked)
+      setCancelDialog(null)
+      setCancelReason("")
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // M3: decide a waiting credit note — finance:approve, another person; the
+  // server re-reads the invoice in the transaction and refuses anything that
+  // would pass its total.
+  async function decideNote(note: CreditNoteRow, status: "APPROVED" | "REJECTED") {
+    try {
+      await apiRequest(`/api/v1/finance/credit-notes/${note.id}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       })
@@ -622,6 +712,24 @@ export function FinanceClient({
         await decideRefund(refund, "REJECTED")
       },
     })
+  }
+
+  // M3: the approval says it in plain words — after the refund the family
+  // owes the amount again, unless a credit note took it off first.
+  function approveRefund(refund: RefundRow) {
+    const owesAgain = refund.payment.invoice.owed + refund.amount
+    confirm({
+      title: e.approveRefund,
+      description: `${e.refundOwesAgain}: ${formatMoney(owesAgain, locale)}`,
+      onConfirm: async () => {
+        await decideRefund(refund, "APPROVED")
+      },
+    })
+  }
+
+  function openPaidDialog(refund: RefundRow) {
+    setPaidForm({ method: "CASH", reference: "", walletId: "" })
+    setPaidDialog(refund)
   }
 
   const outstanding = summary ? summary.invoicedTotal - summary.paidTotal : 0
@@ -814,6 +922,12 @@ export function FinanceClient({
                             </a>
                           </Button>
                         ))}
+                        {/* M3: a wrong invoice comes back through a credit note. */}
+                        {canManage && r.status !== "DRAFT" && r.status !== "CANCELLED" && (
+                          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCancelDialog(r); setCancelReason("") }}>
+                            <X className="size-3.5" /> {e.cancelInvoice}
+                          </Button>
+                        )}
                       </div>
                     ),
                   },
@@ -874,11 +988,37 @@ export function FinanceClient({
                         </div>
                         <div className="flex items-center gap-2">
                           <Badge variant={REFUND_VARIANT[r.status] ?? "secondary"}>{r.status}</Badge>
-                          <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
+                          <Button size="sm" variant="outline" onClick={() => approveRefund(r)}>
                             <Check className="size-3.5" /> {e.approveRefund}
                           </Button>
                           <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
                             <X className="size-3.5" /> {e.rejectRefund}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-muted-foreground mb-2 text-xs font-medium">{e.tabCreditNotes}</p>
+                  {waitingNotes.length === 0 && <p className="text-muted-foreground text-sm">{e.approvalsEmpty}</p>}
+                  <div className="space-y-2">
+                    {waitingNotes.map((c) => (
+                      <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+                        <div>
+                          <span className="font-mono text-xs" dir="ltr">{c.creditNo}</span>
+                          <div className="text-muted-foreground text-xs">
+                            {c.invoiceNo} · {locale === "ar" && c.studentNameAr ? c.studentNameAr : c.studentName} · {formatMoney(c.amount, locale)}
+                          </div>
+                          <div className="text-muted-foreground mt-0.5 max-w-72 truncate text-xs" title={c.reason}>{c.reason}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="warning">{e.waitingSign}</Badge>
+                          <Button size="sm" variant="outline" onClick={() => decideNote(c, "APPROVED")}>
+                            <Check className="size-3.5" /> {e.approveNote}
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => decideNote(c, "REJECTED")}>
+                            <X className="size-3.5" /> {e.rejectNote}
                           </Button>
                         </div>
                       </div>
@@ -1160,7 +1300,7 @@ export function FinanceClient({
                               refund as paid stays a finance:manage action. */}
                           {r.status === "PENDING" && canApprove && (
                             <div className="flex flex-wrap gap-1">
-                              <Button size="sm" variant="outline" onClick={() => decideRefund(r, "APPROVED")}>
+                              <Button size="sm" variant="outline" onClick={() => approveRefund(r)}>
                                 <Check className="size-3.5" /> {e.approveRefund}
                               </Button>
                               <Button size="sm" variant="outline" className="text-destructive" onClick={() => rejectRefund(r)}>
@@ -1170,7 +1310,7 @@ export function FinanceClient({
                           )}
                           {r.status === "APPROVED" && canManage && (
                             <div className="flex flex-wrap gap-1">
-                              <Button size="sm" variant="outline" onClick={() => decideRefund(r, "PAID")}>
+                              <Button size="sm" variant="outline" onClick={() => openPaidDialog(r)}>
                                 <Banknote className="size-3.5" /> {e.markPaid}
                               </Button>
                             </div>
@@ -1732,6 +1872,104 @@ export function FinanceClient({
         </DialogContent>
       </Dialog>
 
+      {/* M3: the "cancel this invoice" dialog — a credit note for everything
+          not credited yet. The screen says what happens to money already
+          paid. */}
+      <Dialog open={!!cancelDialog} onOpenChange={(o) => !o && setCancelDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.cancelInvoice}</DialogTitle>
+          </DialogHeader>
+          {cancelDialog && (
+            <div className="grid gap-3">
+              <p className="text-muted-foreground text-sm">
+                <span className="font-mono" dir="ltr">{cancelDialog.invoiceNo}</span> · {formatMoney(cancelDialog.total - cancelDialog.credited, locale)}
+              </p>
+              <p className="rounded-md border bg-muted/30 p-3 text-sm">
+                {cancelDialog.credited > 0 ? e.cancelAlreadyCredited : e.cancelAllText}
+                {(cancelDialog.paid - cancelDialog.refunded > 0) && (
+                  <span className="mt-2 block font-medium">
+                    {e.cancelGiveBack}: {formatMoney(cancelDialog.paid - cancelDialog.refunded, locale)}
+                  </span>
+                )}
+              </p>
+              <div className="space-y-1.5">
+                <Label>{e.creditReason}</Label>
+                <Input value={cancelReason} onChange={(ev) => setCancelReason(ev.target.value)} placeholder={e.creditReason} />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelDialog(null)}>{t.common.cancel}</Button>
+            <Button onClick={cancelInvoice} disabled={saving} className="bg-destructive text-white hover:bg-destructive/90">
+              {e.askCreditNote}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* M3: marking a refund as paid records the channel — and the family
+          owes the amount again unless a credit note took it off. */}
+      <Dialog open={!!paidDialog} onOpenChange={(o) => !o && setPaidDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.markPaid}</DialogTitle>
+          </DialogHeader>
+          {paidDialog && (
+            <div className="grid gap-3">
+              <p className="text-muted-foreground text-sm">
+                <span className="font-mono" dir="ltr">{paidDialog.payment.receiptNo}</span> · {formatMoney(paidDialog.amount, locale)}
+              </p>
+              <p className="rounded-md border bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                {e.refundOwesAgain}: {formatMoney(paidDialog.payment.invoice.owed + paidDialog.amount, locale)}
+                <span className="mt-1 block text-xs">{e.refundOwesAgainHint}</span>
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>{f.paymentMethod}</Label>
+                  <Select value={paidForm.method} onValueChange={(v) => setPaidForm({ ...paidForm, method: v, walletId: "" })}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="CASH">{f.cash}</SelectItem>
+                      <SelectItem value="BANK_TRANSFER">{f.bankTransfer}</SelectItem>
+                      <SelectItem value="WALLET">{f.wallet}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {paidForm.method === "WALLET" && (
+                  <div className="space-y-1.5">
+                    <Label>{f.wallet}</Label>
+                    <Select value={paidForm.walletId} onValueChange={(v) => setPaidForm({ ...paidForm, walletId: v })}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder={t.common.select} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {wallets.filter((w) => w.active).map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            {locale === "ar" ? w.nameAr : w.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label>{f.receiptNo}</Label>
+                <Input dir="ltr" value={paidForm.reference} onChange={(ev) => setPaidForm({ ...paidForm, reference: ev.target.value })} />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPaidDialog(null)}>{t.common.cancel}</Button>
+            <Button onClick={() => paidDialog && decideRefund(paidDialog, "PAID")} disabled={saving}>
+              <Banknote className="size-4" /> {e.markPaid}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {confirmDialog}
     </div>
   )

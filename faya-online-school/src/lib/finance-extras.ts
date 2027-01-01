@@ -2,6 +2,8 @@
 // All monetary results are rounded to 2 decimals; outstanding and refundable
 // amounts are clamped at 0 to tolerate over-payment / over-refund data.
 
+import { owedOf } from "./invoice-money"
+
 export function round2(v: number): number {
   return Math.round((v + Number.EPSILON) * 100) / 100
 }
@@ -18,8 +20,13 @@ export function moreThanTwoDecimals(v: number): boolean {
   return Math.abs(scaled - Math.round(scaled)) > 1e-6
 }
 
-export function invoiceOutstanding(invoice: { total: number; paid: number }): number {
-  return round2(Math.max(0, invoice.total - invoice.paid))
+/**
+ * M3: what an invoice is owed comes from the ONE rule in invoice-money.ts —
+ * credited (credit notes) and refunded (money given back) join the old
+ * total-minus-paid. Callers that have no credit data yet omit the fields.
+ */
+export function invoiceOutstanding(invoice: { total: number; paid: number; credited?: number; refunded?: number }): number {
+  return owedOf({ total: invoice.total, paid: invoice.paid, credited: invoice.credited ?? 0, refunded: invoice.refunded ?? 0 })
 }
 
 export function refundsTotalForPayment(payment: { amount: number; refunds: { amount: number; status: string }[] }): number {

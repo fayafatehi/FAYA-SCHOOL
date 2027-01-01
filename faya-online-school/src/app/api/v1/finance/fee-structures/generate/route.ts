@@ -98,7 +98,7 @@ export async function POST(req: Request) {
           // below, under Serializable isolation — a concurrent generation's
           // invoices are visible here (or the conflict aborts this
           // transaction and we retry).
-          const existing = await tx.invoice.findMany({
+          const existingRows = await tx.invoice.findMany({
             where: {
               studentId: { in: enrollments.map((e) => e.student.id) },
               status: { not: "CANCELLED" },
@@ -107,8 +107,12 @@ export async function POST(req: Request) {
                 { academicYearId: null, issueDate: { gte: academicYear.startDate, lte: endOfLastDay(academicYear.endDate) } },
               ],
             },
-            select: { studentId: true, items: { select: { feeTypeId: true } } },
+            select: { studentId: true, total: true, credited: true, items: { select: { feeTypeId: true } } },
           })
+          // M3: an invoice whose whole total is credited no longer counts as
+          // billed — even while money waits to be given back. A partly
+          // credited one still counts.
+          const existing = existingRows.filter((inv) => inv.credited < inv.total - 0.001)
           const covered = new Map<string, Set<string>>()
           for (const inv of existing) {
             const set = covered.get(inv.studentId) ?? new Set<string>()

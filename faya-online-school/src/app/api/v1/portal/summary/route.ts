@@ -1,6 +1,7 @@
 // Role-aware portal dashboard payload (TEACHER > STUDENT > PARENT precedence;
 // a session may hold several roles — matches /portal page.tsx).
 import { db } from "@/lib/prisma"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { attendancePercentage } from "@/lib/promotion"
 import {
@@ -244,7 +245,7 @@ export async function GET(req: Request) {
             // non-cancelled invoices count toward the outstanding balance.
             db.invoice.findMany({
               where: { studentId: child.studentId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
-              select: { total: true, paid: true },
+              select: { total: true, paid: true, credited: true, refunded: true },
             }),
             db.attendanceRecord.count({
               where: { studentId: child.studentId, status: "ABSENT", session: { date: { gte: monthStart } } },
@@ -281,7 +282,8 @@ export async function GET(req: Request) {
 
           return {
             ...child,
-            outstandingBalance: openInvoices.reduce((sum, i) => sum + (i.total - i.paid), 0),
+            // M3: the owed amount follows the ONE rule.
+            outstandingBalance: openInvoices.reduce((sum, i) => sum + invoiceOutstanding(i), 0),
             absenceCountThisMonth: monthAbsences,
             attendanceRate: attendancePercentage(attended, last30Records.length, excused),
             upcomingAssignments: assignments.map((a) => ({

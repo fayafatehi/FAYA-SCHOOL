@@ -333,6 +333,15 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    before M2 was made by wallet), so nothing is rewritten. The school's wallet list
    lives in the Setting row `finance.wallets` and ships empty; `npm run seed` plants two
    invented demo wallets.
+   M3 (credit notes) adds Invoice.credited + Invoice.refunded, five Refund columns
+   (who paid it out, when, method, wallet name, reference) and the CreditNote table: on
+   an existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-01-credit-notes.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-01-credit-notes.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Run it AFTER the wallets file. NO backfill on purpose: refunds that were already
+   marked as PAID before this change keep invoice.refunded = 0, so no family suddenly
+   owes money again; only refunds marked as paid AFTER the change join refunded.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

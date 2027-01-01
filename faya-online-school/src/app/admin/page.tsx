@@ -28,7 +28,7 @@ export default async function AdminDashboardPage() {
 
   const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
 
-  const [school, studentCount, staffCount, activeClassCount, attendanceGroups, invoiceAgg, paymentAgg, gradeCounts, recentLogs, events, announcements] =
+  const [school, studentCount, staffCount, activeClassCount, attendanceGroups, invoiceAgg, paymentAgg, refundAgg, gradeCounts, recentLogs, events, announcements] =
     await Promise.all([
       db.school.findFirst(),
       db.student.count({ where: { status: "ACTIVE" } }),
@@ -40,9 +40,11 @@ export default async function AdminDashboardPage() {
       }),
       db.invoice.aggregate({
         where: { status: { notIn: ["CANCELLED", "DRAFT"] } },
-        _sum: { total: true },
+        _sum: { total: true, credited: true },
       }),
       db.payment.aggregate({ _sum: { amount: true } }),
+      // M3: money that actually left again — refunds marked as paid.
+      db.refund.aggregate({ where: { status: "PAID" }, _sum: { amount: true } }),
       db.student.groupBy({
         by: ["currentClassRoomId"],
         where: { status: "ACTIVE", currentClassRoomId: { not: null } },
@@ -95,9 +97,11 @@ export default async function AdminDashboardPage() {
       students: count,
     }))
 
-  // Finance
-  const invoicedTotal = invoiceAgg._sum.total ?? 0
-  const paidTotal = paymentAgg._sum.amount ?? 0
+  // Finance — M3: invoiced minus credited (credit notes), received minus
+  // given back (refunds marked as paid), and the owed from the one rule.
+  const creditedTotal = invoiceAgg._sum.credited ?? 0
+  const invoicedTotal = (invoiceAgg._sum.total ?? 0) - creditedTotal
+  const paidTotal = (paymentAgg._sum.amount ?? 0) - (refundAgg._sum.amount ?? 0)
   const outstanding = Math.max(0, invoicedTotal - paidTotal)
 
   // FUT-06: early difficulty warning for users holding grades:read. Rendered

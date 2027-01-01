@@ -1,4 +1,5 @@
 import { db } from "@/lib/prisma"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { guard, isGuardFailure, handle } from "@/lib/api"
 import { toCsv } from "@/lib/csv"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -21,7 +22,8 @@ export async function GET(req: Request) {
       inv.status,
       inv.total,
       inv.paid,
-      inv.total - inv.paid,
+      // M3: the owed amount from the one rule.
+      invoiceOutstanding(inv),
       inv.dueDate ? inv.dueDate.toISOString().slice(0, 10) : "",
     ])
 

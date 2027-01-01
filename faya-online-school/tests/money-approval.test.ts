@@ -219,8 +219,10 @@ describe("S5c — a DRAFT cannot be paid, takes no payment request and is not sh
     const statement = await call(statementsGET, `/x?studentId=${studentId}`)
     expect(["the DRAFT invoice is not in the family's statement", statement.text.includes("INV-M-DRAFT")]).toEqual(["the DRAFT invoice is not in the family's statement", false])
     const totals = statement.data as { totals: { outstanding: number } }
-    // INV-M-1 (100-40) + the plain bus invoice (60) — the DRAFT (80) is out.
-    expect(["the DRAFT total is in no total of what is owed", totals.totals.outstanding]).toEqual(["the DRAFT total is in no total of what is owed", 120])
+    // INV-M-1 (100-40, +5 a refund that was marked paid in an earlier test
+    // makes the family owe it again — the M3 rule) + the plain bus invoice
+    // (60) — the DRAFT (80) is out.
+    expect(["the DRAFT total is in no total of what is owed", totals.totals.outstanding]).toEqual(["the DRAFT total is in no total of what is owed", 125])
   })
 })
 

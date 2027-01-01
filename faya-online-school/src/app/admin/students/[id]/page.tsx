@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { ArrowRight } from "lucide-react"
 
 import { db } from "@/lib/prisma"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { getFreshSession } from "@/lib/auth/fresh-session"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { staffHasPermission } from "@/lib/student-access"
@@ -61,7 +62,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
   const shownInvoices = student.invoices.filter((i) => fields.draftInvoices || i.status !== "DRAFT")
   const owed = student.invoices.filter((i) => i.status !== "DRAFT" && i.status !== "CANCELLED")
   const invoiceTotal = owed.reduce((s, i) => s + i.total, 0)
-  const outstanding = owed.reduce((s, i) => s + (i.total - i.paid), 0)
+  // M3: the owed amount follows the ONE rule (credit notes and given-back
+  // money join the arithmetic).
+  const outstanding = owed.reduce((s, i) => s + invoiceOutstanding(i), 0)
 
   return (
     <div className="space-y-6">

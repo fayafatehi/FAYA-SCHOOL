@@ -5,6 +5,7 @@ import { db } from "@/lib/prisma"
 import { getStudentScope, getParentChildren } from "@/lib/portal"
 import { isRealGatewayConnected } from "@/lib/finance-extras"
 import { getWallets } from "@/lib/wallets"
+import { invoiceOutstanding } from "@/lib/finance-extras"
 import { PortalPayClient } from "@/components/app/portal-pay-client"
 
 // Phase 8: portal online payments — submit payment intents for unpaid
@@ -60,7 +61,7 @@ export default async function PortalPayPage() {
 
   const invoiceRows = invoices
     .map((inv) => {
-      const remaining = Math.max(0, inv.total - inv.paid - (reserved.get(inv.id) ?? 0))
+      const remaining = Math.max(0, invoiceOutstanding(inv) - (reserved.get(inv.id) ?? 0))
       return {
         id: inv.id,
         invoiceNo: inv.invoiceNo,

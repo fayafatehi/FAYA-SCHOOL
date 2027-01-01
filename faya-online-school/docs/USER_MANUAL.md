@@ -436,6 +436,15 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   children can be booked again on purpose after confirming.
 - **Receipts (الإيصالات):** after a payment is saved, a printable receipt is generated with
   the school name, receipt number, student, amount, and date.
+- **Credit notes (الإشعارات الدائنة):** a wrong invoice is never deleted — the finance office
+  uses **Cancel this invoice** on the Finance screen, which asks for a credit note over
+  everything not credited yet. A second person with the approval right decides it in the
+  Waiting-for-approval tab. Nothing paid: the invoice becomes cancelled. Something paid: the
+  screen says how much the school has to give back, and the money goes back through a refund;
+  when the refund is paid out the invoice becomes cancelled. Marking a refund as paid records
+  who paid it, when and by which channel — and the family owes that amount again unless a
+  credit note first took it off (the refund form and the approval say so in plain words).
+  The family sees and prints its approved credit notes from the portal.
 - Roles: Accountant and School Administrator manage finance; Principals view reports;
   parents see their own children's invoice status in the portal (read-only).
 - Example: an invoice with tuition 450 and transport 100 shows a total of 550 computed by

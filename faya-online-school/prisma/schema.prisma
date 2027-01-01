@@ -55,6 +55,7 @@ model School {
   employees          Employee[]
   feeTypes           FeeType[]
   invoices           Invoice[]
+  creditNotes        CreditNote[]
   expenses           Expense[]
   announcements      Announcement[]
   events             Event[]
@@ -159,7 +160,10 @@ requestsMade  PermissionRequest[] @relation("PermissionRequestRequester")
   discussionPosts     DiscussionPost[]       @relation("PostAuthor")
   refundsRequested    Refund[]               @relation("RefundRequester")
   refundsDecided      Refund[]               @relation("RefundDecider")
+  refundsPaid         Refund[]               @relation("RefundPayer")
   invoicesDecided     Invoice[]              @relation("InvoiceDecider")
+  creditNotesRequested CreditNote[]          @relation("CreditNoteRequester")
+  creditNotesDecided  CreditNote[]           @relation("CreditNoteDecider")
   deliveries          NotificationDelivery[]
   badgeAwards         StudentBadge[]         @relation("BadgeAwards")
   badgeRevocations    StudentBadge[]         @relation("BadgeRevocations")
@@ -1133,6 +1137,13 @@ model Invoice {
   // hand-written invoice may carry it. Null on old invoices — such an invoice
   // counts for the year its issueDate falls in, the last day included.
   academicYearId String?
+  // M3: the rule for what is owed lives in src/lib/invoice-money.ts.
+  // credited — the total amount taken off by APPROVED credit notes;
+  // refunded — the total amount actually paid back to the family (refunds
+  // marked as paid AFTER this change; old paid refunds keep 0 so no family
+  // suddenly owes money).
+  credited Float @default(0)
+  refunded Float @default(0)
 
   school   School        @relation(fields: [schoolId], references: [id])
   student  Student       @relation(fields: [studentId], references: [id])
@@ -1141,6 +1152,7 @@ model Invoice {
   items    InvoiceItem[]
   payments Payment[]
   paymentIntents PaymentIntent[]
+  creditNotes CreditNote[]
 
   @@index([studentId])
   @@index([status])
@@ -1466,14 +1478,47 @@ model Refund {
   requestedById String?
   decidedById   String?
   decidedAt     DateTime?
+  // M3: marking a refund as PAID records who paid it out, when, and by which
+  // channel — and the amount joins invoice.refunded (invoice-money.ts).
+  paidById      String?
+  paidAt        DateTime?
+  method        String?
+  walletName    String?
+  reference     String?
   createdAt     DateTime  @default(now())
 
   school     School   @relation(fields: [schoolId], references: [id])
   payment    Payment  @relation(fields: [paymentId], references: [id])
+  paidBy     User?    @relation("RefundPayer", fields: [paidById], references: [id])
   requested  User?    @relation("RefundRequester", fields: [requestedById], references: [id])
   decided    User?    @relation("RefundDecider", fields: [decidedById], references: [id])
 
   @@index([schoolId])
+  @@index([status])
+}
+
+// M3: a credit note takes an invoice (or part of it) back. finance:manage
+// asks, somebody else with finance:approve decides. The rule for what is
+// owed lives in src/lib/invoice-money.ts.
+model CreditNote {
+  id            String    @id @default(cuid())
+  schoolId      String
+  invoiceId     String
+  creditNo      String    @unique
+  amount        Float
+  reason        String
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedById String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  school    School   @relation(fields: [schoolId], references: [id])
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  requested User?    @relation("CreditNoteRequester", fields: [requestedById], references: [id])
+  decided   User?    @relation("CreditNoteDecider", fields: [decidedById], references: [id])
+
+  @@index([invoiceId])
   @@index([status])
 }
 
