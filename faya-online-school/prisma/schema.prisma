@@ -57,6 +57,7 @@ model School {
   invoices           Invoice[]
   creditNotes        CreditNote[]
   closings           Closing[]
+  importJobs         ImportJob[]
   expenses           Expense[]
   announcements      Announcement[]
   events             Event[]
@@ -1634,6 +1635,44 @@ model ClosingLine {
   closing Closing @relation(fields: [closingId], references: [id], onDelete: Cascade)
 
   @@index([closingId])
+}
+
+// T3: an import run. ImportJob remembers WHAT was imported and HOW MUCH
+// (never names, never file content); ImportItem remembers each record the
+// import made — model, record id and a hash of the stored fields — so T5
+// can prove nothing has used or changed a record since. importNo counts
+// IMP-YYYY-0001.
+model ImportJob {
+  id        String   @id @default(cuid())
+  schoolId  String
+  importNo  String   @unique
+  kind      String // classes | fees | staff | students | guardians
+  counts    String // JSON: {new, exists, faults, skipped}
+  status    String   @default("DONE") // DONE | TAKEN_BACK | PARTLY_TAKEN_BACK
+  reason    String?
+  createdById String?
+  createdAt DateTime @default(now())
+
+  school School       @relation(fields: [schoolId], references: [id])
+  items  ImportItem[]
+
+  @@index([schoolId])
+  @@index([kind])
+}
+
+// One record an import made: the model, its record id and the hash of the
+// stored fields at import time. No names, no file content.
+model ImportItem {
+  id       String @id @default(cuid())
+  jobId    String
+  model    String
+  recordId String
+  hash     String
+
+  job ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([model, recordId])
 }
 
 // -----------------------------------------------------------------------------

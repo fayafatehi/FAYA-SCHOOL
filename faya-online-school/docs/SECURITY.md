@@ -328,6 +328,17 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- T3 (2027-01-02, branch `feat/t3-import`): the import screen. The content of an
+  imported file is never stored and never logged — not the file, not its name, not a
+  row; the audit log and the ImportJob carry only the kind, the counts and the import
+  number. No blood type, no medical notes, no custody, no salary and no password can be
+  imported (unknown/forbidden columns are named as "not imported"). An import never
+  makes a login, never sends a message or a webhook. Each kind checks its own
+  permission with staffHasPermission; a family holds none of the five and the privacy
+  sweep proves the new route answers them a refusal. The commit re-checks the counts
+  inside a Serializable transaction — what the screen sent about counts is never the
+  truth.
+
 - T2 (2027-01-02, branch `feat/t2-seats`): seats. The seat check lives in ONE function
   and every writer goes through it, so no route can quietly overfill a class. The
   over-capacity choice is gated by classes:manage (checked with staffHasPermission,

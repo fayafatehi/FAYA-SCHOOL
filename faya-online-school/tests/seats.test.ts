@@ -21,7 +21,6 @@ import { PUT as studentsPUT } from "@/app/api/v1/students/[id]/route"
 import { POST as classesPOST } from "@/app/api/v1/classes/route"
 import { buildStudentBody } from "@/components/app/students-client"
 import { canTransition } from "@/lib/admissions-state"
-import { putChildInClass } from "@/lib/class-seats"
 
 jest.setTimeout(240_000)
 

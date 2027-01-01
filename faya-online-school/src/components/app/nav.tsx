@@ -7,6 +7,7 @@ import { BriefcaseBusiness, CalendarClock, ClipboardCheck, ClipboardList, Credit
 import { fayaIcon } from "@/components/brand/icons"
 import { useT } from "@/components/app/locale-provider"
 import { hasAnyPermission, hasPermission } from "@/lib/rbac"
+import { FileInput } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /** FAYA icons where the set has one; lucide fills the rest in the same stroke. */
@@ -31,7 +32,7 @@ const NAV_ICONS = {
 
 interface NavItem {
   href: string
-  labelKey: "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "consentsList" | "messagesReview" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
+  labelKey: "importData" | "dashboard" | "students" | "admissions" | "staff" | "academics" | "timetable" | "attendance" | "achievements" | "lms" | "finance" | "library" | "transport" | "concerns" | "consentsList" | "messagesReview" | "hr" | "notify" | "integrations" | "webhooks" | "sessions" | "onlinePay" | "announcements" | "calendar" | "reports" | "users" | "lessonPlans"
     | "invitations" | "roles" | "settings" | "audit" | "portal" | "publicSite"
   icon: LucideIcon | ReturnType<typeof fayaIcon>
   /** One permission, or several of which ANY one is enough (R5: same rule as the page gate). */
@@ -55,6 +56,8 @@ export const NAV: NavGroup[] = [
       { href: "/admin/consents", labelKey: "consentsList", icon: ClipboardCheck, permission: "students:read" },
       { href: "/admin/admissions", labelKey: "admissions", icon: ClipboardList, permission: "admissions:read" },
       { href: "/admin/staff", labelKey: "staff", icon: BriefcaseBusiness, permission: "staff:read" },
+      // T3: shows for anybody who can run at least one import kind.
+      { href: "/admin/import", labelKey: "importData", icon: FileInput, permission: ["classes:manage", "finance:manage", "staff:create", "students:create", "guardians:manage"] },
     ],
   },
   {

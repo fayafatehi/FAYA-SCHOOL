@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **T3 — the import screen, with classes and fees (branch `feat/t3-import`, on `feat/t2-seats`, 2027-01-02):**
+  /admin/import with five kinds and downloadable templates (each carries an EXAMPLE-ROW
+  the import refuses); a CSV file or cells pasted from Excel/Sheets; ONE reader for the
+  bytes (UTF-8 ±BOM, UTF-16, Windows-1256 fallback) and the shapes (quotes, embedded
+  commas and breaks, delimiter detection, CRLF/LF, 2000 rows / 2 MB limits); values
+  checked (three day-first date shapes with 30 February a fault, Arabic digits, gender
+  words, the destroyed scientific-form phone, the lost leading zero fixed and reported,
+  amounts ≤ 2 decimals); the trial run writes nothing and lists per-row new/exists/fault
+  with line, column and what to do; faults download as CSV; the commit re-checks the
+  counts in one Serializable transaction (409 CHANGED, nothing written), the same file
+  twice is all "already there", two commits at once cannot both write, and nothing
+  existing is ever overwritten; ImportJob/ImportItem remember kind, counts and hashes —
+  never names (SCHEMA CHANGE pair); permissions per kind; no active year → refused with
+  a sentence that says where to make one; the legacy import script is deleted and
+  GO_LIVE_CHECKLIST.md points at the screen.
+
 - **T2 — seat limits and a waiting list (branch `feat/t2-seats`, on `feat/t1-names`, 2027-01-02):** ONE
   function puts a child into a class and every writer goes through it (POST students,
   PUT students/[id], back to ACTIVE, admissions enroll, promote, and the T4 import later);
