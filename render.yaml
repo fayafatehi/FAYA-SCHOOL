@@ -1,0 +1,42 @@
+# FAYA-SCHOOL on Render, for TRYING IT OUT with invented data only.
+#
+# Everything here is on Render's free plans, and that has consequences:
+# - the site sleeps after 15 minutes without a visitor,
+# - uploaded files are lost whenever it sleeps, restarts or is deployed,
+# - the database expires 30 days after it was made, and has no backups.
+# So never put a real school's data here.
+#
+# Nothing is deployed by itself: press "Manual Deploy" after a change.
+databases:
+  - name: faya-school-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    # Only the site itself reaches the database, nobody from the internet.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: faya-school
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: faya-online-school
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run render:build
+    startCommand: node scripts/faya-render-start.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: faya-school-db
+          property: connectionString
+      # Made by Render, never in the repository.
+      - key: AUTH_SECRET
+        generateValue: true
+      # Opens /setup once, while the database has no school yet. Read it in
+      # Render under Environment.
+      - key: SETUP_KEY
+        generateValue: true

@@ -504,3 +504,15 @@ retention; logs must never contain secrets or personal data fields (enforced by 
 ## 12. Document Control
 
 Owner: FAYA-Online-School engineering; reviewed at each release and before environment changes. Tracked via repository history and CHANGELOG.md.
+
+## Trying it out on Render (invented data only)
+
+`render.yaml` in the root of the repository describes a site and a PostgreSQL database on
+Render's free plans. In Render: New, Blueprint, this repository, the branch that holds the
+file. Then open `/setup` on the new site with the `SETUP_KEY` from the site's Environment
+page. `scripts/faya-render-start.mjs` makes the tables at the first start and updates them
+when `prisma/schema.prisma` changed. It stops when a change would lose data.
+
+This is no place for a real school: the free site sleeps, loses uploaded files at every
+restart, and its database expires after 30 days without a backup. The `prisma/changes`
+files that fill old rows are not run there.
