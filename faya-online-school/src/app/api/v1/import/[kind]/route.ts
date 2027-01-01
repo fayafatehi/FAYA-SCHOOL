@@ -9,7 +9,14 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { readImportBytes, readImportText, ParsedCsv, ImportTooBigError } from "@/lib/import/reader"
-import { trialClasses, commitClasses, trialFees, commitFees, ChangedError, DuplicateImportError } from "@/lib/import/kinds"
+import { staffHasPermission } from "@/lib/student-access"
+import { trialClasses, commitClasses, trialFees, commitFees, ChangedError, DuplicateImportError, type TrialOutcome } from "@/lib/import/kinds"
+import { trialStaff, commitStaff, trialStudents, commitStudents, trialGuardiansForChildren, commitGuardiansForChildren, type PeopleChoices } from "@/lib/import/people"
+
+async function departmentIds(): Promise<Map<string, string>> {
+  const depts = await db.department.findMany({ select: { id: true, name: true } })
+  return new Map(depts.map((d) => [d.name, d.id]))
+}
 
 const KINDS = ["classes", "fees", "staff", "students", "guardians"] as const
 type Kind = (typeof KINDS)[number]
@@ -29,6 +36,15 @@ const bodySchema = z.object({
   mode: z.enum(["trial", "commit"]).default("trial"),
   expected: z.object({ new: z.number(), exists: z.number(), faults: z.number() }).optional(),
   onlyGood: z.boolean().default(false),
+  // T4: the staff decisions from the screen (maybe-same-child rows, and
+  // existing-guardian same-person / somebody-else per phone).
+  choices: z
+    .object({
+      student: z.record(z.string(), z.string()).optional(),
+      guardian: z.record(z.string(), z.string()).optional(),
+      overCapacity: z.boolean().optional(),
+    })
+    .optional(),
 })
 
 /** POST /api/v1/import/[kind] — trial run or commit. */
@@ -36,15 +52,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ kind: string }
   return handle(async () => {
     const { kind: kindRaw } = await ctx.params
     const kind = kindRaw as Kind
+    if (process.env.IMPORT_DEBUG) console.log("IMPORTPOST:", kind, "mode:", "trial/commit")
     if (!KINDS.includes(kind)) return fail("VALIDATION_ERROR", "Unknown import kind", 422)
 
     const g = await guard(req, PERMISSIONS[kind])
     if (isGuardFailure(g)) return g.response
-
-    // T4 will add staff/students/guardians; T3 answers plainly for them.
-    if (kind === "staff" || kind === "students" || kind === "guardians") {
-      return fail("VALIDATION_ERROR", "This kind is not available yet", 422)
-    }
 
     const body = bodySchema.parse(await req.json())
     if (!body.bytesBase64 && !body.text) return fail("VALIDATION_ERROR", "Nothing was sent — attach a file or paste the cells", 422)
@@ -67,8 +79,27 @@ export async function POST(req: Request, ctx: { params: Promise<{ kind: string }
       return fail("VALIDATION_ERROR", "No active school year — make one under Academic years before importing", 422)
     }
 
+    // The students import needs the guardian columns declared as a guardian
+    // permission too: students:create AND guardians:manage.
+    if (kind === "students" && parsed.headers.some((h) => /guardian/i.test(h))) {
+      const gGuardians = await guard(req, "guardians:manage")
+      if (isGuardFailure(gGuardians)) return gGuardians.response
+    }
+
+    // The trial runs for EVERY kind and EVERY mode (the trial path answers
+    // it; the commit path re-checks the counts against it).
+    const trial =
+      kind === "classes"
+        ? await trialClasses(db, parsed, activeYear.id)
+        : kind === "fees"
+          ? await trialFees(db, parsed, activeYear.id)
+          : kind === "staff"
+            ? await trialStaff(db, parsed.headers, parsed.rows, await departmentIds())
+            : kind === "students"
+              ? await trialStudents(db, school.id, parsed.headers, parsed.rows, activeYear.id, body.choices ?? {})
+              : await trialGuardiansForChildren(db, parsed.headers, parsed.rows)
+
     if (body.mode === "trial") {
-      const trial = kind === "classes" ? await trialClasses(db, parsed, activeYear.id) : await trialFees(db, parsed, activeYear.id)
       await logAudit({
         userId: g.session.sub,
         action: "IMPORT_TRIAL",
@@ -93,7 +124,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ kind: string }
     if (!body.expected) return fail("VALIDATION_ERROR", "The expected counts from the trial run are missing", 422)
     let outcome
     try {
-      outcome = kind === "classes" ? await commitClasses(db, school.id, parsed, activeYear.id, g.session.sub, body.expected, body.onlyGood) : await commitFees(db, school.id, parsed, activeYear.id, g.session.sub, body.expected)
+      outcome =
+        kind === "classes"
+          ? await commitClasses(db, school.id, parsed, activeYear.id, g.session.sub, body.expected, body.onlyGood)
+          : kind === "fees"
+            ? await commitFees(db, school.id, parsed, activeYear.id, g.session.sub, body.expected)
+            : kind === "staff"
+              ? await commitStaff(db, school.id, trial, g.session.sub, body.expected)
+              : kind === "students"
+                ? await commitStudents(db, school.id, trial, activeYear.id, g.session.sub, body.expected, (body.choices?.overCapacity ?? false) && staffHasPermission(g.session.roles, "classes:manage"), body.choices ?? {})
+                : await commitGuardiansForChildren(db, trial, g.session.sub, body.expected)
     } catch (err) {
       if (err instanceof ChangedError) return fail("CHANGED", "The result differs from the trial run — nothing was written", 409)
       if (err instanceof DuplicateImportError) return fail("DUPLICATE", err.message, 409)
@@ -124,6 +164,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ kind: string }>
   return handle(async () => {
     const { kind: kindRaw } = await ctx.params
     const kind = kindRaw as Kind
+    if (process.env.IMPORT_DEBUG) console.log("IMPORTPOST:", kind, "mode:", "trial/commit")
     if (!KINDS.includes(kind)) return fail("VALIDATION_ERROR", "Unknown import kind", 422)
     // Any of the five permissions lets the staff member READ the list:
     // try the kind's own permission first, then the other four.

@@ -200,7 +200,7 @@ export async function commitClasses(
   // (P2002) reruns the whole commit through nextReference; the rerun's trial
   // then sees the winner's rows and answers CHANGED.
   return nextReference(async () => {
-  const importNo = await nextImportNo(db)
+  const importNo = await nextImportNoPublic(db)
   const job = await db.importJob.create({
     data: { schoolId, importNo, kind: "classes", counts: JSON.stringify(trial.counts), status: "DONE", createdById: userId },
   })
@@ -257,7 +257,7 @@ export class ChangedError extends Error {
   }
 }
 
-async function nextImportNo(db: PrismaClient): Promise<string> {
+export async function nextImportNoPublic(db: PrismaClient): Promise<string> {
   const jobs = await db.importJob.findMany({ select: { importNo: true } })
   const prefix = `IMP-${new Date().getFullYear()}-`
   let highest = 0
@@ -385,7 +385,7 @@ export async function commitFees(
     return { changed: trial }
   }
   return nextReference(async () => {
-  const importNo = await nextImportNo(db)
+  const importNo = await nextImportNoPublic(db)
   const job = await db.importJob.create({
     data: { schoolId, importNo, kind: "fees", counts: JSON.stringify(trial.counts), status: "DONE", createdById: userId },
   })

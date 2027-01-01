@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **T4 — staff, students and guardians import (branch `feat/t4-people`, on `feat/t3-import`, 2027-01-02):**
+  the import screen's three remaining kinds: staff (names, position, teacher yes/no,
+  start date, department — an unknown department is a fault; no login is made), students
+  (own numbers kept, the T1 next-number otherwise; the class found in the active year
+  only by name or 5-A/5A shapes and placed through the T2 seat function — a full class
+  faults the rows that do not fit; up to two guardians per row), and guardians added to
+  existing children by student number. Identity: the same number with another name is a
+  fault; the same folded name and date of birth with another number or twice in the file
+  is maybe-the-same-child — staff decide per row, undecided rows are not imported.
+  Guardians: the same phone and the same folded name is one person (siblings share);
+  existing guardians are never linked without the screen's decision; a blocked guardian
+  of the child refuses the row under any phone or name, no choice can lift it; the
+  first guardian becomes main and emergency, custody stays NONE, never a second main.
+  Speed: the guardians are read once into maps — 1000 students with ~750 guardians
+  imported in ~4s measured (SQLite; PostgreSQL not run — none in the sandbox).
+
 - **T3 — the import screen, with classes and fees (branch `feat/t3-import`, on `feat/t2-seats`, 2027-01-02):**
   /admin/import with five kinds and downloadable templates (each carries an EXAMPLE-ROW
   the import refuses); a CSV file or cells pasted from Excel/Sheets; ONE reader for the

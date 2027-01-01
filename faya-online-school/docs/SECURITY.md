@@ -328,6 +328,15 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- T4 (2027-01-02, branch `feat/t4-people`): people import. A blocked guardian cannot
+  come back through an import: a row bringing the same phone or the same folded name as
+  a blocked guardian of that child is refused, and no choice on the screen lifts it
+  (compared like the handover check). Existing guardians are never linked by themselves —
+  the screen shows who they are and staff decide per row; undecided rows are not
+  imported. An import never makes a login. No blood type, no medical notes, no custody
+  and no salary can be imported (unknown columns are named and dropped). The first
+  guardian becomes main and emergency — a child never gets a second main.
+
 - T3 (2027-01-02, branch `feat/t3-import`): the import screen. The content of an
   imported file is never stored and never logged — not the file, not its name, not a
   row; the audit log and the ImportJob carry only the kind, the counts and the import

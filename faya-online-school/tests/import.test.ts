@@ -308,12 +308,13 @@ describe("T3 — the classes and fees import", () => {
     await db.academicYear.update({ where: { id: "year" }, data: { isActive: true } })
   })
 
-  it("staff/students/guardians answer plainly in T3 (not available yet)", async () => {
+  it("staff/students/guardians became available in T4 — the dispatch runs their trial", async () => {
     await signInAs("SCHOOL_ADMIN")
-    for (const kind of ["staff", "students", "guardians"]) {
-      const res = await call(importPOST, "/x", { method: "POST", params: { kind }, body: { text: "x\ny\n", mode: "trial" } })
-      expect(res.status).toBe(422)
-    }
+    // A missing required column stops the import: the trial answers with
+    // faults naming the column.
+    const res = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { text: "x\ny\n", mode: "trial" } })
+    expect(res.status).toBe(200)
+    expect(res.data.counts.faults).toBe(1)
   })
 })
 
