@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { nameColumnsOf, searchNameFilter } from "@/lib/name-search"
+import { nextApplicationNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { rateLimit } from "@/lib/rate-limit"
@@ -11,6 +13,12 @@ import { dateString } from "@/lib/validation"
 const publicCreateSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
+  // T1: the Arabic name in parts — first and family required together with
+  // the parts; the server builds fullNameAr from them.
+  firstNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  fatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  grandfatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  familyNameAr: z.string().trim().max(60).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]),
   dateOfBirth: dateString,
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
@@ -41,6 +49,7 @@ export async function GET(req: Request) {
             { applicationNo: { contains: p.search } },
             { parentName: { contains: p.search } },
             { parentPhone: { contains: p.search } },
+            ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
           ]
         : undefined,
     }
@@ -99,16 +108,35 @@ export async function POST(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
 
+    // T1: one function for all the name columns.
+    let names: ReturnType<typeof nameColumnsOf>
+    try {
+      names = nameColumnsOf({
+        fullName: body.fullName,
+        fullNameAr: body.fullNameAr || null,
+        firstNameAr: body.firstNameAr || null,
+        fatherNameAr: body.fatherNameAr || null,
+        grandfatherNameAr: body.grandfatherNameAr || null,
+        familyNameAr: body.familyNameAr || null,
+      })
+    } catch (err) {
+      return fail("VALIDATION_ERROR", err instanceof Error ? err.message : "Invalid name", 422)
+    }
+
     const application = await nextReference(async () => {
-      // Sequential application number FAYA-ADM-0001, regenerated on each retry.
-      const count = await db.admissionApplication.count()
-      const applicationNo = `FAYA-ADM-${String(count + 1).padStart(4, "0")}`
+      // T1: the HIGHEST existing FAYA-ADM-number plus one, as a number.
+      const applicationNo = await nextApplicationNo(db)
       return db.admissionApplication.create({
         data: {
           schoolId: school.id,
           applicationNo,
-          fullName: body.fullName,
-          fullNameAr: body.fullNameAr || null,
+          fullName: names.fullName!,
+          fullNameAr: names.fullNameAr,
+          firstNameAr: names.firstNameAr,
+          fatherNameAr: names.fatherNameAr,
+          grandfatherNameAr: names.grandfatherNameAr,
+          familyNameAr: names.familyNameAr,
+          searchName: names.searchName,
           gender: body.gender,
           dateOfBirth: new Date(body.dateOfBirth),
           nationality: body.nationality || null,

@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { searchNameFilter } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
@@ -36,6 +37,7 @@ export async function GET(req: Request) {
               { fullName: { contains: p.search } },
               { fullNameAr: { contains: p.search } },
               { position: { contains: p.search } },
+              ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
             ],
           }
         : {}),

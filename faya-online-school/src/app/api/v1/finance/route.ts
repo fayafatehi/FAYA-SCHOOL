@@ -2,6 +2,7 @@ import { z } from "zod"
 import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
+import { searchNameFilter } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
@@ -96,7 +97,15 @@ export async function GET(req: Request) {
     const where: Prisma.InvoiceWhereInput = {
       status: draftFree,
       studentId: studentId || studentIdFilter(access),
-      OR: p.search ? [{ invoiceNo: { contains: p.search } }, { student: { fullName: { contains: p.search } } }, { student: { studentNo: { contains: p.search } } }] : undefined,
+      OR: p.search
+        ? [
+            { invoiceNo: { contains: p.search } },
+            { student: { fullName: { contains: p.search } } },
+            { student: { studentNo: { contains: p.search } } },
+            // T1: the folded name search (students route).
+            ...(searchNameFilter(p.search) ? [{ student: searchNameFilter(p.search)! }] : []),
+          ]
+        : undefined,
     }
 
     if (overdueOnly) {

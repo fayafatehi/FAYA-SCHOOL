@@ -31,6 +31,7 @@ import { PromoteButton } from "@/components/app/promote-dialog"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm, deleteResource } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
+import { proposeNameParts } from "@/lib/name-search"
 
 interface StudentRow {
   id: string
@@ -60,6 +61,10 @@ const STATUS_VARIANT: Record<string, "success" | "info" | "warning" | "destructi
 const emptyForm = {
   fullName: "",
   fullNameAr: "",
+  firstNameAr: "",
+  fatherNameAr: "",
+  grandfatherNameAr: "",
+  familyNameAr: "",
   gender: "MALE",
   dateOfBirth: "",
   nationality: "",
@@ -70,6 +75,49 @@ const emptyForm = {
   classRoomId: "",
   guardianName: "",
   guardianPhone: "",
+}
+
+export interface StudentForm {
+  fullName: string
+  fullNameAr: string
+  firstNameAr: string
+  fatherNameAr: string
+  grandfatherNameAr: string
+  familyNameAr: string
+  gender: string
+  dateOfBirth: string
+  nationality: string
+  address: string
+  bloodType?: string
+  medicalNotes?: string
+  status: string
+  classRoomId: string
+  guardianName?: string
+  guardianPhone?: string
+}
+
+/**
+ * T1: the exact body the student form sends — one function for the screen
+ * and the tests. With any Arabic part filled, the parts ride along and the
+ * server builds fullNameAr from them.
+ */
+export function buildStudentBody(form: StudentForm) {
+  return {
+    fullName: form.fullName,
+    fullNameAr: form.fullNameAr,
+    firstNameAr: form.firstNameAr || undefined,
+    fatherNameAr: form.fatherNameAr || undefined,
+    grandfatherNameAr: form.grandfatherNameAr || undefined,
+    familyNameAr: form.familyNameAr || undefined,
+    gender: form.gender,
+    dateOfBirth: form.dateOfBirth,
+    nationality: form.nationality || undefined,
+    address: form.address || undefined,
+    status: form.status,
+    classRoomId: form.classRoomId || undefined,
+    guardianName: form.guardianName || undefined,
+    guardianPhone: form.guardianPhone || undefined,
+  }
 }
 
 export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: { create: boolean; update: boolean; delete: boolean } }) {
@@ -124,9 +172,17 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
     try {
       const s = await apiRequest<Record<string, string | null>>(`/api/v1/students/${id}`)
       setEditingId(id)
+      // T1: a cautious split proposal for the Arabic name (never cutting a
+      // compound like عبد or أبو in the wrong place) — staff confirm or
+      // correct it below.
+      const proposal = proposeNameParts(s.fullNameAr)
       setForm({
         fullName: s.fullName ?? "",
         fullNameAr: s.fullNameAr ?? "",
+        firstNameAr: proposal?.firstNameAr ?? "",
+        fatherNameAr: proposal?.fatherNameAr ?? "",
+        grandfatherNameAr: proposal?.grandfatherNameAr ?? "",
+        familyNameAr: proposal?.familyNameAr ?? "",
         gender: (s.gender as string) ?? "MALE",
         dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
         nationality: s.nationality ?? "",
@@ -154,19 +210,10 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
       if (editingId) {
         await apiRequest(`/api/v1/students/${editingId}`, {
           method: "PUT",
-          body: JSON.stringify({
-            fullName: form.fullName,
-            fullNameAr: form.fullNameAr,
-            gender: form.gender,
-            dateOfBirth: form.dateOfBirth,
-            nationality: form.nationality,
-            address: form.address,
-            status: form.status,
-            classRoomId: form.classRoomId,
-          }),
+          body: JSON.stringify(buildStudentBody(form)),
         })
       } else {
-        await apiRequest("/api/v1/students", { method: "POST", body: JSON.stringify(form) })
+        await apiRequest("/api/v1/students", { method: "POST", body: JSON.stringify(buildStudentBody(form)) })
       }
       toast.success(editingId ? t.students.studentSaved : t.students.studentSaved)
       setDialogOpen(false)
@@ -329,6 +376,15 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
               <Label htmlFor="fullNameAr">{t.students.fullNameAr}</Label>
               <Input id="fullNameAr" dir="rtl" value={form.fullNameAr} onChange={(e) => setForm({ ...form, fullNameAr: e.target.value })} />
             </div>
+            {/* T1: the Arabic name in parts — filling them builds the full
+                Arabic name on the server. The proposal from the edit opener
+                can be confirmed or corrected here. */}
+            {(["firstNameAr", "fatherNameAr", "grandfatherNameAr", "familyNameAr"] as const).map((k) => (
+              <div key={k} className="space-y-1.5">
+                <Label htmlFor={k}>{t.students[k]}</Label>
+                <Input id={k} dir="rtl" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              </div>
+            ))}
             <div className="space-y-1.5">
               <Label htmlFor="gender">{t.students.gender}</Label>
               <Select value={form.gender} onValueChange={(v) => setForm({ ...form, gender: v })}>

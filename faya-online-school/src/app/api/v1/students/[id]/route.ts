@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { nameColumnsOf } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentFieldAccess } from "@/lib/student-fields"
@@ -15,6 +16,12 @@ import { studentFieldAccess } from "@/lib/student-fields"
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
+  // T1: the Arabic name in parts — first and family required together with
+  // the parts; fullNameAr is rebuilt from them.
+  firstNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  fatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  grandfatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  familyNameAr: z.string().trim().max(60).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]).optional(),
   dateOfBirth: z.string().optional(),
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
@@ -132,6 +139,29 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const data: Record<string, unknown> = {}
     if (body.fullName !== undefined) data.fullName = body.fullName
     if (body.fullNameAr !== undefined) data.fullNameAr = body.fullNameAr || null
+    // T1: when any name field is sent, ALL the name columns are rebuilt
+    // through the one function — searchName can never fall behind.
+    if (body.firstNameAr !== undefined || body.fatherNameAr !== undefined || body.grandfatherNameAr !== undefined || body.familyNameAr !== undefined || body.fullNameAr !== undefined || body.fullName !== undefined) {
+      try {
+        const names = nameColumnsOf({
+          fullName: body.fullName ?? existing.fullName,
+          fullNameAr: body.fullNameAr !== undefined ? body.fullNameAr || null : existing.fullNameAr,
+          firstNameAr: body.firstNameAr !== undefined ? body.firstNameAr || null : existing.firstNameAr,
+          fatherNameAr: body.fatherNameAr !== undefined ? body.fatherNameAr || null : existing.fatherNameAr,
+          grandfatherNameAr: body.grandfatherNameAr !== undefined ? body.grandfatherNameAr || null : existing.grandfatherNameAr,
+          familyNameAr: body.familyNameAr !== undefined ? body.familyNameAr || null : existing.familyNameAr,
+        })
+        data.fullName = names.fullName
+        data.fullNameAr = names.fullNameAr
+        data.firstNameAr = names.firstNameAr
+        data.fatherNameAr = names.fatherNameAr
+        data.grandfatherNameAr = names.grandfatherNameAr
+        data.familyNameAr = names.familyNameAr
+        data.searchName = names.searchName
+      } catch (err) {
+        return fail("VALIDATION_ERROR", err instanceof Error ? err.message : "Invalid name", 422)
+      }
+    }
     if (body.gender !== undefined) data.gender = body.gender
     if (body.dateOfBirth) data.dateOfBirth = new Date(body.dateOfBirth)
     if (body.nationality !== undefined) data.nationality = body.nationality || null

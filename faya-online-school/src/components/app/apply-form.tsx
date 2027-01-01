@@ -43,6 +43,10 @@ const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" |
 const EMPTY = {
   fullName: "",
   fullNameAr: "",
+  firstNameAr: "",
+  fatherNameAr: "",
+  grandfatherNameAr: "",
+  familyNameAr: "",
   gender: "",
   dateOfBirth: "",
   nationality: "",
@@ -170,6 +174,24 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
                 value={form.fullNameAr}
                 onChange={(e) => set("fullNameAr", e.target.value)}
               />
+            </div>
+            {/* T1: the Arabic name in parts — optional; when first and family
+                are filled the server builds the full Arabic name from them. */}
+            <div className="space-y-1.5">
+              <Label htmlFor="firstNameAr">{t.students.firstNameAr}</Label>
+              <Input id="firstNameAr" dir="rtl" maxLength={60} value={form.firstNameAr} onChange={(e) => set("firstNameAr", e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="fatherNameAr">{t.students.fatherNameAr}</Label>
+              <Input id="fatherNameAr" dir="rtl" maxLength={60} value={form.fatherNameAr} onChange={(e) => set("fatherNameAr", e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="grandfatherNameAr">{t.students.grandfatherNameAr}</Label>
+              <Input id="grandfatherNameAr" dir="rtl" maxLength={60} value={form.grandfatherNameAr} onChange={(e) => set("grandfatherNameAr", e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="familyNameAr">{t.students.familyNameAr}</Label>
+              <Input id="familyNameAr" dir="rtl" maxLength={60} value={form.familyNameAr} onChange={(e) => set("familyNameAr", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>{a.gender} *</Label>

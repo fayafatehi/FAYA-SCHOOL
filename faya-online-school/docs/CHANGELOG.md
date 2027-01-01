@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **T1 — names, search and numbers (branch `feat/t1-names`, 2027-01-02):** Student and
+  AdmissionApplication learn the four Arabic name parts (first and family required
+  together; the server builds fullNameAr with single spaces — it stays the only display
+  name); the new-student, edit-student and public application forms carry the parts, an
+  enrolled application carries them over, and the edit form proposes a cautious split
+  (عبد, أبو, بن, آل propose nothing); the five people models carry searchName — the
+  folded names + the same without spaces — written ONLY through one function (a test
+  reads the sources and fails on any route or seed write that skips it); the search folds
+  case, harakat, shadda, tatweel, alef forms, ى/ي, ة/ه, ؤ/و, ئ/ي, a lone ء, Arabic digits
+  and spaces, then every word must be found in any order (students, admissions, staff,
+  finance, users, hr/salaries, message targets); SCHEMA CHANGE + the idempotent backfill
+  script prisma/changes/2027-01-02-search-names.ts (counts only); student/staff/application
+  numbers become "highest existing + 1" compared as a number, and the staff POST reruns
+  through nextReference.
+
+
 - **Review of M1 to M5 (branch `fix/m-review`, on `feat/m5-closing`, 2027-01-01):**
   twenty open points repaired. Families: a blocked guardian is told nothing, the
   family is told when its waiting payment request is closed, and staff reasons stay

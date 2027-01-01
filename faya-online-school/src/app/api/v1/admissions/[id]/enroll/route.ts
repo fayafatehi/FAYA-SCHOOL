@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { nameColumnsOf } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
+import { nextStudentNo } from "@/lib/next-number"
 import { findGuardianMatches, type GuardianMatch } from "@/lib/admissions-guardian"
 
 const enrollSchema = z.object({
@@ -79,10 +81,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           })
           if (claimed.count !== 1) throw new AlreadyEnrolledError()
 
-          // Sequential student number, computed after the claim so concurrent
-          // requests for one application can never collide on it.
-          const count = await tx.student.count()
-          const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+          // T1: the HIGHEST existing FAYA-STU-number plus one, computed after
+          // the claim so concurrent requests can never collide on it.
+          const studentNo = await nextStudentNo(tx)
 
           // R1: guardians are matched by phone digits inside the same
           // transaction, and the caller's explicit choice decides what happens.
@@ -102,6 +103,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             data: {
               schoolId: application.schoolId,
               studentNo,
+              // T1: the application's Arabic name parts carry over (they were
+              // written through nameColumnsOf, so searchName is already set).
+              ...nameColumnsOf({
+                fullName: application.fullName,
+                fullNameAr: application.fullNameAr,
+                firstNameAr: application.firstNameAr,
+                fatherNameAr: application.fatherNameAr,
+                grandfatherNameAr: application.grandfatherNameAr,
+                familyNameAr: application.familyNameAr,
+              }),
               fullName: application.fullName,
               fullNameAr: application.fullNameAr,
               gender: application.gender,

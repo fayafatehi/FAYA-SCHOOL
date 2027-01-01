@@ -1,0 +1,59 @@
+// T1: sequential numbers that survive a school's own numbers. "How many
+// there are, plus 1" broke for good the moment a school entered its own
+// number ahead of the count (FAYA-STU-0007 for the sixth student): every
+// later "new student" collided with the unique column and answered 409 for
+// ever. The next number is instead the HIGHEST existing number of that
+// prefix plus one, compared as a NUMBER (9999, then 10000), whatever the
+// padding. Callers still run it through nextReference so two people clicking
+// at the same moment rerun with fresh data.
+import { Prisma } from "@prisma/client"
+
+import { db } from "@/lib/prisma"
+
+type Client = Prisma.TransactionClient | typeof db
+
+/** The numeric tail of a numbered string: FAYA-STU-0041 → 41, FAYA-STU-10000 → 10000. */
+export function numberTail(no: string, prefix: string): number | null {
+  if (!no.startsWith(prefix)) return null
+  const tail = no.slice(prefix.length)
+  if (!/^\d+$/.test(tail)) return null
+  return parseInt(tail, 10)
+}
+
+/**
+ * Reads every existing number of one prefix and answers the next one, with
+ * the old padding kept (or the plain number when it outgrows it).
+ */
+async function nextOf(client: Client, model: "student" | "employee" | "admissionApplication", column: "studentNo" | "employeeNo" | "applicationNo", prefix: string): Promise<string> {
+  const rows = (await (client as unknown as Record<string, { findMany: (args: { select: Record<string, boolean> }) => Promise<Record<string, string | null>[]> }>)[model].findMany({
+    select: { [column]: true },
+  })) as Record<string, string | null>[]
+  let highest = 0
+  let width = 0
+  for (const row of rows) {
+    const value = row[column]
+    if (!value) continue
+    const tail = numberTail(value, prefix)
+    if (tail !== null && tail > highest) {
+      highest = tail
+      width = Math.max(width, value.slice(prefix.length).length)
+    }
+  }
+  const next = highest + 1
+  return width > 0 ? `${prefix}${String(next).padStart(width, "0")}` : `${prefix}${next}`
+}
+
+/** The next student number, FAYA-STU-#### (highest existing + 1). */
+export function nextStudentNo(client: Client): Promise<string> {
+  return nextOf(client, "student", "studentNo", "FAYA-STU-")
+}
+
+/** The next employee number, FAYA-EMP-#### (highest existing + 1). */
+export function nextEmployeeNo(client: Client): Promise<string> {
+  return nextOf(client, "employee", "employeeNo", "FAYA-EMP-")
+}
+
+/** The next application number, FAYA-ADM-#### (highest existing + 1). */
+export function nextApplicationNo(client: Client): Promise<string> {
+  return nextOf(client, "admissionApplication", "applicationNo", "FAYA-ADM-")
+}

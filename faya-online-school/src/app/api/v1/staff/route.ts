@@ -1,6 +1,9 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { searchNameFilter, searchNameOnly } from "@/lib/name-search"
+import { nextEmployeeNo } from "@/lib/next-number"
+import { nextReference } from "@/lib/seq"
 import { guard, isGuardFailure, ok, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
@@ -30,7 +33,15 @@ export async function GET(req: Request) {
 
     const where = {
       isTeacher: teacherOnly ? true : undefined,
-      OR: p.search ? [{ fullName: { contains: p.search } }, { fullNameAr: { contains: p.search } }, { employeeNo: { contains: p.search } }, { position: { contains: p.search } }] : undefined,
+      OR: p.search
+        ? [
+            { fullName: { contains: p.search } },
+            { fullNameAr: { contains: p.search } },
+            { employeeNo: { contains: p.search } },
+            { position: { contains: p.search } },
+            ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
+          ]
+        : undefined,
     }
 
     const [total, rows] = await Promise.all([
@@ -72,15 +83,20 @@ export async function POST(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return handle(async () => ok(null, 500))
 
-    const count = await db.employee.count()
-    const employeeNo = `FAYA-EMP-${String(count + 1).padStart(4, "0")}`
+    // T1: one function for all the name columns.
+    const names = searchNameOnly({ fullName: body.fullName, fullNameAr: body.fullNameAr || null })
 
-    const employee = await db.employee.create({
-      data: {
-        schoolId: school.id,
-        employeeNo,
-        fullName: body.fullName,
-        fullNameAr: body.fullNameAr || null,
+    // T1: the number and the create rerun together when two people click at
+    // the same moment (three staff at once gave 201, 409, 409 before).
+    const employee = await nextReference(async () => {
+      const employeeNo = await nextEmployeeNo(db)
+      return db.employee.create({
+        data: {
+          schoolId: school.id,
+          employeeNo,
+          fullName: names.fullName,
+          fullNameAr: names.fullNameAr,
+          searchName: names.searchName,
         gender: body.gender || null,
         position: body.position,
         departmentId: body.departmentId || null,
@@ -89,9 +105,10 @@ export async function POST(req: Request) {
         hireDate: new Date(body.hireDate),
         phone: body.phone || null,
         email: body.email || null,
-        isTeacher: body.isTeacher,
-        status: body.status,
-      },
+          isTeacher: body.isTeacher,
+          status: body.status,
+        },
+      })
     })
 
     await logAudit({
@@ -99,10 +116,10 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "Employee",
       entityId: employee.id,
-      meta: { employeeNo },
+      meta: { employeeNo: employee.employeeNo },
       ip: getClientIp(req),
     })
 
-    return ok({ id: employee.id, employeeNo }, 201)
+    return ok({ id: employee.id, employeeNo: employee.employeeNo }, 201)
   })
 }

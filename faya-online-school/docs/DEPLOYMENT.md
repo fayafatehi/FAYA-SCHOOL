@@ -358,6 +358,16 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    Run it AFTER the instalments file. No backfill: money made BEFORE this change stays
    without a closing, and the closing screen says once how many payments and paid-back
    refunds that is and what they add up to.
+   T1 (names, search and numbers) adds the Arabic name parts on Student and
+   AdmissionApplication and searchName on Student, Guardian, Employee, User and
+   AdmissionApplication: on an existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-02-name-parts-searchName.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-02-name-parts-searchName.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`,
+   and then IMMEDIATELY, once:
+   `npx tsx prisma/changes/2027-01-02-search-names.ts`
+   which fills searchName for every person (safe to run twice, prints counts only).
+   Until it ran, the old rows cannot be found by the new search.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

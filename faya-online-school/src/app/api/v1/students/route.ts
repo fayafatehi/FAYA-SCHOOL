@@ -2,6 +2,8 @@ import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
+import { nameColumnsOf, searchNameFilter, searchNameOnly } from "@/lib/name-search"
+import { nextStudentNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
@@ -11,6 +13,12 @@ import { ownStudentIds, staffHasPermission, studentAccess, studentIdFilter } fro
 const createSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
+  // T1: the Arabic name in parts — first and family required together with
+  // the parts; the server builds fullNameAr from them.
+  firstNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  fatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  grandfatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
+  familyNameAr: z.string().trim().max(60).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]),
   dateOfBirth: dateString,
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
@@ -50,6 +58,7 @@ export async function GET(req: Request) {
             { fullName: { contains: p.search } },
             { fullNameAr: { contains: p.search } },
             { studentNo: { contains: p.search } },
+            ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
           ]
         : undefined,
     }
@@ -108,16 +117,38 @@ export async function POST(req: Request) {
     const school = await db.school.findFirst()
     if (!school) return ok(null, 500)
 
+    // T1: one function for all the name columns (parts + fullNameAr +
+    // searchName); with parts given, first and family are required and the
+    // full Arabic name is built from them.
+    let names: ReturnType<typeof nameColumnsOf>
+    try {
+      names = nameColumnsOf({
+        fullName: body.fullName,
+        fullNameAr: body.fullNameAr || null,
+        firstNameAr: body.firstNameAr || null,
+        fatherNameAr: body.fatherNameAr || null,
+        grandfatherNameAr: body.grandfatherNameAr || null,
+        familyNameAr: body.familyNameAr || null,
+      })
+    } catch (err) {
+      return fail("VALIDATION_ERROR", err instanceof Error ? err.message : "Invalid name", 422)
+    }
+
     const student = await nextReference(async () => {
-      // Sequential student number: FAYA-STU-0041, regenerated on each retry.
-      const count = await db.student.count()
-      const studentNo = `FAYA-STU-${String(count + 1).padStart(4, "0")}`
+      // T1: the HIGHEST existing FAYA-STU-number plus one, as a number — a
+      // school's own number ahead of the count can no longer break it.
+      const studentNo = await nextStudentNo(db)
       return db.student.create({
         data: {
           schoolId: school.id,
           studentNo,
-          fullName: body.fullName,
-          fullNameAr: body.fullNameAr || null,
+          fullName: names.fullName!,
+          fullNameAr: names.fullNameAr,
+          firstNameAr: names.firstNameAr,
+          fatherNameAr: names.fatherNameAr,
+          grandfatherNameAr: names.grandfatherNameAr,
+          familyNameAr: names.familyNameAr,
+          searchName: names.searchName,
           gender: body.gender,
           dateOfBirth: new Date(body.dateOfBirth),
           nationality: body.nationality || null,
@@ -134,7 +165,9 @@ export async function POST(req: Request) {
                     isPrimary: true,
                     guardian: {
                       create: {
-                        fullName: body.guardianName,
+                        // body.guardianName is a required string, so fullName
+                        // is always present here. Guardian carries searchName only.
+                        ...searchNameOnly({ fullName: body.guardianName }),
                         phone: body.guardianPhone,
                         relationship: "FATHER",
                       },

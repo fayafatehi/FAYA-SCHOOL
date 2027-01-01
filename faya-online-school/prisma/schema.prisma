@@ -126,6 +126,8 @@ model User {
   passwordHash   String
   fullName       String
   fullNameAr     String?
+  // T1: folded names for the search (see src/lib/name-search.ts).
+  searchName     String    @default("")
   phone          String?
   avatarUrl      String?
   locale         String    @default("en")
@@ -436,6 +438,16 @@ model Student {
   userId             String?   @unique
   fullName           String
   fullNameAr         String?
+  // T1: the Arabic name in parts, when the school keeps them apart. first
+  // and family are required together with the parts; fullNameAr is built from
+  // them with single spaces and stays the only display name.
+  firstNameAr        String?
+  fatherNameAr       String?
+  grandfatherNameAr  String?
+  familyNameAr       String?
+  // T1: the folded English and Arabic names (+ the same without spaces) for
+  // the search — written only through nameColumnsOf (src/lib/name-search.ts).
+  searchName         String    @default("")
   gender             String
   dateOfBirth        DateTime
   nationality        String?
@@ -495,6 +507,8 @@ model Guardian {
   userId       String? @unique
   fullName     String
   fullNameAr   String?
+  // T1: folded names for the search (see src/lib/name-search.ts).
+  searchName   String    @default("")
   relationship String  @default("FATHER")
   phone        String
   email        String?
@@ -569,6 +583,8 @@ model Employee {
   employeeNo     String    @unique
   fullName       String
   fullNameAr     String?
+  // T1: folded names for the search (see src/lib/name-search.ts).
+  searchName     String    @default("")
   gender         String?
   dateOfBirth    DateTime?
   position       String
@@ -633,6 +649,13 @@ model AdmissionApplication {
   applicationNo      String    @unique
   fullName           String
   fullNameAr         String?
+  // T1: the Arabic name in parts (see Student) — carried over at enrolment.
+  firstNameAr        String?
+  fatherNameAr       String?
+  grandfatherNameAr  String?
+  familyNameAr       String?
+  // T1: folded names for the search (see src/lib/name-search.ts).
+  searchName         String    @default("")
   gender             String
   dateOfBirth        DateTime
   nationality        String?

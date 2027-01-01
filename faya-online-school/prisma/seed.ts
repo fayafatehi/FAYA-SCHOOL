@@ -10,6 +10,7 @@
  *
  * Run: npx tsx prisma/seed.ts
  */
+import { requiredNameColumns, searchNameOnly } from "../src/lib/name-search"
 import { PrismaClient } from "@prisma/client"
 import { randomBytes, createHash } from "crypto"
 import { deflateSync } from "zlib"
@@ -242,8 +243,8 @@ async function main() {
         data: {
           email,
           passwordHash,
-          fullName,
-          fullNameAr,
+          // T1: names go through the one function (searchName included).
+          ...searchNameOnly({ fullName, fullNameAr }),
           locale: tag === "teacher" || tag === "parent" ? "ar" : "en",
           roles: { create: { roleId: roleByKey[roleKey] } },
         },
@@ -319,8 +320,7 @@ async function main() {
         branchId: mainBranch.id,
         userId,
         employeeNo,
-        fullName,
-        fullNameAr,
+        ...searchNameOnly({ fullName, fullNameAr }),
         position,
         departmentId: deptByName[department],
         qualification: isTeacher ? "Bachelor of Education" : "Bachelor Degree",
@@ -401,8 +401,7 @@ async function main() {
       db.guardian.create({
         data: {
           userId: i === 0 ? userByEmail["parent@faya.school"].id : null,
-          fullName,
-          fullNameAr,
+          ...searchNameOnly({ fullName, fullNameAr }),
           relationship: "FATHER",
           phone: `+9677${String(71000000 + i * 987654).slice(0, 8)}`,
           email: i === 0 ? "parent@faya.school" : null,
@@ -424,8 +423,7 @@ async function main() {
         schoolId: school.id,
         studentNo,
         userId,
-        fullName,
-        fullNameAr,
+        ...requiredNameColumns({ fullName, fullNameAr }),
         gender,
         dateOfBirth: new Date(thisYear - (cls.level + 6), (i % 12) + 1, ((i * 7) % 27) + 1),
         nationality: "Yemeni",
@@ -535,8 +533,7 @@ async function main() {
       data: {
         schoolId: school.id,
         applicationNo: `FAYA-ADM-${String(admCounter).padStart(4, "0")}`,
-        fullName,
-        fullNameAr,
+        ...requiredNameColumns({ fullName, fullNameAr }),
         gender,
         dateOfBirth: new Date(thisYear - gl.level - 6, (i % 12) + 1, ((i * 5) % 27) + 1),
         nationality: "Yemeni",

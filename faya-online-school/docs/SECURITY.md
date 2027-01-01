@@ -328,6 +328,14 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- T1 (2027-01-02, branch `feat/t1-names`): names and search. One function
+  (src/lib/name-search.ts) writes every name column on the five people models —
+  a test reads the route and seed sources and fails on any write that skips it, so
+  searchName can never silently miss a row. The folded search never widens a
+  viewer's scope: it only adds words to the same permission-checked where-clause.
+  Numbers are the highest existing + 1 through nextReference retries, so a
+  hand-made number can no longer wedge creation with a permanent 409.
+
 - M5 (2027-01-01, branch `feat/m5-closing`): the daily closing. finance:manage closes
   the day, and confirming (or sending it back) needs finance:approve from ANOTHER
   person — the closer is refused whatever their role is, and the accountant holds no

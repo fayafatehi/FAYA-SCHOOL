@@ -3,6 +3,7 @@
 // hold users:read? Not necessarily (a principal does not) — this endpoint is
 // the review screen's own, gated by the same role keys.
 import { db } from "@/lib/prisma"
+import { searchWords } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { canReviewMessages } from "@/lib/message-review"
 
@@ -32,10 +33,19 @@ export async function GET(req: Request) {
         ],
       },
       orderBy: { fullName: "asc" },
-      select: { id: true, fullName: true, fullNameAr: true, isActive: true, roles: { select: { role: { select: { key: true } } } } },
+      select: { id: true, fullName: true, fullNameAr: true, searchName: true, isActive: true, roles: { select: { role: { select: { key: true } } } } },
     })
+    // T1: the folded words first (Arabic spelling variants, any order); the
+    // plain lower-case compare stays for accounts whose searchName was never
+    // filled (before the backfill script ran).
+    const words = searchWords(search)
     const matched = users
-      .filter((u) => u.fullName.toLowerCase().includes(lower) || (u.fullNameAr ?? "").toLowerCase().includes(lower))
+      .filter((u) => {
+        if (words.length > 0 && u.searchName) {
+          return words.every((w) => u.searchName.includes(w))
+        }
+        return u.fullName.toLowerCase().includes(lower) || (u.fullNameAr ?? "").toLowerCase().includes(lower)
+      })
       .slice(0, 20)
 
     return ok({

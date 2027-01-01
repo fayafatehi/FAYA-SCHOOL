@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { searchNameFilter } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hashPassword } from "@/lib/auth/password"
@@ -25,7 +26,14 @@ export async function GET(req: Request) {
     const p = parseListParams(url)
 
     const where = {
-      OR: p.search ? [{ email: { contains: p.search } }, { fullName: { contains: p.search } }, { fullNameAr: { contains: p.search } }] : undefined,
+      OR: p.search
+        ? [
+            { email: { contains: p.search } },
+            { fullName: { contains: p.search } },
+            { fullNameAr: { contains: p.search } },
+            ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
+          ]
+        : undefined,
     }
 
     const [total, rows] = await Promise.all([
