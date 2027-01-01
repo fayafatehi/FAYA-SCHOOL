@@ -2,6 +2,19 @@
 
 ## [Unreleased] — Fix list
 
+- **T2 — seat limits and a waiting list (branch `feat/t2-seats`, on `feat/t1-names`, 2027-01-02):** ONE
+  function puts a child into a class and every writer goes through it (POST students,
+  PUT students/[id], back to ACTIVE, admissions enroll, promote, and the T4 import later);
+  a full class answers 409 CLASS_FULL with capacity and taken, and only classes:manage
+  may pass overCapacity after the screen asks (logged with the numbers); two people taking
+  the last seat cannot both get it (Serializable); the promotion counts the whole plan
+  first (taken/coming/free per target class in the preview) and refuses to overfill;
+  WAITING (قائمة الانتظار) is a real application status with waitingSince
+  (SCHEMA CHANGE pair) and its allowed moves; approving with no free seat answers
+  409 GRADE_FULL and the screen offers the waiting list; two classes with the same grade,
+  section and year answer 409 DUPLICATE; the public form answers 422 for an unknown grade
+  and an impossible date; the demo data carries one full grade and two waiting applications.
+
 - **T1 — names, search and numbers (branch `feat/t1-names`, 2027-01-02):** Student and
   AdmissionApplication learn the four Arabic name parts (first and family required
   together; the server builds fullNameAr with single spaces — it stays the only display

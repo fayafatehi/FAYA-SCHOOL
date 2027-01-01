@@ -328,6 +328,14 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- T2 (2027-01-02, branch `feat/t2-seats`): seats. The seat check lives in ONE function
+  and every writer goes through it, so no route can quietly overfill a class. The
+  over-capacity choice is gated by classes:manage (checked with staffHasPermission,
+  never session.perms), taken only after a deliberate screen confirmation, and logged
+  with the numbers. The seat math is always re-read from the database inside a
+  Serializable transaction — what the browser sends about counts or free seats is
+  never the truth.
+
 - T1 (2027-01-02, branch `feat/t1-names`): names and search. One function
   (src/lib/name-search.ts) writes every name column on the five people models —
   a test reads the route and seed sources and fails on any write that skips it, so
