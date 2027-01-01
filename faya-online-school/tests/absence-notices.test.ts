@@ -14,8 +14,8 @@ import { absenceTransitions, isTodayInTimezone, todayInTimezone, sendPendingAbse
 //    (the unique key, not a check before it)
 //  - LATE, EXCUSED, past days and withdrawn children send nothing; a
 //    blocked guardian is never queued
-//  - a same-day correction reaches the guardians who were told, once; a
-//    second ABSENT the same day does not re-notify (documented choice)
+//  - a same-day correction reaches the guardians who were told, once; when
+//    the child is ABSENT again after it, the absence message goes out again
 //  - the console WhatsApp provider says NOT_CONNECTED, never "sent"
 //  - a provider failure never loses the attendance
 
@@ -28,9 +28,10 @@ let schoolId = "", classRoomId = "", studentId = "", student2Id = "", withdrawnI
 let teacherAUserId = "", otherClassId = ""
 
 function todayString(): string {
-  // The session date the routes treat as "today" — computed from the same
-  // clock the routes use, so the tests never depend on the calendar.
-  return new Date().toISOString().slice(0, 10)
+  // The session date the routes treat as "today" — in the school's
+  // time zone, as the routes do. In UTC these tests failed every night
+  // between midnight and 3 AM in Aden.
+  return todayInTimezone(new Date(), "Asia/Aden")
 }
 
 async function saveList(records: { studentId: string; status: string }[]) {
@@ -143,7 +144,7 @@ describe("the queue and the dedupe", () => {
     await saveList([{ studentId, status: "LATE" }, { studentId: student2Id, status: "EXCUSED" }, { studentId: withdrawnId, status: "ABSENT" }])
     const before = await db.absenceNotice.count()
     // Yesterday's list: same children, a past date.
-    const yesterday = new Date(Date.now() - 24 * 60 * 60_000).toISOString().slice(0, 10)
+    const yesterday = todayInTimezone(new Date(Date.now() - 24 * 60 * 60_000), "Asia/Aden")
     const res = await call(sessionsPOST, "/api/v1/attendance/sessions", {
       method: "POST",
       body: { classRoomId, date: yesterday, records: [{ studentId, status: "ABSENT" }, { studentId: student2Id, status: "ABSENT" }] },
@@ -152,10 +153,11 @@ describe("the queue and the dedupe", () => {
     expect(await db.absenceNotice.count()).toBe(before)
   })
 
-  test("a correction reaches the guardian once; a second ABSENT does not re-notify", async () => {
+  test("a correction reaches the guardian once; ABSENT again after it is told again", async () => {
     await signInAs("SCHOOL_ADMIN", adminId)
-    // The child is ABSENT (from the first test). Correct to LATE:
-    const record = await db.attendanceRecord.findFirstOrThrow({ where: { studentId }, select: { id: true } })
+    // ABSENT today (an earlier test marked the child LATE), then LATE:
+    await saveList([{ studentId, status: "ABSENT" }])
+    const record = await db.attendanceRecord.findFirstOrThrow({ where: { studentId, session: { date: new Date(`${todayString()}T00:00:00`) } }, select: { id: true } })
     const patched = await call(recordPATCH, "/api/v1/attendance/records/x", {
       method: "PATCH",
       body: { status: "LATE" },
@@ -170,7 +172,8 @@ describe("the queue and the dedupe", () => {
     expect(corrections).toHaveLength(1)
     expect(corrections[0].status).toBe("SENT")
 
-    // ABSENT again the same day: no new notice, no new correction.
+    // ABSENT again the same day: the last message said "arrived late", which
+    // is wrong now. The same rows are used again, so nothing is there twice.
     const again = await call(recordPATCH, "/api/v1/attendance/records/x", {
       method: "PATCH",
       body: { status: "ABSENT" },
@@ -181,7 +184,8 @@ describe("the queue and the dedupe", () => {
       await Promise.all([...inFlightSends])
       await new Promise((r) => setTimeout(r, 10))
     }
-    expect(await db.absenceNotice.count({ where: { studentId, kind: "CORRECTION" } })).toBe(1)
+    const after = await db.absenceNotice.findMany({ where: { studentId, kind: "CORRECTION" } })
+    expect(after.map((n) => n.status)).toEqual(["CANCELLED"])
     expect(await db.absenceNotice.count({ where: { studentId, kind: "NOTICE", date: new Date(`${todayString()}T00:00:00`) } })).toBe(1)
   })
 })

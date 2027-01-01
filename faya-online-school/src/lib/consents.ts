@@ -50,8 +50,8 @@ export async function consentTextFor(schoolId: string, kind: string): Promise<{ 
       textAr: "تسمح للمدرسة بنشر صور طفلي أو مقاطع فيديو له خارج المدرسة — الموقع العام وحسابات التواصل والمواد المطبوعة.",
     },
     AI_HELPER: {
-      textEn: "My child may use the AI study helper: their study questions and the school's coach context go to the AI company the school contracted, under its privacy terms.",
-      textAr: "يُسمح لطفلي باستخدام مساعد الدراسة الذكي: تذهب أسئلته الدراسية وسياق التوجيه من المدرسة إلى شركة الذكاء الاصطناعي المتعاقد معها المدرسة وفق شروط الخصوصية الخاصة بها.",
+      textEn: "My child may use the AI study helper: their study questions, written or spoken, and the school's coach context go to the AI company the school contracted, under its privacy terms. When my child uses the microphone, for a question or for pronunciation practice, the recording of their voice goes to a speech company too, which turns it into text.",
+      textAr: "يُسمح لطفلي باستخدام مساعد الدراسة الذكي: تذهب أسئلته الدراسية، المكتوبة والمنطوقة، وسياق التوجيه من المدرسة إلى شركة الذكاء الاصطناعي المتعاقد معها المدرسة وفق شروط الخصوصية الخاصة بها. وعند استخدام الميكروفون، لطرح سؤال أو للتدرب على النطق، يذهب التسجيل الصوتي أيضًا إلى شركة تحوّل الكلام إلى نص.",
     },
     LIVE_RECORDING: {
       textEn: "A live class my child takes part in may be recorded and kept for watching again inside the school.",

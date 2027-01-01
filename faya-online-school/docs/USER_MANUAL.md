@@ -198,7 +198,9 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   page, a new version starts and the family is asked again.
 - Staff: the student page shows the family's effective decision (yes / no
   with the reason: not answered, disagreed, or said no). Staff holding
-  guardian management may record an answer the guardian gave on paper.
+  guardian management may record an answer the guardian gave on paper: they
+  choose the guardian, the permission (WhatsApp too) and the answer. This is
+  how a guardian without an account answers.
 - School list: /admin/consents shows who has not answered, by class, with a
   CSV export (students:export).
 - WhatsApp: messages on the WhatsApp channel go only to guardians who said
@@ -280,6 +282,11 @@ can open and read; "Manage" means create, edit, and (where allowed) deactivate.
   record time and go out when the connection returns; a record the server
   refuses for good (a duplicate, a blocked person, a bad request) leaves
   the waiting list with the reason shown.
+- Somebody the school added BEFORE a guardian was blocked, and who has that
+  guardian's name or phone number, is no longer offered to the driver. The
+  school's pickup list shows who that is, so that the office can remove them.
+- Only the principal, the school administrator and the admission officer can
+  allow a handover by phone.
 - Routes carry their trip windows (morning and afternoon, HH:MM) — set
   them on the transport page; the list warns when a route has none, and
   the driver screen and the family view only show a bus position inside a

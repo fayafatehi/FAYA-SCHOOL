@@ -2,6 +2,29 @@
 
 ## [Unreleased] — Fix list
 
+- **Review of L1 to L4, open points repaired (branch `fix/l-review`, on `fix/l4-bus`, 2027-01-01):**
+  - Danger sentences: all 27 of the review and 30 more are caught, Yemeni words,
+    touching, threats, blackmail and requests for the child's photos included; 27
+    sentences from schoolwork stay quiet. The list must still be approved by a
+    person who works with children.
+  - Bus: a blocked guardian whom the school had added as a pickup person before the
+    block is no longer offered to the driver and is refused at the handover, by name
+    (also with a word more or less) and by phone number. The record names the person
+    who signed, never the child. Only the principal and roles with guardians:manage
+    may allow a handover by phone. A record refused for good leaves the tablet's
+    queue and the driver reads why.
+  - Absence messages: they work on a PostgreSQL server in any time zone; the last
+    message always matches the last status (corrections go out on the channel that
+    told the family, "absent" goes out again after a correction, a message that never
+    went out is called off); an approved absence stays EXCUSED when one record is
+    saved; two people can save the same list at once; a teacher's counts are for the
+    class on the screen.
+  - Consents and settings: the paper form lets staff choose the guardian and every
+    kind (WhatsApp too); the AI text says that voice recordings go out; the chat and
+    the voice practice say at once why they are closed; the welfare work phone can be
+    saved while a named account is closed; the WhatsApp test message and the
+    broadcast preview know paper answers.
+
 - **L4 — bus, handover and driver-screen fixes (branch `fix/l4-bus`, stacked on `fix/l3-assistant`, 2026-12-31):**
   the driver screen shows the child's pickup list (nobody preselected) with
   "Somebody else — the school allowed it by phone" below, sends the server's

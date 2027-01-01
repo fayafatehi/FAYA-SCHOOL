@@ -34,3 +34,10 @@ export function buildSignBody(driverKey: string, selection: DriverSignSelection)
     allowedByStaffId: selection.allowedByStaffId,
   }
 }
+
+/** True when sending the same record again can never succeed: refused, already
+ *  there, or not acceptable. An expired key (401), too many requests (429), a
+ *  busy server (5xx) or no connection (0) can be over in a minute. */
+export function isFinalRefusal(status: number): boolean {
+  return status === 403 || status === 409 || status === 422
+}

@@ -11,6 +11,7 @@ import type { PracticeLine, PracticeDifficulty, PronunciationScore } from "@/lib
 
 interface LinesPayload {
   recommended: PracticeDifficulty | null
+  assistant: string
   groups: { difficulty: PracticeDifficulty; lines: PracticeLine[] }[]
 }
 
@@ -72,6 +73,12 @@ export function PronunciationCard() {
     })
   }
 
+  const closedReason = useCallback(
+    (code: string): string | null =>
+      code === "AI_OFF" ? pc.schoolOff : code === "AI_CONSENT_REQUIRED" ? pc.consentMissing : code === "DAILY_LIMIT" ? pc.dailyLimit : null,
+    [pc],
+  )
+
   const sendAttempt = useCallback(
     async (blob: Blob) => {
       if (!line || blob.size === 0) return
@@ -97,13 +104,7 @@ export function PronunciationCard() {
                   : code === "RATE_LIMITED"
                     ? pc.rateLimited
                     // L3.8: the specific reason the gate said no.
-                    : code === "AI_OFF"
-                      ? pc.schoolOff
-                      : code === "AI_CONSENT_REQUIRED"
-                        ? pc.consentMissing
-                        : code === "DAILY_LIMIT"
-                          ? pc.dailyLimit
-                          : pc.requestError,
+                    : closedReason(code) ?? pc.requestError,
           )
           return
         }
@@ -114,7 +115,7 @@ export function PronunciationCard() {
         setBusy(false)
       }
     },
-    [line, pc],
+    [line, pc, closedReason],
   )
 
   function startRecording() {
@@ -150,6 +151,8 @@ export function PronunciationCard() {
     setRecording(false)
   }
 
+  // L3.8: why the microphone is closed, before anybody records.
+  const closed = payload && payload.assistant !== "READY" ? closedReason(payload.assistant) : null
   const groups = payload?.groups ?? []
   const shown = groups.filter((g) => g.difficulty === difficulty).flatMap((g) => g.lines)
 
@@ -158,6 +161,7 @@ export function PronunciationCard() {
       <div className="space-y-3" data-testid="pronunciation-card">
         {!payload && !error && <p className="text-muted-foreground text-sm">{pc.loading}</p>}
         {error && !recording && <p className="text-destructive text-sm">{error}</p>}
+        {closed && <p className="text-sm" data-testid="pronunciation-closed">{closed}</p>}
         {payload && (
           <>
             {payload.recommended && (
@@ -203,7 +207,7 @@ export function PronunciationCard() {
               <p dir="rtl" className="mt-1 text-xl leading-relaxed">{line.text}</p>
               <p className="text-muted-foreground text-xs">{line.translationEn}</p>
             </div>
-            <div className="flex items-center gap-2">
+            {!closed && <div className="flex items-center gap-2">
               {recording ? (
                 <Button size="sm" variant="destructive" onClick={stopRecording} data-testid="pronunciation-stop">
                   <Square className="size-4" />
@@ -217,7 +221,7 @@ export function PronunciationCard() {
               )}
               {recording && <span className="text-sm text-destructive">{pc.recording}</span>}
               {busy && <span className="text-muted-foreground text-sm">{pc.scoring}</span>}
-            </div>
+            </div>}
             {error && recording === false && busy === false && result === null && (
               <p className="text-destructive text-sm">{error}</p>
             )}

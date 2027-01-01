@@ -14,6 +14,7 @@ import { ok, fail, handle } from "@/lib/api"
 import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { parseStops } from "@/lib/transport"
+import { matchesBlockedGuardian, phoneStaff } from "@/lib/pickup-block"
 import { hashDeviceKey, driverKeyValid } from "@/lib/transport-tracking"
 import { z } from "zod"
 
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
           select: {
             stopName: true,
             student: {
-              select: { id: true, fullName: true, fullNameAr: true, guardians: { select: { id: true, accessBlocked: true, guardian: { select: { fullName: true } } } }, pickupPeople: { select: { id: true, name: true } } },
+              select: { id: true, fullName: true, fullNameAr: true, guardians: { select: { id: true, accessBlocked: true, guardian: { select: { fullName: true, fullNameAr: true, phone: true } } } }, pickupPeople: { select: { id: true, name: true, phone: true } } },
             },
           },
         },
@@ -88,22 +89,9 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    // L4.4: the staff who may allow a pickup by phone — open accounts
-    // holding guardians:manage or the PRINCIPAL role. The driver picks from
-    // this list; the sign route re-checks the choice against the same rule.
-    const phoneStaff = await db.userRole.findMany({
-      where: { role: { key: { in: ["PRINCIPAL", "SCHOOL_ADMIN", "ADMISSION_OFFICER", "ACADEMIC_MANAGER", "REGISTRAR"] } }, user: { isActive: true } },
-      select: { user: { select: { id: true, fullName: true, fullNameAr: true, roles: { select: { role: { select: { key: true } } } } } } },
-    })
-    const seenStaff = new Set<string>()
-    const phoneStaffList = phoneStaff
-      .map((p) => p.user)
-      .filter((u) => {
-        if (seenStaff.has(u.id)) return false
-        seenStaff.add(u.id)
-        return true
-      })
-      .map((u) => ({ id: u.id, fullName: u.fullName, fullNameAr: u.fullNameAr }))
+    // L4.4: the staff who may allow a pickup by phone. The sign route checks
+    // the choice against the same rule.
+    const phoneStaffList = await phoneStaff()
 
     return ok({
       vehicle: { plateNo: vehicle.plateNo, model: vehicle.model, driverName: vehicle.driverName, driverPhone: vehicle.driverPhone },
@@ -118,10 +106,14 @@ export async function POST(req: Request) {
           fullNameAr: a.student.fullNameAr,
           stopName: a.stopName,
           // K5: the pickup list — every unblocked guardian plus the school's
-          // added people. The driver chooses from it; the server checks.
+          // added people. Somebody the school added BEFORE the guardian was
+          // blocked can be that guardian, so the block is checked here too.
+          // The driver chooses from the list; the server checks again.
           pickupList: [
             ...a.student.guardians.filter((l) => !l.accessBlocked).map((l) => ({ pickupPersonId: l.id, name: l.guardian.fullName })),
-            ...a.student.pickupPeople.map((p) => ({ pickupPersonId: p.id, name: p.name })),
+            ...a.student.pickupPeople
+              .filter((p) => !matchesBlockedGuardian(a.student.guardians.filter((l) => l.accessBlocked).map((l) => l.guardian), p))
+              .map((p) => ({ pickupPersonId: p.id, name: p.name })),
           ],
         })),
       })),

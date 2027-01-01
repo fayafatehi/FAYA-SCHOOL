@@ -8,23 +8,25 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { sendPendingAbsenceNotices, noticeOutcomeCounts, todayInTimezone } from "@/lib/absence-notices"
 import { getTeacherClassRoomIds } from "@/lib/portal"
 
-const retrySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+const retrySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), classRoomId: z.string().max(64).optional() })
 
-/** L2.7: a teacher who is not also an administrator is scoped to their own
- *  classes — the counts and the retry never cross classes. The answer is
- *  undefined for school-wide staff, or the student ids of their classes. */
-async function teacherScopeStudentIds(userId: string, roles: string[]): Promise<string[] | undefined> {
+/** L2.7: a teacher who is not also an administrator gets the class on the
+ *  screen (classRoomId), and only a class they teach; without one, the
+ *  classes they teach. Other staff who may mark attendance get the whole
+ *  school. undefined = everybody, null = not their class. */
+async function scopeStudentIds(userId: string, roles: string[], classRoomId: string | null): Promise<string[] | undefined | null> {
   if (!roles.includes("TEACHER") || roles.includes("SCHOOL_ADMIN") || roles.includes("PRINCIPAL")) return undefined
   const employee = await db.employee.findUnique({ where: { userId }, select: { id: true } })
-  if (!employee) return []
-  const classRoomIds = await getTeacherClassRoomIds(employee.id)
+  const own = employee ? await getTeacherClassRoomIds(employee.id) : []
+  if (classRoomId && !own.includes(classRoomId)) return null
+  const classRoomIds = classRoomId ? [classRoomId] : own
   if (classRoomIds.length === 0) return []
-  // The same rule the roster uses: an ACTIVE enrollment in the teacher's
-  // class, never the denormalized currentClassRoomId pointer.
+  // The same rule the roster uses: an ACTIVE enrollment in the class, never
+  // the denormalized currentClassRoomId pointer.
   const students = await db.enrollment.findMany({ where: { classRoomId: { in: classRoomIds }, status: "ACTIVE" }, select: { studentId: true } })
   return students.map((s) => s.studentId)
 }
@@ -39,7 +41,8 @@ export async function POST(req: Request) {
     const date = new Date(`${body.date}T00:00:00`)
     const school = await db.school.findFirst({ select: { id: true } })
     if (!school) return ok({ told: 0, notReached: 0, failed: 0 })
-    const scoped = await teacherScopeStudentIds(g.session.sub, g.session.roles)
+    const scoped = await scopeStudentIds(g.session.sub, g.session.roles, body.classRoomId ?? null)
+    if (scoped === null) return fail("FORBIDDEN", "You can only see the messages of your own classes", 403)
     const studentFilter = scoped ? { studentId: { in: scoped } } : {}
 
     // PENDING + FAILED are sent again; NOT_CONNECTED is not (nothing would
@@ -69,18 +72,13 @@ export async function GET(req: Request) {
     if (isGuardFailure(g)) return g.response
 
     const url = new URL(req.url)
+    const scoped = await scopeStudentIds(g.session.sub, g.session.roles, url.searchParams.get("classRoomId"))
+    if (scoped === null) return fail("FORBIDDEN", "You can only see the messages of your own classes", 403)
+    const school = await db.school.findFirst({ select: { id: true, timezone: true } })
     const dateParam = url.searchParams.get("date") ?? ""
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-      // L2.8: no date means the school's CURRENT DAY — computed in the
-      // school's time zone, never the server's.
-      const school = await db.school.findFirst({ select: { id: true, timezone: true } })
-      const today = todayInTimezone(new Date(), school?.timezone ?? "Asia/Aden")
-      const scoped = await teacherScopeStudentIds(g.session.sub, g.session.roles)
-      const counts = await noticeOutcomeCounts(school?.id ?? "", new Date(`${today}T00:00:00`), scoped)
-      return ok({ notices: counts })
-    }
-    const scoped = await teacherScopeStudentIds(g.session.sub, g.session.roles)
-    const counts = await noticeOutcomeCounts((await db.school.findFirst({ select: { id: true } }))?.id ?? "", new Date(`${dateParam}T00:00:00`), scoped)
-    return ok({ notices: counts })
+    // L2.8: no date means the school's current day, in the school's time
+    // zone, never the server's.
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : todayInTimezone(new Date(), school?.timezone ?? "Asia/Aden")
+    return ok({ notices: await noticeOutcomeCounts(school?.id ?? "", new Date(`${day}T00:00:00`), scoped) })
   })
 }

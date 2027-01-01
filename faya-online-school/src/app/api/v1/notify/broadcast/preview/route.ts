@@ -58,6 +58,7 @@ async function resolveRecipients(audience: Audience, classRoomId?: string): Prom
     })
     return guardians.map((g) => ({
       userId: g.user?.id ?? null,
+      guardianId: g.id,
       name: g.fullName,
       nameAr: g.fullNameAr,
       email: g.email ?? g.user?.email ?? null,

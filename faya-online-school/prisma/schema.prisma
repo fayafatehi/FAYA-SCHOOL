@@ -2021,7 +2021,7 @@ model AbsenceNotice {
   date           DateTime
   kind           String // "NOTICE" | "CORRECTION"
   channel        String // "IN_APP" | "WHATSAPP"
-  status         String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | NOT_CONNECTED
+  status         String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | NOT_CONNECTED | CANCELLED (no longer true)
   error          String?
   sentAt         DateTime?
   claimedAt      DateTime? // when a sender picked the row up (L2.5: stale claims are reclaimed)

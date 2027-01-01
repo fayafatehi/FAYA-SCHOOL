@@ -40,7 +40,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ studentId: stri
     const kinds = []
     for (const kind of childKinds) {
       const state = await effectiveChildConsent(student.id, kind.key)
-      kinds.push({ key: kind.key, value: state.value, decided: state.decided })
+      kinds.push({ key: kind.key, titleEn: kind.titleEn, titleAr: kind.titleAr, value: state.value, decided: state.decided })
     }
     // L1.5: the SELF view carries no names or user ids of guardians.
     const showGuardians = scope.scope === "ALL" || scope.scope === "OWN_PUPILS"
@@ -48,6 +48,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ studentId: stri
       ? student.guardians.map((l) => ({ guardianId: l.guardian.id, guardianUserId: l.guardian.userId, name: l.guardian.fullName }))
       : []
 
-    return ok({ studentId: student.id, studentName: student.fullName, kinds, guardians })
+    // Every kind can be answered on paper, the guardian's own too (WhatsApp):
+    // a guardian without an account has no other way to answer.
+    const paperKinds = scope.scope === "ALL" ? CONSENT_KINDS.map((k) => ({ key: k.key, titleEn: k.titleEn, titleAr: k.titleAr })) : []
+
+    return ok({ studentId: student.id, studentName: student.fullName, kinds, guardians, paperKinds })
   })
 }

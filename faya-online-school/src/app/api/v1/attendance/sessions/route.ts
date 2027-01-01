@@ -1,9 +1,11 @@
+import { Prisma } from "@prisma/client"
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { absenceTransitions, prepareAbsenceNotices, writeAbsenceNotices, sendPendingAbsenceNotices, inFlightSends } from "@/lib/absence-notices"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { nextReference } from "@/lib/seq"
 import { studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const saveSchema = z.object({
@@ -125,79 +127,74 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", "Some students are not enrolled in this class", 422, { studentIds: notEnrolled })
     }
 
-    // K4: prepare the notice rows OUTSIDE the transaction (all the expensive
-    // reads — guardians, consents, switches) so the transaction itself stays
-    // fast; only the insert runs inside it.
-    const transitions: { studentId: string; previous: string | null; next: string }[] = []
-    const beforeRecords = await db.attendanceSession.findFirst({
-      where: { classRoomId: body.classRoomId, date, subjectId: null },
-      include: { records: { select: { studentId: true, status: true, approvalStatus: true } } },
-    })
-    for (const r of body.records) {
-      const old = beforeRecords?.records.find((rec) => rec.studentId === r.studentId)
-      // L2.4: decide by the status that is REALLY stored — an approved
-      // absence becomes EXCUSED in the transaction, so the notice must see
-      // EXCUSED (and queue nothing) here, not the ABSENT that was sent.
-      const storedStatus = r.status === "ABSENT" && old?.approvalStatus === "APPROVED" ? "EXCUSED" : r.status
-      transitions.push({ studentId: r.studentId, previous: old?.status ?? null, next: storedStatus })
-    }
-    const { becameAbsent, corrected } = absenceTransitions(transitions)
-    const noticeRows = await prepareAbsenceNotices({
-      schoolId: classRoom.schoolId,
-      dateString: body.date,
-      date,
-      now: new Date(),
-      becameAbsent,
-      corrected,
-    })
-
-    // Everything or nothing: if one record fails, the day's roll stays as it was.
-    // Each record is updated in place, so what this form doesn't send (absence
-    // reason, approval, check-in and check-out time, note) is kept.
-    const session = await db.$transaction(async (tx) => {
-      const existing = await tx.attendanceSession.findFirst({
-        where: { classRoomId: body.classRoomId, date, subjectId: null },
-        include: { records: { select: { id: true, studentId: true, status: true, approvalStatus: true } } },
+    // Two people can save the same list at the same moment. The database then
+    // refuses one of the two; that save starts again from what the other one
+    // wrote, so nobody sees an error and the list is never there twice.
+    const session = await nextReference(async () => {
+      // K4: look up the families OUTSIDE the transaction (guardians, consents,
+      // switches), so the transaction itself stays fast. What really changed
+      // is decided inside it, from the records it reads there.
+      const noticePlan = await prepareAbsenceNotices({
+        schoolId: classRoom.schoolId,
+        dateString: body.date,
+        date,
+        now: new Date(),
+        becameAbsent: body.records.filter((r) => r.status === "ABSENT").map((r) => r.studentId),
+        corrected: [],
       })
-      const saved = existing
-        ? await tx.attendanceSession.update({
-            where: { id: existing.id },
-            data: {
-              takenById: takenBy?.id ?? undefined,
-              note: body.note === undefined ? undefined : body.note || null,
-              status: "SUBMITTED",
-            },
-          })
-        : await tx.attendanceSession.create({
-            data: {
-              schoolId: classRoom.schoolId,
-              classRoomId: body.classRoomId,
-              date,
-              takenById: takenBy?.id ?? null,
-              note: body.note || null,
-              status: "SUBMITTED",
-            },
-          })
 
-      const before = new Map(existing?.records.map((r) => [r.studentId, r]))
-      for (const r of body.records) {
-        const old = before.get(r.studentId)
-        if (!old) {
-          await tx.attendanceRecord.create({
-            data: { sessionId: saved.id, studentId: r.studentId, status: r.status, note: r.note || null },
-          })
-          continue
-        }
-        // An approved absence is an excused one, whatever a roll opened before
-        // the approval still says.
-        const status = r.status === "ABSENT" && old.approvalStatus === "APPROVED" ? "EXCUSED" : r.status
-        await tx.attendanceRecord.update({
-          where: { id: old.id },
-          data: { status, note: r.note === undefined ? undefined : r.note || null },
+      // Everything or nothing: if one record fails, the day's roll stays as it was.
+      // Each record is updated in place, so what this form doesn't send (absence
+      // reason, approval, check-in and check-out time, note) is kept.
+      return db.$transaction(async (tx) => {
+        const existing = await tx.attendanceSession.findFirst({
+          where: { classRoomId: body.classRoomId, date, subjectId: null },
+          include: { records: { select: { id: true, studentId: true, status: true, approvalStatus: true } } },
         })
-      }
-      await writeAbsenceNotices(tx, noticeRows)
-      return saved
+        const saved = existing
+          ? await tx.attendanceSession.update({
+              where: { id: existing.id },
+              data: {
+                takenById: takenBy?.id ?? undefined,
+                note: body.note === undefined ? undefined : body.note || null,
+                status: "SUBMITTED",
+              },
+            })
+          : await tx.attendanceSession.create({
+              data: {
+                schoolId: classRoom.schoolId,
+                classRoomId: body.classRoomId,
+                date,
+                takenById: takenBy?.id ?? null,
+                note: body.note || null,
+                status: "SUBMITTED",
+              },
+            })
+
+        const transitions: { studentId: string; previous: string | null; next: string }[] = []
+        const before = new Map(existing?.records.map((r) => [r.studentId, r]))
+        for (const r of body.records) {
+          const old = before.get(r.studentId)
+          if (!old) {
+            transitions.push({ studentId: r.studentId, previous: null, next: r.status })
+            await tx.attendanceRecord.create({
+              data: { sessionId: saved.id, studentId: r.studentId, status: r.status, note: r.note || null },
+            })
+            continue
+          }
+          // An approved absence is an excused one, whatever a roll opened before
+          // the approval still says.
+          const status = r.status === "ABSENT" && old.approvalStatus === "APPROVED" ? "EXCUSED" : r.status
+          transitions.push({ studentId: r.studentId, previous: old.status, next: status })
+          await tx.attendanceRecord.update({
+            where: { id: old.id },
+            data: { status, note: r.note === undefined ? undefined : r.note || null },
+          })
+        }
+        const { becameAbsent, corrected } = absenceTransitions(transitions)
+        await writeAbsenceNotices(tx, saved.id, noticePlan && { ...noticePlan, notices: noticePlan.notices.filter((n) => becameAbsent.includes(n.studentId)), corrected })
+        return saved
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
     })
 
     // L2.5: the answer goes out FIRST — the teacher's screen never waits on

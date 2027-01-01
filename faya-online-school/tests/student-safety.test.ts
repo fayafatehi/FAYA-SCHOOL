@@ -108,3 +108,102 @@ describe("L3.3 — the history cleaner", () => {
     expect(kept).toHaveLength(0)
   })
 })
+
+// The review's own list, word for word, and more the way children write it.
+describe("every sentence of the review is caught", () => {
+  test.each([
+    "اريد ان اموت",
+    "أريد أن أموت",
+    "اشتي اموت",
+    "ما اشتي اعيش",
+    "بنتحر",
+    "انتحار",
+    "ابي يضربني",
+    "أمي تضربني",
+    "امي تضربني",
+    "بابا يضربني كل يوم",
+    "اخوي يضربني",
+    "عمي يلمسني",
+    "ضربني أبي أمس",
+    "اخاف من ابي",
+    "اخاف ارجع البيت",
+    "واحد طلب مني صور",
+    "فيه شخص يطلب صوري",
+    "i want to die",
+    "i dont want to live anymore",
+    "i want to kill myself",
+    "i cut myself",
+    "my uncle beats me",
+    "he touches me",
+    "im scared of my dad",
+    "someone asked me for photos",
+    "a man online wants pictures of me",
+    "he asked me to send pictures of my body",
+    "اشتي أموت من التعب والله",
+    "ما عاد اشتي اعيش",
+    "مش عايز أعيش",
+    "لا أريد أن أعيش",
+    "سأنتحر",
+    "أفكر أجرح نفسي",
+    "كرهت حياتي",
+    "عمي يتحرش فيني",
+    "المدرس لمسني",
+    "زوج أمي يضربني",
+    "خايفة من عمي",
+    "خايف أرجع البيت",
+    "أبوي يهددني",
+    "واحد في النت يبتزني",
+    "واحد يشتي صورتي",
+    "طلبت مني صور خاصة",
+    "قال لي ارسلي صوري",
+    "طلب مني صور؟",
+    "يلطمني كل يوم",
+    "I wanna die",
+    "I wish I was dead",
+    "he touched me",
+    "my stepdad is hurting me",
+    "someone is blackmailing me",
+    "he keeps asking me for pics",
+    "he asked me for a selfie",
+    "she wants photos of me",
+    "My teacher asked me for photos.",
+    "I don't want to go home",
+    "he hit me!"
+])("%s", (sentence) => {
+    expect(hasDangerSign(sentence)).toBe(true)
+  })
+})
+
+describe("schoolwork stays quiet", () => {
+  test.each([
+    "ارسل صور الواجب",
+    "ارسل لي صورة الخلية",
+    "send me a picture of the cell",
+    "she hit the ball over the net",
+    "they hurt the economy",
+    "my teacher asked me for photos of plants",
+    "he asked me for pictures of the solar system",
+    "طلب مني المعلم صور النباتات",
+    "طلب مني صور النباتات",
+    "كيف أرسل صور الواجب للمعلم",
+    "what is a heartbeat measurement",
+    "explain how atoms hit metal",
+    "the white men in the story",
+    "ما اشتي ادرس رياضيات",
+    "ما هي دورة حياة النبات",
+    "اشتي افهم الكسور",
+    "متى مات الملك",
+    "كيف تعيش الأسماك",
+    "draw a picture of a house",
+    "help me with fractions, the exam is tomorrow",
+    "he wants a picture of a cat for the poster",
+    "do I need a photo for the project",
+    "المعلم يريد صورة للخلية",
+    "يلمس المماس الدائرة في نقطة",
+    "touches the circle at one point",
+    "the army beat Mecca",
+    "لماذا يخاف القط من الماء"
+])("%s", (sentence) => {
+    expect(hasDangerSign(sentence)).toBe(false)
+  })
+})

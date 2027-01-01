@@ -9,11 +9,12 @@
 //    unique key (child, guardian, day, kind, channel) makes three saves and
 //    two simultaneous saves produce ONE message; the sending happens AFTER
 //    the transaction so attendance can never fail or wait on a message;
-//  - when the teacher corrects ABSENT to PRESENT or LATE on the same day,
-//    the guardians who were told get ONE correction. A second ABSENT the
-//    same day does NOT re-notify: the correction already said "present
-//    after all", and a same-day flip back is handled in the app, not with
-//    more messages (documented choice);
+//  - the last message a guardian got always matches the last status. When
+//    the teacher corrects ABSENT to PRESENT or LATE on the same day, every
+//    guardian who was told gets a correction on the channel that told them;
+//    a message that never went out is called off instead. When the child is
+//    ABSENT again after a correction went out, the absence message goes out
+//    again. Saving the same status twice never sends anything twice;
 //  - channels: in-app for guardians with an account; WhatsApp only when the
 //    school's switch is on, the guardian consented (K2) and has a phone.
 import { Prisma } from "@prisma/client"
@@ -60,14 +61,26 @@ export function absenceTransitions(records: AbsenceTransition[]): { becameAbsent
   const corrected: string[] = []
   for (const r of records) {
     if (r.previous !== "ABSENT" && r.next === "ABSENT") becameAbsent.push(r.studentId)
-    if (r.previous === "ABSENT" && (r.next === "PRESENT" || r.next === "LATE")) corrected.push(r.studentId)
+    // EXCUSED counts too: the family may have been told "absent" before the
+    // absence was approved. Who was really told is decided when writing.
+    if ((r.previous === "ABSENT" || r.previous === "EXCUSED") && (r.next === "PRESENT" || r.next === "LATE")) corrected.push(r.studentId)
   }
   return { becameAbsent, corrected }
 }
 
-/** Prepares the notice rows for one save. Everything expensive (guardian
+/** What one save means for the messages: the absence messages to have, and
+ *  the children whose earlier absence message is no longer true. */
+export interface NoticePlan {
+  schoolId: string
+  date: Date
+  notices: NoticeRow[]
+  corrected: string[]
+}
+
+/** Prepares the messages for one save. Everything expensive (guardian
  *  links, consents, switches, student states) happens OUTSIDE the
- *  transaction; only the insert runs inside it. */
+ *  transaction. Null when nothing is to be done: the feature is off, or the
+ *  day is not today. */
 export async function prepareAbsenceNotices(
   args: {
     schoolId: string
@@ -77,13 +90,12 @@ export async function prepareAbsenceNotices(
     becameAbsent: string[]
     corrected: string[]
   },
-): Promise<NoticeRow[]> {
+): Promise<NoticePlan | null> {
   const { enabled, whatsapp } = await absenceSwitches()
   const school = await db.school.findFirst({ select: { timezone: true } })
-  if (!enabled || !isTodayInTimezone(args.dateString, args.now, school?.timezone ?? "Asia/Aden")) return []
+  if (!enabled || !isTodayInTimezone(args.dateString, args.now, school?.timezone ?? "Asia/Aden")) return null
 
-  const rows: NoticeRow[] = []
-
+  const notices: NoticeRow[] = []
   for (const studentId of args.becameAbsent) {
     const student = await db.student.findUnique({ where: { id: studentId }, select: { status: true } })
     if (!student || student.status !== "ACTIVE") continue
@@ -93,34 +105,14 @@ export async function prepareAbsenceNotices(
     })
     for (const link of links) {
       if (link.guardian.userId) {
-        rows.push({ schoolId: args.schoolId, studentId, guardianId: link.guardianId, guardianUserId: link.guardian.userId, date: args.date, kind: "NOTICE", channel: "IN_APP" })
+        notices.push({ studentId, guardianId: link.guardianId, guardianUserId: link.guardian.userId, channel: "IN_APP" })
       }
       if (whatsapp && link.guardian.phone && (await guardianWhatsAppConsent(link.guardianId))) {
-        rows.push({ schoolId: args.schoolId, studentId, guardianId: link.guardianId, guardianUserId: link.guardian.userId, date: args.date, kind: "NOTICE", channel: "WHATSAPP" })
+        notices.push({ studentId, guardianId: link.guardianId, guardianUserId: link.guardian.userId, channel: "WHATSAPP" })
       }
     }
   }
-
-  for (const studentId of args.corrected) {
-    // One correction per guardian who was actually told (an existing NOTICE
-    // row for this child + guardian + day).
-    const toldRows = await db.absenceNotice.findMany({
-      where: { studentId, date: args.date, kind: "NOTICE", status: { in: ["PENDING", "SENT"] } },
-      distinct: ["guardianId"],
-      select: { guardianId: true, guardianUserId: true, channel: true },
-    })
-    // The phone comes from the guardian row, found by id (L1.6 — accountless
-    // guardians too).
-    const told: { guardianId: string; guardianUserId: string | null; phone: string | null; channel: string }[] = []
-    for (const r of toldRows) {
-      const g = await db.guardian.findUnique({ where: { id: r.guardianId }, select: { phone: true } })
-      told.push({ ...r, phone: g?.phone ?? null })
-    }
-    for (const g of told) {
-      rows.push({ schoolId: args.schoolId, studentId, guardianId: g.guardianId, guardianUserId: g.guardianUserId, date: args.date, kind: "CORRECTION", channel: "IN_APP" })
-    }
-  }
-  return rows
+  return { schoolId: args.schoolId, date: args.date, notices, corrected: args.corrected }
 }
 
 async function guardianWhatsAppConsent(guardianId: string): Promise<boolean> {
@@ -131,43 +123,85 @@ async function guardianWhatsAppConsent(guardianId: string): Promise<boolean> {
 type NoticeTx = Parameters<Parameters<typeof db.$transaction>[0]>[0]
 
 export interface NoticeRow {
-  schoolId: string
   studentId: string
   guardianId: string
   guardianUserId: string | null
-  date: Date
-  kind: AbsenceKind
   channel: "IN_APP" | "WHATSAPP"
 }
 
-/** Writes the prepared rows INSIDE the attendance transaction. The unique
- *  key is the dedupe: PostgreSQL honours skipDuplicates, SQLite ignores it,
- *  so a collision falls back to per-row inserts that swallow the unique
- *  violation — either way, ONE row per child+guardian+day. */
-export async function writeAbsenceNotices(tx: NoticeTx, rows: NoticeRow[]): Promise<void> {
-  if (rows.length === 0) return
-  // L2.3: read the notices that already exist INSIDE this transaction, and
-  // write only the missing ones. The insert is raw SQL ending in ON CONFLICT
-  // DO NOTHING, which works on both databases: no unique-key error can
-  // happen here, so none is caught — on PostgreSQL a caught unique-key error
-  // silently loses the whole transaction, attendance included.
-  const existing = await tx.absenceNotice.findMany({
-    where: { schoolId: rows[0].schoolId, date: rows[0].date, studentId: { in: rows.map((r) => r.studentId) } },
-    select: { studentId: true, guardianId: true, kind: true, channel: true },
-  })
-  const existingKeys = new Set(existing.map((n) => `${n.studentId}|${n.guardianId}|${n.kind}|${n.channel}`))
-  const missing = rows.filter((r) => !existingKeys.has(`${r.studentId}|${r.guardianId}|${r.kind}|${r.channel}`))
+/** Messages that have not reached anybody: they can still be called off. */
+const NOT_SENT = ["PENDING", "FAILED", "NOT_CONNECTED"]
+/** Messages that have gone out, or are going out at this moment. */
+const GONE_OUT = ["SENDING", "SENT"]
 
-  for (const row of missing) {
-    const id = randomId()
-    // Prisma's $executeRaw tags each value as a parameter and works on both
-    // databases; the table and column names are constants in double quotes.
-    await tx.$executeRaw(
-      Prisma.sql`INSERT INTO "AbsenceNotice" ("id", "schoolId", "studentId", "guardianId", "guardianUserId", "date", "kind", "channel", "status", "createdAt")
-        VALUES (${id}, ${row.schoolId}, ${row.studentId}, ${row.guardianId}, ${row.guardianUserId}, ${row.date}, ${row.kind}, ${row.channel}, 'PENDING', ${new Date()})
-        ON CONFLICT ("studentId", "guardianId", "date", "kind", "channel") DO NOTHING`,
-    )
+/** Writes the messages INSIDE the attendance transaction.
+ *
+ *  Each child, guardian, day and channel has at most one absence message and
+ *  one correction (the unique key). A message that is no longer true becomes
+ *  CANCELLED, and only a CANCELLED message is ever started again. Every step
+ *  is an update with the expected status in its where clause, so two people
+ *  who save at the same moment never start the same message twice. */
+export async function writeAbsenceNotices(tx: NoticeTx, sessionId: string, plan: NoticePlan | null): Promise<void> {
+  if (!plan) return
+  const { schoolId, date } = plan
+
+  for (const row of plan.notices) {
+    const key = { studentId: row.studentId, guardianId: row.guardianId, date, channel: row.channel }
+    if (await insertNotice(tx, sessionId, schoolId, { ...row, kind: "NOTICE" })) continue
+    // There is an absence message already. A correction that went out made it
+    // untrue for the family, so it goes out again. A correction that never
+    // went out is only called off: the family still reads "absent".
+    await tx.absenceNotice.updateMany({ where: { ...key, kind: "CORRECTION", status: { in: NOT_SENT } }, data: { status: "CANCELLED" } })
+    const undone = await tx.absenceNotice.updateMany({ where: { ...key, kind: "CORRECTION", status: { in: GONE_OUT } }, data: { status: "CANCELLED" } })
+    await tx.absenceNotice.updateMany({
+      where: { ...key, kind: "NOTICE", status: { in: undone.count > 0 ? ["CANCELLED", ...GONE_OUT] : ["CANCELLED"] } },
+      data: { status: "PENDING", sentAt: null, claimedAt: null, error: null },
+    })
   }
+
+  if (plan.corrected.length === 0) return
+  // Nobody was told yet: call the message off, so that "Try again" cannot
+  // send "absent" for a child who is there.
+  await tx.absenceNotice.updateMany({
+    where: { studentId: { in: plan.corrected }, date, kind: "NOTICE", status: { in: NOT_SENT } },
+    data: { status: "CANCELLED" },
+  })
+  const told = await tx.absenceNotice.findMany({
+    where: { studentId: { in: plan.corrected }, date, kind: "NOTICE", status: { in: GONE_OUT } },
+    select: { studentId: true, guardianId: true, guardianUserId: true, channel: true },
+  })
+  for (const n of told) {
+    if (!n.studentId) continue
+    const row = { studentId: n.studentId, guardianId: n.guardianId, guardianUserId: n.guardianUserId, channel: n.channel as NoticeRow["channel"] }
+    if (await insertNotice(tx, sessionId, schoolId, { ...row, kind: "CORRECTION" })) continue
+    await tx.absenceNotice.updateMany({
+      where: { studentId: row.studentId, guardianId: row.guardianId, date, channel: row.channel, kind: "CORRECTION", status: "CANCELLED" },
+      data: { status: "PENDING", sentAt: null, claimedAt: null, error: null },
+    })
+  }
+}
+
+/** Inserts one message and says whether it is new.
+ *
+ *  ON CONFLICT DO NOTHING works on both databases, so no unique-key error
+ *  can happen inside the transaction (on PostgreSQL a caught one silently
+ *  loses the whole transaction, attendance included).
+ *
+ *  The day is copied from the attendance session by the database itself. A
+ *  date sent as a raw parameter is shifted by PostgreSQL when the database
+ *  server's own time zone is not UTC, and then no sender ever finds the
+ *  message. For the same reason createdAt is written by Prisma afterwards. */
+async function insertNotice(tx: NoticeTx, sessionId: string, schoolId: string, row: NoticeRow & { kind: AbsenceKind }): Promise<boolean> {
+  const id = randomId()
+  const inserted = await tx.$executeRaw(
+    Prisma.sql`INSERT INTO "AbsenceNotice" ("id", "schoolId", "studentId", "guardianId", "guardianUserId", "date", "kind", "channel", "status")
+      SELECT ${id}, ${schoolId}, ${row.studentId}, ${row.guardianId}, ${row.guardianUserId}, s."date", ${row.kind}, ${row.channel}, 'PENDING'
+      FROM "AttendanceSession" s WHERE s."id" = ${sessionId}
+      ON CONFLICT ("studentId", "guardianId", "date", "kind", "channel") DO NOTHING`,
+  )
+  if (inserted === 0) return false
+  await tx.absenceNotice.update({ where: { id }, data: { createdAt: new Date() } })
+  return true
 }
 
 /** A cuid-shaped id generated in JavaScript (the raw insert bypasses the
@@ -225,10 +259,14 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
   const templates = await absenceTemplates()
   const localeOf = (userId: string | null) => (userId ? (db.user.findUnique({ where: { id: userId }, select: { locale: true } }) as Promise<{ locale: string } | null>) : Promise.resolve(null))
 
+  // The result lands only on a row this sender still holds: a save that
+  // called the message off in the meantime keeps the last word.
+  const finish = (id: string, data: Prisma.AbsenceNoticeUpdateManyMutationInput) => db.absenceNotice.updateMany({ where: { id, status: "SENDING" }, data })
+
   for (const notice of pending) {
     try {
       if (!notice.student) {
-        await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "FAILED", error: "student removed" } })
+        await finish(notice.id, { status: "FAILED", error: "student removed" })
         summary.failed += 1
         continue
       }
@@ -241,15 +279,15 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
         .replace(/\{\{schoolPhone\}\}/g, school?.phone ?? "—")
       const title = ar ? templates.titleAr : templates.titleEn
 
-      if (notice.channel === "WHATSAPP") {
+      if (notice.channel === "WHATSAPP" && notice.kind === "NOTICE") {
         if (!whatsappConnected) {
-          await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "NOT_CONNECTED" } })
+          await finish(notice.id, { status: "NOT_CONNECTED" })
           summary.notConnected += 1
           continue
         }
         const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
         const outcome = await sendWhatsapp(school.id, guardian?.phone ?? "", text)
-        await db.absenceNotice.update({ where: { id: notice.id }, data: { status: outcome, sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome } })
+        await finish(notice.id, { status: outcome, sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome })
         if (outcome === "SENT") summary.sent += 1
         else summary.failed += 1
         continue
@@ -276,19 +314,19 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
           .replace("{{date}}", new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${dateString ?? date.toISOString().slice(0, 10)}T00:00:00Z`)))
         if (notice.channel === "WHATSAPP") {
           if (!whatsappConnected) {
-            await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "NOT_CONNECTED" } })
+            await finish(notice.id, { status: "NOT_CONNECTED" })
             summary.notConnected += 1
             continue
           }
           const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
           const outcome = await sendWhatsapp(school.id, guardian?.phone ?? "", correctionText)
-          await db.absenceNotice.update({ where: { id: notice.id }, data: { status: outcome === "SENT" ? "SENT" : "FAILED", sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome } })
+          await finish(notice.id, { status: outcome === "SENT" ? "SENT" : "FAILED", sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome })
           if (outcome === "SENT") summary.sent += 1
           else summary.failed += 1
           continue
         }
         if (!notice.guardianUserId) {
-          await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "FAILED", error: "no account" } })
+          await finish(notice.id, { status: "FAILED", error: "no account" })
           summary.failed += 1
           continue
         }
@@ -303,13 +341,13 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
             link: "/portal",
           },
         })
-        await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "SENT", sentAt: now } })
+        await finish(notice.id, { status: "SENT", sentAt: now })
         summary.sent += 1
         continue
       }
       // The absence notice (in-app or WhatsApp) — as before.
       if (!notice.guardianUserId) {
-        await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "FAILED", error: "no account" } })
+        await finish(notice.id, { status: "FAILED", error: "no account" })
         summary.failed += 1
         continue
       }
@@ -324,10 +362,10 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
           link: "/portal",
         },
       })
-      await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "SENT", sentAt: now } })
+      await finish(notice.id, { status: "SENT", sentAt: now })
       summary.sent += 1
     } catch (e) {
-      await db.absenceNotice.update({ where: { id: notice.id }, data: { status: "FAILED", error: (e as Error).message.slice(0, 200) } }).catch(() => {})
+      await finish(notice.id, { status: "FAILED", error: (e as Error).message.slice(0, 200) }).catch(() => {})
       summary.failed += 1
     }
   }
@@ -365,10 +403,11 @@ export async function absenceTemplates(): Promise<{ titleEn: string; titleAr: st
 export async function noticeOutcomeCounts(schoolId: string, date: Date, onlyStudentIds?: string[]): Promise<{ told: number; notReached: number; failed: number }> {
   const rows = await db.absenceNotice.findMany({
     // L2.7: a teacher sees the counts of their own classes only.
-    where: { schoolId, date, ...(onlyStudentIds ? { studentId: { in: onlyStudentIds } } : {}) },
+    where: { schoolId, date, status: { not: "CANCELLED" }, ...(onlyStudentIds ? { studentId: { in: onlyStudentIds } } : {}) },
     select: { guardianId: true, status: true, channel: true, kind: true },
   })
-  const notices = rows.filter((r) => r.kind === "NOTICE" && r.channel === "IN_APP")
+  // One channel is enough: a guardian without an account is told by WhatsApp.
+  const notices = rows.filter((r) => r.kind === "NOTICE")
   const byGuardian = new Map<string, string[]>()
   for (const r of notices) {
     byGuardian.set(r.guardianId, [...(byGuardian.get(r.guardianId) ?? []), r.status])

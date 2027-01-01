@@ -7,16 +7,16 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { buildPaperConsentBody } from "@/lib/paper-consent"
 import { useT, useLocale } from "@/components/app/locale-provider"
 
 interface StudentConsents {
   studentId: string
   studentName: string
-  kinds: { key: string; value: "YES" | "NO"; decided: "unanswered" | "answered" | "disagreed" }[]
+  kinds: { key: string; titleEn: string; titleAr: string; value: "YES" | "NO"; decided: "unanswered" | "answered" | "disagreed" }[]
   guardians: { guardianId: string; guardianUserId: string | null; name: string }[]
+  paperKinds: { key: string; titleEn: string; titleAr: string }[]
 }
-
-const KIND_KEYS = ["PHOTOS_INTERNAL", "PHOTOS_PUBLIC", "LIVE_RECORDING"]
 
 /**
  * K2: the consent state on the student page, for everyone who may read base
@@ -52,13 +52,14 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
   }, [load])
 
   const savePaper = async () => {
-    if (!paperKind || !paperValue || !paperGuardian) return
+    const body = buildPaperConsentBody({ studentId, kind: paperKind, value: paperValue, guardianId: paperGuardian })
+    if (!body) return
     setBusy(true)
     try {
       const res = await fetch("/api/v1/consents/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: paperKind, value: paperValue, studentId, guardianId: paperGuardian }),
+        body: JSON.stringify(body),
       })
       const json = await res.json()
       if (!json?.ok) throw new Error(json?.error?.message)
@@ -74,15 +75,7 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
     }
   }
 
-  const kindTitle = (key: string) => {
-    const titles: Record<string, { en: string; ar: string }> = {
-      PHOTOS_INTERNAL: { en: "Photos and videos used inside the school", ar: "الصور ومقاطع الفيديو داخل المدرسة" },
-      PHOTOS_PUBLIC: { en: "Photos and videos in public", ar: "الصور ومقاطع الفيديو في المواد العامة" },
-      LIVE_RECORDING: { en: "Recording of live classes", ar: "تسجيل الحصص المباشرة" },
-    }
-    const title = titles[key]
-    return title ? title[locale] : key
-  }
+  const kindTitle = (k: { titleEn: string; titleAr: string }) => (locale === "ar" ? k.titleAr : k.titleEn)
 
   return (
     <Card data-testid="student-consents">
@@ -94,7 +87,7 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
         {!data && !error && <p className="text-muted-foreground text-sm">{t.common.loading}</p>}
         {data?.kinds.map((k) => (
           <div key={k.key} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm last:border-0 last:pb-0">
-            <span>{kindTitle(k.key)}</span>
+            <span>{kindTitle(k)}</span>
             <Badge variant={k.value === "YES" ? "success" : "secondary"}>
               {k.value === "YES" ? c.familyYes : c.familyNo}
             </Badge>
@@ -104,20 +97,32 @@ export function ConsentsCard({ studentId, canPaper }: { studentId: string; canPa
           <div className="space-y-2 border-t pt-3" data-testid="consent-paper">
             <p className="text-sm font-medium">{c.paperEntry}</p>
             <p className="text-muted-foreground text-xs">{c.paperHint}</p>
+            {data.guardians.length === 0 && <p className="text-muted-foreground text-sm">{c.paperNoGuardian}</p>}
             <div className="flex flex-wrap items-center gap-2">
-              <Select value={paperKind} onValueChange={setPaperKind}>
-                <SelectTrigger className="w-56" data-testid="consent-paper-kind">
-                  <SelectValue placeholder={c.studentPageTitle} />
+              {/* L1.6: nobody is chosen at first. */}
+              <Select value={paperGuardian} onValueChange={setPaperGuardian}>
+                <SelectTrigger className="w-56" aria-label={c.paperGuardianLabel} data-testid="consent-paper-guardian">
+                  <SelectValue placeholder={c.paperGuardianLabel} />
                 </SelectTrigger>
                 <SelectContent>
-                  {KIND_KEYS.map((k) => (
-                    <SelectItem key={k} value={k}>{kindTitle(k)}</SelectItem>
+                  {data.guardians.map((g) => (
+                    <SelectItem key={g.guardianId} value={g.guardianId}>{g.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={paperKind} onValueChange={setPaperKind}>
+                <SelectTrigger className="w-56" data-testid="consent-paper-kind">
+                  <SelectValue placeholder={c.paperKindLabel} />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.paperKinds.map((k) => (
+                    <SelectItem key={k.key} value={k.key}>{kindTitle(k)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <Select value={paperValue} onValueChange={setPaperValue}>
-                <SelectTrigger className="w-28" data-testid="consent-paper-value">
-                  <SelectValue placeholder={c.yes} />
+                <SelectTrigger className="w-36" data-testid="consent-paper-value">
+                  <SelectValue placeholder={c.paperValueLabel} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="YES">{c.yes}</SelectItem>

@@ -149,19 +149,17 @@ export async function PUT(req: Request) {
       }
     }
 
-    // L1.4: the named people are validated only when THIS request changes
-    // them — a closed account elsewhere must never block saving the school's
-    // phone number. The same-person rule still holds whenever both are set.
+    // L1.4: a named person is checked only when this request changes the
+    // name. The form sends both names every time, so a closed account must
+    // never stand in the way of saving a phone number.
     const officerId = body.welfareOfficerUserId === undefined ? school.welfareOfficerUserId : body.welfareOfficerUserId || null
     const backupId = body.welfareBackupUserId === undefined ? school.welfareBackupUserId : body.welfareBackupUserId || null
-    if (officerId && backupId && officerId === backupId) {
+    if (officerId && officerId === backupId) {
       return fail("VALIDATION_ERROR", "The welfare officer and the backup cannot be the same person", 422)
     }
-    if (body.welfareOfficerUserId !== undefined || body.welfareBackupUserId !== undefined) {
-      for (const [label, id] of [["welfare officer", officerId], ["backup welfare officer", backupId]] as const) {
-        if (id && !(await activeWelfareOfficer(id))) {
-          return fail("VALIDATION_ERROR", `The ${label} must hold the welfare officer role on an open account`, 422)
-        }
+    for (const [label, id, before] of [["welfare officer", officerId, school.welfareOfficerUserId], ["backup welfare officer", backupId, school.welfareBackupUserId]] as const) {
+      if (id && id !== before && !(await activeWelfareOfficer(id))) {
+        return fail("VALIDATION_ERROR", `The ${label} must hold the welfare officer role on an open account`, 422)
       }
     }
     if (body.welfareOfficerUserId !== undefined) data.welfareOfficerUserId = officerId

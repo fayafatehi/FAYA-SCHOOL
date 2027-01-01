@@ -14,6 +14,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import type { EarlyWarningStudentRef } from "@/lib/early-warning-server"
 import { buildStudyCoachCards } from "@/lib/study-coach"
 import { getParentChildren } from "@/lib/portal"
+import { assistantState } from "@/lib/study-chat-server"
 import { resolveLlmProvider } from "@/lib/llm"
 import { resolveTranscriber } from "@/lib/speech"
 
@@ -48,6 +49,9 @@ export async function GET(req: Request) {
     // reads both.
     const chatEnabled = (await resolveLlmProvider()) !== null
     const voiceEnabled = (await resolveTranscriber()) !== null
-    return ok({ role: roles.includes("STUDENT") ? "STUDENT" : "PARENT", generatedAt: new Date().toISOString(), chatEnabled, voiceEnabled, students: cards })
+    // L3.8: the student's page says at once why the helper is closed. Parents
+    // have no chat, so they get no state.
+    const assistant = roles.includes("STUDENT") ? await assistantState(userId) : null
+    return ok({ role: roles.includes("STUDENT") ? "STUDENT" : "PARENT", generatedAt: new Date().toISOString(), chatEnabled, voiceEnabled, assistant, students: cards })
   })
 }

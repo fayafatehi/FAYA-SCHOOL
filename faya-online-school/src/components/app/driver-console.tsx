@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { SignaturePad } from "@/components/app/signature-pad"
-import { buildSignBody, type DriverSignSelection } from "@/lib/driver-sign"
+import { buildSignBody, isFinalRefusal, type DriverSignSelection } from "@/lib/driver-sign"
 
 // FUT-10 batch 3: the driver console — the screen the bus tablet opens.
 // The vehicle's driver key (issued on the transport page) is the credential:
@@ -29,6 +29,7 @@ const LS_KEY = "faya.driver.driverKey"
 // K5.10: records that could not be sent stay on the tablet until they go
 // through — never lost with the signal.
 const LS_QUEUE = "faya.driver.pendingRecords"
+const LS_REFUSED = "faya.driver.refusedRecords"
 
 interface PendingRecord {
   studentId: string
@@ -43,8 +44,16 @@ interface PendingRecord {
   pickupPersonId?: string
   allowedByPhone?: boolean
   allowedByStaffId?: string
-  /** Why a permanent refusal left it in the queue (shown next to it). */
-  refusal?: string
+}
+
+/** A record the server refused for good. It is no longer sent; the driver
+ *  sees why until they have read it. */
+interface RefusedRecord {
+  studentName: string
+  studentNameAr: string | null
+  direction: "PICKUP" | "DROPOFF"
+  capturedAt: string
+  reason: string
 }
 
 interface DeviceManifest {
@@ -71,9 +80,9 @@ async function devicePost<T>(path: string, body: unknown): Promise<T> {
   return json.data as T
 }
 
-/** The status code of a refusal, for the queue's permanent/permanent rule:
- *  4xx (except 429) will fail again the same way — the record leaves the
- *  queue and the reason is shown. 429 and network errors keep retrying. */
+/** The status code of a refusal. 403, 409 and 422 (isFinalRefusal) would fail
+ *  again the same way, so the record leaves the queue and the reason is
+ *  shown. Everything else, an expired key or a busy server too, stays. */
 async function postStatus(path: string, body: unknown): Promise<{ ok: boolean; status: number; message: string | null }> {
   try {
     const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -104,6 +113,7 @@ export function DriverConsole() {
   const [signatureData, setSignatureData] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<PendingRecord[]>([])
+  const [refused, setRefused] = useState<RefusedRecord[]>([])
 
   useEffect(() => {
     const stored = window.localStorage.getItem(LS_KEY)
@@ -113,12 +123,22 @@ export function DriverConsole() {
     } catch {
       setPending([])
     }
+    try {
+      setRefused(JSON.parse(window.localStorage.getItem(LS_REFUSED) ?? "[]") as RefusedRecord[])
+    } catch {
+      setRefused([])
+    }
     setReady(true)
   }, [])
 
   const persistQueue = (rows: PendingRecord[]) => {
     setPending(rows)
     window.localStorage.setItem(LS_QUEUE, JSON.stringify(rows))
+  }
+
+  const persistRefused = (rows: RefusedRecord[]) => {
+    setRefused(rows)
+    window.localStorage.setItem(LS_REFUSED, JSON.stringify(rows))
   }
 
   const enqueue = (row: PendingRecord) => persistQueue([...pending, row])
@@ -130,6 +150,7 @@ export function DriverConsole() {
   const resendPending = useCallback(async () => {
     if (!deviceKey || pending.length === 0) return
     const remaining: PendingRecord[] = []
+    const turnedDown: RefusedRecord[] = []
     let sent = 0
     for (const row of pending) {
       const res = await postStatus("/api/v1/transport/sign", buildSignBody(deviceKey, {
@@ -145,19 +166,20 @@ export function DriverConsole() {
       }))
       if (res.ok) {
         sent += 1
-      } else if (res.status === 429 || res.status === 0) {
-        remaining.push(row)
+      } else if (isFinalRefusal(res.status)) {
+        turnedDown.push({ studentName: row.studentName, studentNameAr: row.studentNameAr, direction: row.direction, capturedAt: row.capturedAt, reason: res.message ?? dp.refusedNoReason })
       } else {
-        remaining.push({ ...row, refusal: res.message ?? "refused" })
+        remaining.push(row)
       }
     }
     persistQueue(remaining)
+    if (turnedDown.length > 0) persistRefused([...refused, ...turnedDown])
     if (sent > 0) {
-      toast.success(`${sent} sent`)
+      toast.success(dp.sentToast.replace("{n}", String(sent)))
       const m = await devicePost<DeviceManifest>("/api/v1/transport/device/manifest", { deviceKey }).catch(() => null)
       if (m) setManifest(m)
     }
-  }, [pending, deviceKey])
+  }, [pending, refused, deviceKey, dp])
 
   // Auto-resend when the console comes back online.
   useEffect(() => {
@@ -225,7 +247,9 @@ export function DriverConsole() {
     const selection: DriverSignSelection = {
       studentId: signing.studentId,
       direction: signing.direction,
-      signedByName: guardianName.trim() || pick(signing.studentName, signing.studentNameAr),
+      // The name of the person who signs: the one chosen from the list, or
+      // the one typed. Never the child's.
+      signedByName: byPhone ? guardianName.trim() : (signing.pickupList.find((p) => p.pickupPersonId === chosenPerson)?.name ?? ""),
       stopName: signing.stopName,
       signatureData,
       capturedAt,
@@ -312,18 +336,19 @@ export function DriverConsole() {
       {pending.length > 0 && (
         <div className="text-warning rounded-lg border border-warning/50 bg-warning-soft px-3 py-2 text-sm space-y-1" data-testid="driver-pending">
           <p>{dp.pendingNote.replace("{n}", String(pending.length))}</p>
-          {pending.map((row, i) =>
-            row.refusal ? (
-              <p key={i} className="text-xs" data-testid="driver-pending-refusal">
-                {pick(row.studentName, row.studentNameAr)} · {row.direction === "PICKUP" ? dp.pickupShort : dp.dropoffShort} · {new Date(row.capturedAt).toLocaleTimeString()} — {row.refusal}
-              </p>
-            ) : null
-          )}
-          {pending.some((row) => row.refusal) && (
-            <Button size="sm" variant="secondary" onClick={() => void resendPending()} disabled={busy} data-testid="driver-resend-2">
-              {dp.resend}
-            </Button>
-          )}
+        </div>
+      )}
+      {refused.length > 0 && (
+        <div className="text-destructive space-y-1 rounded-lg border border-destructive/50 px-3 py-2 text-sm" data-testid="driver-refused">
+          <p>{dp.refusedNote}</p>
+          {refused.map((row, i) => (
+            <p key={i} className="text-xs" data-testid="driver-refused-row">
+              {pick(row.studentName, row.studentNameAr)} · {row.direction === "PICKUP" ? dp.pickupShort : dp.dropoffShort} · <span dir="ltr">{new Date(row.capturedAt).toLocaleTimeString()}</span>: <span dir="auto">{row.reason}</span>
+            </p>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => persistRefused([])} data-testid="driver-refused-read">
+            {dp.refusedRead}
+          </Button>
         </div>
       )}
       <Card>

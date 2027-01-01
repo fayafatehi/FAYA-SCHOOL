@@ -62,6 +62,13 @@ export async function assistantGate(userId: string): Promise<
   return { allowed: true, student: self }
 }
 
+/** L3.8: what the chat and the voice practice show when the page opens, from
+ *  the same gate that decides later: "READY" or the reason it is closed. */
+export async function assistantState(userId: string): Promise<"READY" | GateFailure["code"]> {
+  const gate = await assistantGate(userId)
+  return gate.allowed ? "READY" : gate.failure.code
+}
+
 /** Resolves the signed-in student's own profile, or null. */
 export async function resolveStudentProfile(userId: string) {
   return db.student.findUnique({

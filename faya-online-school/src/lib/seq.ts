@@ -6,7 +6,15 @@
 // whole operation, regenerating the number from current data on every attempt.
 // Transactions that run under Serializable isolation can also be aborted with
 // a serialization conflict (P2034) — retrying those is equally safe, because
-// the whole operation re-reads current data.
+// the whole operation re-reads current data. PostgreSQL's own words for it
+// (40001, and 40P01 for a deadlock) come back unchanged from a raw statement,
+// inside P2010.
+
+function isTransientConflict(e: unknown): boolean {
+  const err = e as { code?: string; meta?: { code?: string } } | null
+  if (err?.code === "P2002" || err?.code === "P2034") return true
+  return err?.code === "P2010" && (err.meta?.code === "40001" || err.meta?.code === "40P01")
+}
 
 export async function nextReference<T>(fn: (attempt: number) => Promise<T>, attempts = 8): Promise<T> {
   let lastError: unknown
@@ -15,8 +23,7 @@ export async function nextReference<T>(fn: (attempt: number) => Promise<T>, atte
       return await fn(attempt)
     } catch (e) {
       lastError = e
-      const code = (e as { code?: string } | null)?.code
-      if (code !== "P2002" && code !== "P2034") throw e
+      if (!isTransientConflict(e)) throw e
     }
   }
   throw lastError

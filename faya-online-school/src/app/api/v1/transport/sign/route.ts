@@ -18,7 +18,7 @@ import { rateLimit } from "@/lib/rate-limit"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { clampCapturedAt, isSignatureDataUrl, SIGNATURE_DATA_MAX_CHARS } from "@/lib/transport-signatures"
 import { hashDeviceKey, driverKeyValid, tripForMoment, tripDayOf } from "@/lib/transport-tracking"
-import { normalizeForSafety } from "@/lib/student-safety"
+import { blockedGuardiansOf, matchesBlockedGuardian, mayAllowByPhone } from "@/lib/pickup-block"
 import { z } from "zod"
 
 const signSchema = z.object({
@@ -120,6 +120,7 @@ export async function POST(req: Request) {
       })
       if (guardianLink) {
         if (guardianLink.accessBlocked) {
+          await tellSchoolBlockedAttempt()
           return fail("FORBIDDEN", BLOCKED_TEXT, 403)
         }
         handedToName = guardianLink.guardian.fullName
@@ -127,6 +128,12 @@ export async function POST(req: Request) {
       } else {
         const person = await db.transportPickupPerson.findFirst({ where: { id: body.pickupPersonId, studentId: body.studentId } })
         if (!person) return fail("FORBIDDEN", BLOCKED_TEXT, 403)
+        // The school may have added this person before the guardian was
+        // blocked, or the tablet still shows an older list.
+        if (matchesBlockedGuardian(await blockedGuardiansOf(body.studentId), person)) {
+          await tellSchoolBlockedAttempt()
+          return fail("FORBIDDEN", BLOCKED_TEXT, 403)
+        }
         handedToName = person.name
         pickupPersonId = person.id
       }
@@ -143,24 +150,15 @@ export async function POST(req: Request) {
         where: { id: body.allowedByStaffId },
         select: { id: true, isActive: true, fullName: true, roles: { select: { role: { select: { key: true } } } } },
       })
-      const staffRoleKeys = (staff?.roles ?? []).map((r) => r.role.key)
-      const canAuthorize = staff && staff.isActive && (staffRoleKeys.includes("PRINCIPAL") || staffRoleKeys.includes("SCHOOL_ADMIN") || staffRoleKeys.includes("ADMISSION_OFFICER") || staffRoleKeys.includes("ACADEMIC_MANAGER") || staffRoleKeys.includes("REGISTRAR"))
+      const canAuthorize = staff && staff.isActive && mayAllowByPhone(staff.roles.map((r) => r.role.key))
       if (!canAuthorize) {
         return fail("FORBIDDEN", "That staff member cannot allow a pickup by phone", 403)
       }
-      // The typed name must not match a blocked guardian of THIS child —
-      // normalized, so diacritics, case and letter shapes cannot sneak by.
-      const blockedLinks = await db.studentGuardian.findMany({
-        where: { studentId: body.studentId, accessBlocked: true },
-        select: { guardian: { select: { fullName: true, fullNameAr: true, phone: true } } },
-      })
-      const typed = normalizeForSafety(body.signedByName)
-      for (const link of blockedLinks) {
-        const names = [link.guardian.fullName, link.guardian.fullNameAr ?? ""].map((n) => normalizeForSafety(n)).filter(Boolean)
-        if (typed.length >= 3 && names.some((n) => n === typed || (typed.length >= 5 && n.includes(typed)))) {
-          await tellSchoolBlockedAttempt()
-          return fail("FORBIDDEN", BLOCKED_TEXT, 403)
-        }
+      // The typed name must not be a blocked guardian of THIS child, with or
+      // without a word more or less.
+      if (matchesBlockedGuardian(await blockedGuardiansOf(body.studentId), { name: body.signedByName })) {
+        await tellSchoolBlockedAttempt()
+        return fail("FORBIDDEN", BLOCKED_TEXT, 403)
       }
       handedToName = body.signedByName
       allowedByPhone = true
@@ -190,7 +188,9 @@ export async function POST(req: Request) {
         trip,
         tripDay,
         stopName: body.stopName,
-        signedByName: body.signedByName,
+        // Who signed is who the child was handed to. For somebody from the
+        // list the server writes the name of the list, never the one sent.
+        signedByName: handedToName,
         handedToName,
         pickupPersonId,
         allowedByPhone,

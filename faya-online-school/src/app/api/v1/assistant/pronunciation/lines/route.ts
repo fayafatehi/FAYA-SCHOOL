@@ -7,6 +7,7 @@
 //   dependent — the card can always render.
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { db } from "@/lib/prisma"
+import { assistantState } from "@/lib/study-chat-server"
 import { PRACTICE_LINES, recommendedDifficulty, type PracticeDifficulty } from "@/lib/pronunciation"
 
 /** GET /api/v1/assistant/pronunciation/lines */
@@ -28,6 +29,8 @@ export async function GET(req: Request) {
     const difficulties: PracticeDifficulty[] = ["LETTERS", "WORDS", "SENTENCES"]
     return ok({
       recommended,
+      // L3.8: the lines stay readable; only the microphone is closed.
+      assistant: await assistantState(g.session.sub),
       groups: difficulties.map((difficulty) => ({
         difficulty,
         lines: PRACTICE_LINES.filter((l) => l.difficulty === difficulty),

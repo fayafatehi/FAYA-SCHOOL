@@ -621,7 +621,7 @@ function AssignmentsTab({
 
   // L4.3: the child's pickup list — read, add, remove (guardians:manage).
   const [pickupsFor, setPickupsFor] = useState<AssignmentItem | null>(null)
-  const [pickupRows, setPickupRows] = useState<{ pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "GUARDIAN" | "ADDED" }[]>([])
+  const [pickupRows, setPickupRows] = useState<{ pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "GUARDIAN" | "ADDED"; blocked?: boolean }[]>([])
   const [pickupForm, setPickupForm] = useState({ name: "", phone: "", relation: "" })
   const [pickupSaving, setPickupSaving] = useState(false)
 
@@ -630,7 +630,7 @@ function AssignmentsTab({
     setPickupRows([])
     setPickupForm({ name: "", phone: "", relation: "" })
     try {
-      const res = await apiRequest<{ guardians: { pickupPersonId: string; name: string; phone?: string | null; kind: "GUARDIAN" }[]; added: { pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "ADDED" }[] }>(`/api/v1/transport/students/${a.studentId}/pickup-people`)
+      const res = await apiRequest<{ guardians: { pickupPersonId: string; name: string; phone?: string | null; kind: "GUARDIAN" }[]; added: { pickupPersonId: string; name: string; phone?: string | null; relation?: string | null; kind: "ADDED"; blocked?: boolean }[] }>(`/api/v1/transport/students/${a.studentId}/pickup-people`)
       setPickupRows([...res.guardians, ...res.added])
     } catch (e) {
       toast.error((e as Error).message)
@@ -793,6 +793,7 @@ function AssignmentsTab({
                     {p.kind === "ADDED" && p.relation ? <span className="text-muted-foreground"> · {p.relation}</span> : null}
                     {p.phone ? <span className="text-muted-foreground ms-2 text-xs" dir="ltr">{p.phone}</span> : null}
                     <Badge variant={p.kind === "GUARDIAN" ? "secondary" : "outline"} className="ms-2">{p.kind === "GUARDIAN" ? tr.pickupGuardian : tr.pickupAdded}</Badge>
+                    {p.blocked && <p className="text-destructive text-xs" data-testid="pickup-blocked">{tr.pickupBlocked}</p>}
                   </div>
                   {canManagePickups && p.kind === "ADDED" && (
                     <Button size="sm" variant="destructive" onClick={() => void removePickup(p.pickupPersonId)}>{t.common.delete}</Button>

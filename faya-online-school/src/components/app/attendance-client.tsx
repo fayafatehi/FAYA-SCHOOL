@@ -117,7 +117,7 @@ export function AttendanceClient({
 
   async function refreshNotices() {
     try {
-      const res = await apiRequest<{ notices: { told: number; notReached: number } }>(`/api/v1/attendance/absence-notices?date=${date}`)
+      const res = await apiRequest<{ notices: { told: number; notReached: number } }>(`/api/v1/attendance/absence-notices?date=${date}&classRoomId=${classId}`)
       const { told, notReached } = res.notices
       if (told > 0 || notReached > 0) {
         setNotices({ told, notReached })
@@ -134,7 +134,7 @@ export function AttendanceClient({
     try {
       const res = await apiRequest<{ notices: { told: number; notReached: number } }>("/api/v1/attendance/absence-notices", {
         method: "POST",
-        body: JSON.stringify({ date }),
+        body: JSON.stringify({ date, classRoomId: classId }),
       })
       setNotices({ told: res.notices.told, notReached: res.notices.notReached })
       toast.success(t.absenceMessages.retryDone.replace("{told}", String(res.notices.told)).replace("{notReached}", String(res.notices.notReached)))

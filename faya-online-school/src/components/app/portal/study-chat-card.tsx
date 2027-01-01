@@ -15,6 +15,7 @@ interface StudyCoachPayload {
   generatedAt: string
   chatEnabled: boolean
   voiceEnabled: boolean
+  assistant: string | null
   students: CoachCard[]
 }
 
@@ -57,6 +58,17 @@ export function StudyChatCard() {
 
   if (resource.loading) return null
   if (resource.error || !resource.data) return null
+  // L3.8: the reason comes before the student writes anything.
+  const closed = resource.data.assistant && resource.data.assistant !== "READY" ? mapError(resource.data.assistant) : null
+  if (closed) {
+    return (
+      <PortalSection title={sc.title}>
+        <div data-testid="study-chat-closed">
+          <PortalEmpty title={sc[closed]} />
+        </div>
+      </PortalSection>
+    )
+  }
   if (!resource.data.chatEnabled) {
     return (
       <PortalSection title={sc.title}>

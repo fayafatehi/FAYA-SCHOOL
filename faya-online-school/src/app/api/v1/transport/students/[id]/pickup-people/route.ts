@@ -7,7 +7,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess, staffHasPermission } from "@/lib/student-access"
-import { normalizeForSafety } from "@/lib/student-safety"
+import { blockedGuardiansOf, matchesBlockedGuardian } from "@/lib/pickup-block"
 import { z } from "zod"
 
 /** GET /api/v1/transport/students/[id]/pickup-people */
@@ -33,11 +33,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     })
     if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
+    // Somebody added before the guardian was blocked is no longer offered to
+    // the driver. The office sees why, so that it can remove them; everybody
+    // else gets the list as it is in force.
+    const blocked = await blockedGuardiansOf(student.id)
+    const manages = staffHasPermission(g.session.roles, "guardians:manage")
+    const added = student.pickupPeople
+      .map((p) => ({ ...p, blocked: matchesBlockedGuardian(blocked, p) }))
+      .filter((p) => manages || !p.blocked)
+
     return ok({
       studentId: student.id,
       studentName: student.fullName,
       guardians: student.guardians.map((l) => ({ pickupPersonId: l.id, name: l.guardian.fullName, phone: l.guardian.phone, isPrimary: l.isPrimary, kind: "GUARDIAN" as const })),
-      added: student.pickupPeople.map((p) => ({ pickupPersonId: p.id, name: p.name, phone: p.phone, relation: p.relation, kind: "ADDED" as const })),
+      added: added.map((p) => ({ pickupPersonId: p.id, name: p.name, phone: p.phone, relation: p.relation, kind: "ADDED" as const, ...(p.blocked ? { blocked: true } : {}) })),
     })
   })
 }
@@ -71,18 +80,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // L4.4: a BLOCKED guardian may never come back through the side door —
     // a name or a phone matching a blocked guardian of this child is
     // refused (normalized compare, English and Arabic).
-    const blockedLinks = await db.studentGuardian.findMany({
-      where: { studentId: student.id, accessBlocked: true },
-      select: { guardian: { select: { fullName: true, fullNameAr: true, phone: true } } },
-    })
-    const typedName = normalizeForSafety(parsed.data.name)
-    const typedPhone = parsed.data.phone.replace(/[\s\-()]/g, "")
-    for (const link of blockedLinks) {
-      const names = [link.guardian.fullName, link.guardian.fullNameAr ?? ""].map((n) => normalizeForSafety(n)).filter(Boolean)
-      const phoneMatch = link.guardian.phone && typedPhone.length >= 5 && link.guardian.phone.replace(/[\s\-()]/g, "").endsWith(typedPhone.slice(-7))
-      if (names.some((n) => n === typedName || (typedName.length >= 5 && n.includes(typedName))) || phoneMatch) {
-        return fail("FORBIDDEN", "That person matches a guardian who is blocked for this child", 403)
-      }
+    if (matchesBlockedGuardian(await blockedGuardiansOf(student.id), parsed.data)) {
+      return fail("FORBIDDEN", "That person matches a guardian who is blocked for this child", 403)
     }
 
     const person = await db.transportPickupPerson.create({
