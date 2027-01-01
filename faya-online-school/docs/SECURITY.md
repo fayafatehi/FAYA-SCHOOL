@@ -320,6 +320,19 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- M1 (2027-01-01, branch `fix/m1-billing-year`): nobody is billed twice. Every invoice
+  remembers the school year it bills (`Invoice.academicYearId`; fee generation writes it,
+  a hand-written invoice may carry it and the server checks that the year exists). The
+  already-billed read inside fee generation's Serializable transaction counts an invoice
+  of THIS year only — by its year id, or by its issue date when it has none — so two
+  presses before the year starts or after it ends bill each student once, and next
+  year's early invoices never cover this year's fee types. The hand-written invoice
+  number is counted inside the transaction and rerouted through nextReference, so two
+  clerks pressing save at the same moment get distinct numbers instead of a crash.
+  Amounts with more than two decimals are refused (422). `prisma/changes/list-double-billed.ts`
+  lets a school list the old damage (invoice numbers and amounts only, never names,
+  read-only).
+
 - S5 (2026-12-29, branch `safety/s5-money`): nobody moves money alone. A new
   `finance:approve` permission (SCHOOL_ADMIN and SUPER_ADMIN, never the
   accountant) gates every refund approval/rejection and every discounted

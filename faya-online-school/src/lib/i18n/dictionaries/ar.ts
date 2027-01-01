@@ -718,6 +718,8 @@ const ar: typeof en = {
     online: "دفع إلكتروني",
     receiptNo: "رقم الإيصال",
     addInvoice: "إنشاء فاتورة",
+    schoolYear: "العام الدراسي",
+    noSchoolYear: "بدون عام دراسي",
     items: "بنود الفاتورة",
     itemDesc: "الوصف",
     itemQty: "الكمية",

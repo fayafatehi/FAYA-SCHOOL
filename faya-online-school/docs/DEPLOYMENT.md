@@ -316,6 +316,14 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    the agent. Run the change files oldest first: the blocked-guardian file, then the
    health-officer script, then the leavers script (dry run, then `--commit`), then the
    invoice-approval file.
+   M1 (nobody billed twice) adds Invoice.academicYearId and backfills the year on old
+   generated invoices from their notes: on an existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-01-invoice-academic-year.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-01-invoice-academic-year.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Run it AFTER the invoice-approval file. The backfill is read-only over the other
+   tables and safe to run twice. An invoice whose notes match no academic year (or more
+   than one) keeps the column empty and then counts for the year its issueDate falls in.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

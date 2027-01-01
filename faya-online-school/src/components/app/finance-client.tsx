@@ -20,6 +20,7 @@ import { useConfirm } from "@/components/app/confirm"
 import { apiRequest } from "@/components/app/api-client"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
 import { maxRefundable } from "@/lib/finance-extras"
+import { buildInvoiceBody } from "@/lib/finance-forms"
 
 interface FeeTypeRow {
   id: string
@@ -171,7 +172,7 @@ export function FinanceClient({
   const [feeDialog, setFeeDialog] = useState(false)
   const [feeForm, setFeeForm] = useState({ code: "", name: "", nameAr: "", amount: 0, frequency: "ANNUAL" })
   const [invoiceDialog, setInvoiceDialog] = useState(false)
-  const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, discountReason: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+  const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, discountReason: "", academicYearId: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
   const [payDialog, setPayDialog] = useState<InvoiceRow | null>(null)
   const [payForm, setPayForm] = useState({ amount: 0, method: "CASH", reference: "" })
   const [receipt, setReceipt] = useState<{ receiptNo: string; invoice: InvoiceRow; amount: number; method: string; paidAt: string } | null>(null)
@@ -288,10 +289,11 @@ export function FinanceClient({
     }
     setSaving(true)
     try {
-      const items = invForm.items.filter((i) => i.description && i.unitAmount > 0)
+      // M1: one builder for the screen and the tests — a test sends exactly
+      // the body this form sends.
       const created = await apiRequest<{ status?: string }>("/api/v1/finance?kind=invoice", {
         method: "POST",
-        body: JSON.stringify({ ...invForm, items, discount, discountReason: invForm.discountReason.trim() }),
+        body: JSON.stringify(buildInvoiceBody(invForm)),
       })
       toast.success(created?.status === "DRAFT" ? e.invoiceWaiting : f.invoiceCreated)
       setInvoiceDialog(false)
@@ -658,7 +660,9 @@ export function FinanceClient({
             {canManage && (
               <Button
                 onClick={() => {
-                  setInvForm({ studentId: "", dueDate: "", discount: 0, discountReason: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
+                  // M1: the school year starts at the active year; the school
+                  // may clear it — the invoice then bills by its issue date.
+                  setInvForm({ studentId: "", dueDate: "", discount: 0, discountReason: "", academicYearId: academicYears.find((y) => y.isActive)?.id ?? "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
                   setInvoiceDialog(true)
                 }}
               >
@@ -1208,6 +1212,26 @@ export function FinanceClient({
                 <Label>{f.dueDate}</Label>
                 <Input type="date" dir="ltr" value={invForm.dueDate} onChange={(e) => setInvForm({ ...invForm, dueDate: e.target.value })} />
               </div>
+            </div>
+
+            {/* M1: which school year this invoice bills — the active year by
+                default, clearable. Empty means the invoice counts for the
+                year its issue date falls in. */}
+            <div className="space-y-1.5">
+              <Label>{f.schoolYear}</Label>
+              <Select value={invForm.academicYearId} onValueChange={(v) => setInvForm({ ...invForm, academicYearId: v === "none" ? "" : v })}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={f.noSchoolYear} />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  <SelectItem value="none">{f.noSchoolYear}</SelectItem>
+                  {academicYears.map((y) => (
+                    <SelectItem key={y.id} value={y.id}>
+                      {locale === "ar" ? y.nameAr : y.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2">

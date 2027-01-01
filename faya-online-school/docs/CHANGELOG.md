@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **M1 — nobody is billed twice (branch `fix/m1-billing-year`, 2027-01-01):**
+  invoices remember their school year (`academicYearId`, SCHEMA CHANGE with a
+  backfill for old generated invoices); fee generation's already-billed read
+  counts this year's invoices by year id (old invoices by issue date, last day
+  included), so two presses at the year's edges or three presses at once bill
+  each student once, and next year's fees sent early never block this year's;
+  a cancelled invoice is billed again; a new fee type is the only one added;
+  the hand-written invoice form gains a School year field (active year by
+  default, clearable) and its numbering is counted inside the transaction with
+  nextReference — six simultaneous saves all succeed with distinct numbers;
+  amounts with more than two decimals are refused; the read-only script
+  `prisma/changes/list-double-billed.ts` lists old double bills (numbers and
+  amounts, no names).
+
 - **Review of L1 to L4, open points repaired (branch `fix/l-review`, on `fix/l4-bus`, 2027-01-01):**
   - Danger sentences: all 27 of the review and 30 more are caught, Yemeni words,
     touching, threats, blackmail and requests for the child's photos included; 27

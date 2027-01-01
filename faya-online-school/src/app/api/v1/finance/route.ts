@@ -6,6 +6,7 @@ import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } fr
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
+import { moreThanTwoDecimals } from "@/lib/finance-extras"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const feeTypeSchema = z.object({
@@ -162,6 +163,9 @@ export async function POST(req: Request) {
           // deciding, and the pair is stored on the invoice.
           discountReason: z.string().trim().max(500).optional().or(z.literal("")),
           notes: z.string().trim().max(500).optional().or(z.literal("")),
+          // M1: the school year the invoice bills. The form sends the active
+          // year and may send none — the server checks that a sent year exists.
+          academicYearId: z.string().optional().or(z.literal("")),
           items: z
             .array(
               z.object({
@@ -178,6 +182,20 @@ export async function POST(req: Request) {
       const student = await db.student.findUnique({ where: { id: body.studentId } })
       if (!student) return fail("NOT_FOUND", "Student not found", 404)
 
+      // Money rule: an amount never carries more than two decimals.
+      if (moreThanTwoDecimals(body.discount) || body.items.some((it) => moreThanTwoDecimals(it.unitAmount))) {
+        return fail("VALIDATION_ERROR", "Amounts carry at most two decimals", 422)
+      }
+
+      // M1: an empty year is allowed — such an invoice then counts for the
+      // year its issueDate falls in. A sent year must exist.
+      let academicYearId: string | null = null
+      if (body.academicYearId) {
+        const year = await db.academicYear.findUnique({ where: { id: body.academicYearId } })
+        if (!year) return fail("VALIDATION_ERROR", "School year not found", 422)
+        academicYearId = year.id
+      }
+
       const subtotal = body.items.reduce((sum, it) => sum + it.quantity * it.unitAmount, 0)
       // S5: a discount can never be more than the sum of the lines.
       if (body.discount > subtotal + 0.001) {
@@ -192,37 +210,47 @@ export async function POST(req: Request) {
         return fail("VALIDATION_ERROR", "A discount needs a reason for the approver", 422)
       }
       const total = Math.max(0, subtotal - body.discount)
-      const count = await db.invoice.count()
-      const invoiceNo = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`
 
-      const invoice = await db.invoice.create({
-        data: {
-          schoolId: school.id,
-          studentId: body.studentId,
-          invoiceNo,
-          issueDate: new Date(),
-          dueDate: body.dueDate ? new Date(body.dueDate) : null,
-          status: wantsDiscount ? "DRAFT" : "ISSUED",
-          subtotal,
-          discount: body.discount,
-          total,
-          discountReason: wantsDiscount ? body.discountReason : null,
-          createdById: g.session.sub,
-          notes: body.notes || null,
-          items: {
-            create: body.items.map((it) => ({
-              feeTypeId: it.feeTypeId || null,
-              description: it.description,
-              quantity: it.quantity,
-              unitAmount: it.unitAmount,
-              amount: it.quantity * it.unitAmount,
-            })),
-          },
-        },
-      })
+      // M1: the invoice number is counted INSIDE the transaction and the
+      // create reruns through nextReference on a number collision — two
+      // hand-written invoices at the same moment can no longer compute the
+      // same number and die on the unique column (fee generation already
+      // works this way).
+      const invoice = await nextReference(() =>
+        db.$transaction(async (tx) => {
+          const seq = await tx.invoice.count()
+          const invoiceNo = `INV-${new Date().getFullYear()}-${String(seq + 1).padStart(4, "0")}`
+          return tx.invoice.create({
+            data: {
+              schoolId: school.id,
+              studentId: body.studentId,
+              invoiceNo,
+              issueDate: new Date(),
+              dueDate: body.dueDate ? new Date(body.dueDate) : null,
+              status: wantsDiscount ? "DRAFT" : "ISSUED",
+              subtotal,
+              discount: body.discount,
+              total,
+              discountReason: wantsDiscount ? body.discountReason : null,
+              createdById: g.session.sub,
+              notes: body.notes || null,
+              academicYearId,
+              items: {
+                create: body.items.map((it) => ({
+                  feeTypeId: it.feeTypeId || null,
+                  description: it.description,
+                  quantity: it.quantity,
+                  unitAmount: it.unitAmount,
+                  amount: it.quantity * it.unitAmount,
+                })),
+              },
+            },
+          })
+        })
+      )
 
-      await logAudit({ userId: g.session.sub, action: "CREATE", entity: "Invoice", entityId: invoice.id, meta: { invoiceNo, total, waitingApproval: wantsDiscount }, ip: getClientIp(req) })
-      return ok({ id: invoice.id, invoiceNo, total, status: invoice.status }, 201)
+      await logAudit({ userId: g.session.sub, action: "CREATE", entity: "Invoice", entityId: invoice.id, meta: { invoiceNo: invoice.invoiceNo, total, waitingApproval: wantsDiscount }, ip: getClientIp(req) })
+      return ok({ id: invoice.id, invoiceNo: invoice.invoiceNo, total, status: invoice.status }, 201)
     }
 
     // ---------------------------------------------------------------- payment

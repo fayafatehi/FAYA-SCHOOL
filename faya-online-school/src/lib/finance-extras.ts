@@ -6,6 +6,18 @@ export function round2(v: number): number {
   return Math.round((v + Number.EPSILON) * 100) / 100
 }
 
+/**
+ * Money rule: an amount the app receives never carries more than two
+ * decimals — such a request is refused with 422. The tolerance absorbs the
+ * float dust of sums like 0.01 + 0.02 (0.030000000000000002 is two decimals),
+ * while 33.333 (scaled 3333.3) is genuinely off and refused.
+ */
+export function moreThanTwoDecimals(v: number): boolean {
+  if (!Number.isFinite(v)) return true
+  const scaled = v * 100
+  return Math.abs(scaled - Math.round(scaled)) > 1e-6
+}
+
 export function invoiceOutstanding(invoice: { total: number; paid: number }): number {
   return round2(Math.max(0, invoice.total - invoice.paid))
 }

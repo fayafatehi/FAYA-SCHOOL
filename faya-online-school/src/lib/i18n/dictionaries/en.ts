@@ -718,6 +718,8 @@ const en = {
     online: "Online",
     receiptNo: "Receipt #",
     addInvoice: "Create invoice",
+    schoolYear: "School year",
+    noSchoolYear: "No school year",
     items: "Line items",
     itemDesc: "Description",
     itemQty: "Qty",

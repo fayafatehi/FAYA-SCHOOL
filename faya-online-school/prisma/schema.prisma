@@ -287,6 +287,7 @@ model AcademicYear {
   classes       ClassRoom[]
   enrollments   Enrollment[]
   feeStructures FeeStructure[]
+  invoices      Invoice[]
 
   @@index([schoolId])
 }
@@ -1128,16 +1129,22 @@ model Invoice {
   discountReason String?
   decidedById    String?
   decidedAt      DateTime?
+  // M1: the school year the invoice bills. Fee generation writes it; a
+  // hand-written invoice may carry it. Null on old invoices — such an invoice
+  // counts for the year its issueDate falls in, the last day included.
+  academicYearId String?
 
   school   School        @relation(fields: [schoolId], references: [id])
   student  Student       @relation(fields: [studentId], references: [id])
   decided  User?         @relation("InvoiceDecider", fields: [decidedById], references: [id])
+  academicYear AcademicYear? @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
   items    InvoiceItem[]
   payments Payment[]
   paymentIntents PaymentIntent[]
 
   @@index([studentId])
   @@index([status])
+  @@index([academicYearId])
 }
 
 model InvoiceItem {

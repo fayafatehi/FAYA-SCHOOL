@@ -114,7 +114,7 @@ Config:   Setting (school-scoped key/value JSON)
 - `LeaveRequest(employeeId, type ANNUAL|SICK|UNPAID|MATERNITY|EMERGENCY, startDate, endDate, reason?, status PENDING|APPROVED|REJECTED)` — the HR decision is recorded on `status` only (no reviewer columns in the schema); index on `employeeId`.
 
 ### Finance
-- `Invoice`: sequential `invoiceNo (INV-YYYY-NNNN)`, `subtotal, discount, total, paid`, `status (DRAFT|ISSUED|PARTIALLY_PAID|PAID|OVERDUE|CANCELLED)`.
+- `Invoice`: sequential `invoiceNo (INV-YYYY-NNNN)`, `subtotal, discount, total, paid`, `status (DRAFT|ISSUED|PARTIALLY_PAID|PAID|OVERDUE|CANCELLED)`. M1: `academicYearId?` (→ AcademicYear, onDelete SetNull, indexed) — the school year the invoice bills; fee generation always writes it, a hand-written invoice may. Empty on old invoices: such an invoice counts for the year its issueDate falls in, the last day included.
 - `InvoiceItem(feeTypeId?, description, quantity, unitAmount, amount)`; `total = Σitems − discount` (validated in the create handler).
 - `Payment(receiptNo @unique RCP-YYYY-NNNN, amount, method, paidAt, receivedById)` — amount may not exceed `total − paid`; status derives `PARTIALLY_PAID/PAID`.
 - `Expense(category, amount, spentAt, approvedById)`; `Scholarship(type PERCENT|FIXED, value)`.

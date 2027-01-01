@@ -420,7 +420,11 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   activities) with default amounts. Managed by the Accountant and School Administrator.
 - **Invoices (الفواتير):** create an invoice for a student by selecting fee lines; the total
   is computed by the system from the lines and cannot be overridden. Invoice numbering is
-  per school and sequential.
+  per school and sequential. The form carries a **School year (العام الدراسي)** field, set
+  to the active year; clear it for an invoice that belongs to no year — it then counts for
+  the year its issue date falls in. Fee generation always stamps the invoices it creates
+  with the generated year, so pressing generate twice never bills a student twice, and
+  next year's fees can go out early without blocking this year's.
 - **Payments (المدفوعات):** record a payment against an invoice with amount, method, and
   date. The system rejects any payment larger than the remaining outstanding balance, and
   rejects duplicate submissions.

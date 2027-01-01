@@ -31,6 +31,12 @@ function endOfLastDay(d: Date): Date {
  * nextReference, which retries the whole transaction on unique violations
  * with a fresh count.
  *
+ * M1: an invoice remembers its school year (academicYearId). A student is
+ * already billed for a fee type when a non-cancelled invoice with that fee
+ * type carries THIS year's id, or carries no year and was issued inside the
+ * year, the last day included. An invoice of another year never counts — so
+ * next year's fees can go out early without blocking this year's.
+ *
  * Review finding R4: the already-billed invoices are read INSIDE the same
  * transaction as the writes, under Serializable isolation, so two concurrent
  * generations cannot both see an empty invoice list and bill everyone twice.
@@ -83,17 +89,23 @@ export async function POST(req: Request) {
     const run = async () =>
       db.$transaction(
         async (tx) => {
-          // R4: students already holding a non-cancelled invoice issued
-          // within this academic year that contains one of the structure fee
-          // types are billed for the remaining fees only. This read happens
-          // in the SAME transaction as the writes below, under Serializable
-          // isolation — a concurrent generation's invoices are visible here
-          // (or the conflict aborts this transaction and we retry).
+          // R4: students already holding a non-cancelled invoice that covers
+          // one of the structure fee types for THIS year are billed for the
+          // remaining fees only. M1: the year comes from the invoice's
+          // academicYearId; an invoice without one counts for the year its
+          // issueDate falls in, the last day included — never for another
+          // year. This read happens in the SAME transaction as the writes
+          // below, under Serializable isolation — a concurrent generation's
+          // invoices are visible here (or the conflict aborts this
+          // transaction and we retry).
           const existing = await tx.invoice.findMany({
             where: {
               studentId: { in: enrollments.map((e) => e.student.id) },
               status: { not: "CANCELLED" },
-              issueDate: { gte: academicYear.startDate, lte: endOfLastDay(academicYear.endDate) },
+              OR: [
+                { academicYearId: academicYear.id },
+                { academicYearId: null, issueDate: { gte: academicYear.startDate, lte: endOfLastDay(academicYear.endDate) } },
+              ],
             },
             select: { studentId: true, items: { select: { feeTypeId: true } } },
           })
@@ -140,6 +152,9 @@ export async function POST(req: Request) {
                 paid: 0,
                 createdById: g.session.sub,
                 notes: `${academicYear.name} · ${gradeLevel.name}`,
+                // M1: the invoice remembers the year it bills, so the
+                // already-billed read no longer depends on the issue date.
+                academicYearId: academicYear.id,
                 items: {
                   create: missingStructures.map((s) => ({
                     feeTypeId: s.feeTypeId,
