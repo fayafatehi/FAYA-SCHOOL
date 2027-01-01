@@ -1,4 +1,4 @@
 FAYA-Online-School sample document
-Type: PREV_REPORT
-Title: Previous school report / تقرير المدرسة السابقة
+Type: PHOTO
+Title: Personal photo / صورة شخصية
 Uploaded by seed script.

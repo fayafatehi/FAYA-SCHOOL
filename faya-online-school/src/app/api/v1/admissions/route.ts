@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { freeSeatsOfGrade } from "@/lib/class-seats"
 import { nameColumnsOf, searchNameFilter } from "@/lib/name-search"
 import { nextApplicationNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
@@ -20,9 +21,10 @@ const publicCreateSchema = z.object({
   grandfatherNameAr: z.string().trim().max(60).optional().or(z.literal("")),
   familyNameAr: z.string().trim().max(60).optional().or(z.literal("")),
   gender: z.enum(["MALE", "FEMALE"]),
-  dateOfBirth: dateString,
   nationality: z.string().trim().max(60).optional().or(z.literal("")),
   targetGradeLevelId: z.string().optional().or(z.literal("")),
+  // T2: an impossible date is a 422, not a crash.
+  dateOfBirth: dateString,
   previousSchool: z.string().trim().max(120).optional().or(z.literal("")),
   parentName: z.string().trim().min(2).max(120),
   parentPhone: z.string().trim().min(5).max(30),
@@ -54,24 +56,37 @@ export async function GET(req: Request) {
         : undefined,
     }
 
-    const [total, rows, counts] = await Promise.all([
+    const [total, rows, counts, grades] = await Promise.all([
       db.admissionApplication.count({ where }),
       db.admissionApplication.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        // T2: the waiting list reads in order of waitingSince; the rest by date.
+        orderBy: status === "WAITING" ? { waitingSince: "asc" } : { createdAt: "desc" },
         skip: p.skip,
         take: p.take,
         include: { targetGradeLevel: true, student: { select: { id: true, studentNo: true } } },
       }),
       db.admissionApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+      // T2: free seats and the number waiting per grade, for the screen.
+      db.gradeLevel.findMany({ select: { id: true, name: true, nameAr: true } }),
     ])
 
     const statusCounts: Record<string, number> = {}
     for (const c of counts) statusCounts[c.status] = c._count._all
 
+    // T2: per-grade free seats (capacity − ACTIVE enrolments − APPROVED not
+    // yet enrolled) and the number waiting — the server works them out.
+    const gradeSeats = []
+    for (const g of grades) {
+      const seats = await freeSeatsOfGrade(db, g.id)
+      const waiting = await db.admissionApplication.count({ where: { targetGradeLevelId: g.id, status: "WAITING" } })
+      gradeSeats.push({ gradeLevelId: g.id, name: g.name, nameAr: g.nameAr, ...seats, waiting })
+    }
+
     return ok({
       meta: listMeta(total, p),
       counts: statusCounts,
+      gradeSeats,
       items: rows.map((a) => ({
         id: a.id,
         applicationNo: a.applicationNo,
@@ -107,6 +122,16 @@ export async function POST(req: Request) {
     const body = publicCreateSchema.parse(await req.json())
     const school = await db.school.findFirst()
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
+
+    // T2: a grade that does not exist is a 422, never a 500; an impossible
+    // date too.
+    if (body.targetGradeLevelId) {
+      const grade = await db.gradeLevel.findUnique({ where: { id: body.targetGradeLevelId }, select: { id: true } })
+      if (!grade) return fail("VALIDATION_ERROR", "The chosen grade does not exist", 422)
+    }
+    if (isNaN(new Date(body.dateOfBirth).getTime())) {
+      return fail("VALIDATION_ERROR", "The date of birth is not a real date", 422)
+    }
 
     // T1: one function for all the name columns.
     let names: ReturnType<typeof nameColumnsOf>

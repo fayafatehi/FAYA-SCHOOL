@@ -367,6 +367,12 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    and then IMMEDIATELY, once:
    `npx tsx prisma/changes/2027-01-02-search-names.ts`
    which fills searchName for every person (safe to run twice, prints counts only).
+   T2 (seat limits and the waiting list) adds AdmissionApplication.waitingSince: on an
+   existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-02-waiting-list.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-02-waiting-list.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   No backfill: nothing was waiting before this change.
    Until it ran, the old rows cannot be found by the new search.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,

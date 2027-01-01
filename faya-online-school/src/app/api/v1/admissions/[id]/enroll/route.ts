@@ -7,6 +7,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
 import { nextStudentNo } from "@/lib/next-number"
 import { findGuardianMatches, type GuardianMatch } from "@/lib/admissions-guardian"
+import { putChildInClass } from "@/lib/class-seats"
 
 const enrollSchema = z.object({
   classRoomId: z.string().optional().or(z.literal("")),
@@ -57,6 +58,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
 
     const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
+    if (!activeYear) return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
 
     const classRoomId: string | null = body.classRoomId || null
     if (classRoomId) {
@@ -74,7 +76,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         // immediately and return 409, and the winner is the only one left to
         // compute a student number, create the student, link the guardian and
         // flag the application. Any later failure rolls the whole thing back.
-        return db.$transaction(async (tx) => {
+        return db.$transaction(
+          async (tx) => {
           const claimed = await tx.admissionApplication.updateMany({
             where: { id, status: "APPROVED", studentId: null },
             data: { status: "ENROLLED" },
@@ -122,7 +125,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
               previousSchool: application.previousSchool,
               status: "ACTIVE",
               enrolledAt: new Date(),
-              currentClassRoomId: classRoomId,
               guardians: {
                 create: reusedGuardianId
                   ? {
@@ -156,10 +158,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             include: { guardians: { include: { guardian: { select: { id: true } } } } },
           })
 
-          if (classRoomId && activeYear) {
-            await tx.enrollment.create({
-              data: { studentId: created.id, classRoomId, academicYearId: activeYear.id },
-            })
+          // T2: the placement goes through the ONE function — the class must
+          // exist, be active, belong to the year and have a free seat; the
+          // whole enrolment rolls back when it does not.
+          if (classRoomId) {
+            await putChildInClass(tx, { studentId: created.id, classRoomId, academicYearId: activeYear.id })
           }
 
           // Link the claimed row to the student we created. Only the claim
@@ -175,6 +178,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           // Concurrent enrolments queue on the database write lock (SQLite in
           // dev, row locks in production); the losers only need enough
           // headroom to see the winner's committed claim and answer 409.
+          // T2: Serializable — two people taking the last seat can never
+          // both get it.
+          isolationLevel: "Serializable",
           maxWait: 10_000,
           timeout: 30_000,
         })

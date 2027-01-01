@@ -30,7 +30,7 @@ import { PageHeader } from "@/components/app/page-header"
 import { PromoteButton } from "@/components/app/promote-dialog"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm, deleteResource } from "@/components/app/confirm"
-import { apiRequest } from "@/components/app/api-client"
+import { apiRequest, ApiError } from "@/components/app/api-client"
 import { proposeNameParts } from "@/lib/name-search"
 
 interface StudentRow {
@@ -120,7 +120,7 @@ export function buildStudentBody(form: StudentForm) {
   }
 }
 
-export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: { create: boolean; update: boolean; delete: boolean } }) {
+export function StudentsClient({ classes, can, classesManage = false }: { classes: ClassOption[]; can: { create: boolean; update: boolean; delete: boolean }; /** T2: classes:manage — may fill a full class over capacity. */ classesManage?: boolean }) {
   const t = useT()
   const { locale } = useLocale()
   const { confirm, confirmDialog } = useConfirm()
@@ -219,6 +219,38 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
       setDialogOpen(false)
       load(meta.page)
     } catch (err) {
+      // T2: the class is full — the server answers 409 CLASS_FULL with the
+      // numbers. With classes:manage the screen asks once whether to fill
+      // the seat over capacity; everybody else just reads the refusal.
+      if (err instanceof ApiError && err.code === "CLASS_FULL" && classesManage) {
+        const details = (err.details ?? {}) as { capacity?: number; taken?: number }
+        confirm({
+          title: t.admissions.classFull,
+          description: `${t.admissions.capacityTaken}: ${details.capacity ?? "?"} / ${details.taken ?? "?"}`,
+          confirmLabel: t.admissions.fillOverCapacity,
+          onConfirm: async () => {
+            setSaving(true)
+            try {
+              const body = buildStudentBody(form) as Record<string, unknown>
+              body.overCapacity = true
+              if (editingId) {
+                await apiRequest(`/api/v1/students/${editingId}`, { method: "PUT", body: JSON.stringify(body) })
+              } else {
+                await apiRequest("/api/v1/students", { method: "POST", body: JSON.stringify(body) })
+              }
+              toast.success(t.students.studentSaved)
+              setDialogOpen(false)
+              load(meta.page)
+            } catch (e2) {
+              toast.error(e2 instanceof Error ? e2.message : t.common.errorGeneric)
+            } finally {
+              setSaving(false)
+            }
+          },
+        })
+        setSaving(false)
+        return
+      }
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     } finally {
       setSaving(false)
@@ -242,7 +274,7 @@ export function StudentsClient({ classes, can }: { classes: ClassOption[]; can: 
         subtitle={t.students.subtitle}
         actions={
           <div className="flex items-center gap-2">
-            <PromoteButton canPromote={can.update} />
+            <PromoteButton canPromote={can.update} canManageClasses={classesManage} />
             {can.create ? (
               <Button onClick={openCreate}>
                 <Plus className="size-4" /> {t.students.add}

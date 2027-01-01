@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest, ApiError } from "@/components/app/api-client"
 import { parseAttendanceThreshold, suggestMappings } from "@/lib/promotion"
+import { useConfirm } from "@/components/app/confirm"
 
 interface YearOption {
   id: string
@@ -58,10 +59,11 @@ interface ClassesResponse {
   gradeLevel: { id: string; level: number }
 }
 
-export function PromoteButton({ canPromote }: { canPromote: boolean }) {
+export function PromoteButton({ canPromote, canManageClasses = false }: { canPromote: boolean; /** T2: classes:manage — may promote over capacity after the screen asks. */ canManageClasses?: boolean }) {
   const t = useT()
   const p = t.promote
   const { locale } = useLocale()
+  const { confirm, confirmDialog } = useConfirm()
 
   const [open, setOpen] = useState(false)
   const [years, setYears] = useState<YearOption[]>([])
@@ -85,6 +87,8 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   // Staff's choice for each student in manual review. No entry = not decided.
   const [reviews, setReviews] = useState<Record<string, Review>>({})
   const [previewing, setPreviewing] = useState(false)
+  // T2: the plan counted first — taken, coming and free per target class.
+  const [seatPlan, setSeatPlan] = useState<{ toClassId: string; capacity: number; taken: number; coming: number; free: number }[]>([])
   const [committing, setCommitting] = useState(false)
 
   useEffect(() => {
@@ -213,7 +217,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
   async function preview() {
     setPreviewing(true)
     try {
-      const res = await apiRequest<{ dryRun: boolean; decisions: Decision[]; counts: Counts }>(
+      const res = await apiRequest<{ dryRun: boolean; decisions: Decision[]; counts: Counts; seatPlan?: { toClassId: string; capacity: number; taken: number; coming: number; free: number }[] }>(
         "/api/v1/students/promote",
         {
           method: "POST",
@@ -228,6 +232,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       )
       setDecisions(res.decisions)
       setCounts(res.counts)
+      setSeatPlan(res.seatPlan ?? [])
       setReviews({})
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -237,7 +242,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
     }
   }
 
-  async function commit() {
+  async function commit(overCapacity = false) {
     setCommitting(true)
     try {
       const res = await apiRequest<{ promoted: number; decisions: Decision[]; counts: Counts }>(
@@ -250,6 +255,7 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
             mappings,
             minAttendancePct: parseAttendanceThreshold(threshold),
             dryRun: false,
+            overCapacity: overCapacity || undefined,
             reviews: Object.entries(reviews).map(([studentId, decision]) => ({ studentId, decision })),
           }),
         }
@@ -262,6 +268,20 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
       setDecisions(null)
       setCounts(null)
     } catch (err) {
+      // T2: the plan was over capacity — with classes:manage the screen asks
+      // once whether to promote over it.
+      if (err instanceof ApiError && err.code === "CLASS_FULL" && canManageClasses) {
+        confirm({
+          title: p.classFull,
+          description: p.overCapacityQuestion,
+          confirmLabel: p.fillOverCapacity,
+          onConfirm: async () => {
+            await commit(true)
+          },
+        })
+        setCommitting(false)
+        return
+      }
       if (err instanceof ApiError) toast.error(err.message)
       else toast.error(t.common.errorGeneric)
     } finally {
@@ -444,16 +464,47 @@ export function PromoteButton({ canPromote }: { canPromote: boolean }) {
             </div>
           )}
 
+          {/* T2: the whole plan counted first — nothing moves by itself. */}
+          {seatPlan.length > 0 && (
+            <div className="text-sm">
+              <p className="text-muted-foreground mb-1 text-xs font-medium">{p.seatPlanTitle}</p>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-muted-foreground border-b">
+                    <th className="p-1.5 text-start font-medium">{p.className}</th>
+                    <th className="p-1.5 text-end font-medium">{p.takenSeats}</th>
+                    <th className="p-1.5 text-end font-medium">{p.comingSeats}</th>
+                    <th className="p-1.5 text-end font-medium">{p.freeSeats}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seatPlan.map((r) => {
+                    const cls = targetClasses.find((c) => c.id === r.toClassId)
+                    return (
+                      <tr key={r.toClassId} className="border-b last:border-0">
+                        <td className="p-1.5">{cls?.name ?? r.toClassId}</td>
+                        <td className="p-1.5 text-end">{r.taken}</td>
+                        <td className="p-1.5 text-end">{r.coming}</td>
+                        <td className={`p-1.5 text-end ${r.free <= 0 ? "text-destructive font-semibold" : ""}`}>{r.free}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           <DialogFooter>
             <Button variant="outline" onClick={preview} disabled={previewing || !sourceYearId || !targetYearId || mappings.length === 0}>
               {previewing ? t.common.loading : p.preview}
             </Button>
-            <Button onClick={commit} disabled={committing || !decisions || decisions.length === 0}>
+            <Button onClick={() => void commit()} disabled={committing || !decisions || decisions.length === 0}>
               {committing ? t.common.saving : p.commit}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </>
   )
 }

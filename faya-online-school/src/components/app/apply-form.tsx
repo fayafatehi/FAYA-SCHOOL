@@ -38,6 +38,7 @@ const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" |
   APPROVED: "success",
   REJECTED: "destructive",
   ENROLLED: "default",
+  WAITING: "info",
 }
 
 const EMPTY = {

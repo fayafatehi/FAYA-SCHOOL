@@ -27,7 +27,7 @@ import { GET as usersGET } from "@/app/api/v1/users/route"
 import { GET as salariesGET } from "@/app/api/v1/hr/salaries/route"
 import { GET as targetsGET } from "@/app/api/v1/messages/review/targets/route"
 import { foldName, searchWords, nameColumnsOf, requiredNameColumns, searchNameOnly, proposeNameParts, searchNameFilter } from "@/lib/name-search"
-import { nextStudentNo, numberTail } from "@/lib/next-number"
+import { numberTail } from "@/lib/next-number"
 import { buildStudentBody } from "@/components/app/students-client"
 import { readFileSync } from "node:fs"
 
@@ -156,6 +156,7 @@ describe("T1 — the folded search on every surface", () => {
       },
     })
     studentOmar = omar.id
+    void studentOmar
     // Staff, users, admissions, an invoice for the finance search, salaries.
     await db.employee.create({ data: { schoolId: "school", employeeNo: "FAYA-EMP-0001", ...searchNameOnly({ fullName: "Fuad Nasser", fullNameAr: "فؤاد ناصر" }), position: "Teacher", hireDate: DAY } })
     await db.user.create({ data: { email: "t1@x.y", passwordHash: "x", ...searchNameOnly({ fullName: "Salma Yahya", fullNameAr: "سلمى يحيى" }) } })

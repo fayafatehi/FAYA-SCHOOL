@@ -9,8 +9,8 @@ import {
 import enDict from "@/lib/i18n/dictionaries/en"
 
 describe("admission lifecycle state machine", () => {
-  it("exposes the six pipeline statuses", () => {
-    expect(ADMISSION_STATUSES).toEqual(["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "REJECTED", "ENROLLED"])
+  it("exposes the seven pipeline statuses (T2 added WAITING)", () => {
+    expect(ADMISSION_STATUSES).toEqual(["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "REJECTED", "ENROLLED", "WAITING"])
   })
 
   it("allows the happy path NEW -> UNDER_REVIEW -> INTERVIEW -> APPROVED -> ENROLLED", () => {

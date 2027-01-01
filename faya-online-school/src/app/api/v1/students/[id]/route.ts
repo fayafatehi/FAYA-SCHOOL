@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
+import { nextReference } from "@/lib/seq"
 import { nameColumnsOf } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -16,6 +18,9 @@ import { studentFieldAccess } from "@/lib/student-fields"
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
+  // T2: somebody with classes:manage may fill the last seat over capacity,
+  // after the screen asked.
+  overCapacity: z.boolean().optional(),
   // T1: the Arabic name in parts — first and family required together with
   // the parts; fullNameAr is rebuilt from them.
   firstNameAr: z.string().trim().max(60).optional().or(z.literal("")),
@@ -171,21 +176,41 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     // empty them.
     if (body.status !== undefined) data.status = body.status
 
-    if (body.classRoomId !== undefined && body.classRoomId !== existing.currentClassRoomId) {
-      data.currentClassRoomId = body.classRoomId || null
-      if (body.classRoomId) {
-        const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
-        if (activeYear) {
-          await db.enrollment.upsert({
-            where: { studentId_academicYearId: { studentId: id, academicYearId: activeYear.id } },
-            create: { studentId: id, classRoomId: body.classRoomId, academicYearId: activeYear.id },
-            update: { classRoomId: body.classRoomId, status: "ACTIVE" },
-          })
-        }
+    // T2: the class placement goes through the ONE function — same rules as
+    // every other writer — inside one Serializable transaction with the
+    // student update, so the seat and the row move together.
+    let student
+    try {
+      student = await nextReference(async () => {
+        return db.$transaction(
+          async (tx) => {
+            if (body.classRoomId !== undefined && body.classRoomId !== existing.currentClassRoomId) {
+              if (body.classRoomId) {
+                const activeYear = await tx.academicYear.findFirst({ where: { isActive: true }, select: { id: true } })
+                if (!activeYear) throw new Error("NO_ACTIVE_YEAR")
+                await putChildInClass(tx, { studentId: id, classRoomId: body.classRoomId, academicYearId: activeYear.id, overCapacity: body.overCapacity })
+              } else {
+                await tx.student.update({ where: { id }, data: { currentClassRoomId: null } })
+                await tx.enrollment.updateMany({ where: { studentId: id, status: "ACTIVE" }, data: { status: "WITHDRAWN" } })
+              }
+            }
+            return tx.student.update({ where: { id }, data })
+          },
+          { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+        )
+      })
+    } catch (err) {
+      if (err instanceof ClassFullError) {
+        return fail("CLASS_FULL", "The class is full", 409, { capacity: err.info.capacity, taken: err.info.taken })
       }
+      if (err instanceof ClassNotAvailableError) {
+        return fail("VALIDATION_ERROR", err.reason === "OTHER_YEAR" ? "The class belongs to another school year" : err.reason === "INACTIVE" ? "The class is not active" : "Class not found", 422)
+      }
+      if (err instanceof Error && err.message === "NO_ACTIVE_YEAR") {
+        return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
+      }
+      throw err
     }
-
-    const student = await db.student.update({ where: { id }, data })
 
     await logAudit({
       userId: g.session.sub,

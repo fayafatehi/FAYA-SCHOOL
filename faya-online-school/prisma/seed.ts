@@ -350,7 +350,7 @@ async function main() {
     [10, "A", "أ"],
   ]
   const classes: { id: string; level: number; name: string; nameAr: string; section: string }[] = []
-  for (const [level, section, sectionAr] of classDefs) {
+  for (const [clsIndex, [level, section, sectionAr]] of classDefs.entries()) {
     const gl = gradeLevels.find((g) => g.level === level)!
     const cls = await db.classRoom.create({
       data: {
@@ -361,7 +361,10 @@ async function main() {
         name: `Grade ${level} - ${section}`,
         nameAr: `الصف ${level} - ${sectionAr}`,
         section,
-        capacity: 30,
+        // T2 demo: the FIRST class of the school is exactly full (5 seats, 5
+        // students land on it), so the admissions screen shows a grade with
+        // no free seat. Every other class has 30 seats.
+        capacity: clsIndex === 0 ? 5 : 30,
         homeroomTeacherId: teachers[(level + section.charCodeAt(0)) % teachers.length].id,
       },
     })
@@ -520,8 +523,12 @@ async function main() {
     ["Mona Zuhair", "منى زهير", "FEMALE"],
     ["Kareem Sabri", "كريم صبري", "MALE"],
     ["Dana Nasser", "دانا ناصر", "FEMALE"],
+    // T2 demo: two invented applicants on the waiting list.
+    ["Sami Qadri", "سامي قادري", "MALE"],
+    ["Lina Amin", "لينا أمين", "FEMALE"],
   ]
-  const appStatuses = ["NEW", "NEW", "UNDER_REVIEW", "UNDER_REVIEW", "INTERVIEW", "INTERVIEW", "APPROVED", "APPROVED", "REJECTED", "REJECTED", "ENROLLED", "ENROLLED"]
+  // T2 demo: two applications sit on the waiting list (قائمة الانتظار).
+  const appStatuses = ["NEW", "NEW", "UNDER_REVIEW", "UNDER_REVIEW", "INTERVIEW", "INTERVIEW", "APPROVED", "APPROVED", "REJECTED", "REJECTED", "ENROLLED", "ENROLLED", "WAITING", "WAITING"]
   const applicantStudents = students.filter((s) => s.status === "APPLICANT")
   let admCounter = 0
   for (let i = 0; i < applicants.length; i++) {
@@ -544,6 +551,8 @@ async function main() {
         parentEmail: i % 2 === 0 ? `parent${i + 1}@example.com` : null,
         notes: i % 3 === 0 ? "Sibling of current student" : null,
         status,
+        // T2 demo: the waiting rows carry waitingSince, in order.
+        waitingSince: status === "WAITING" ? daysAgo(3 + i) : null,
         reviewNotes: ["NEW", "NEW"].includes(status) ? null : pick(["Documents complete", "Interview scheduled", "Strong previous record", "Needs English placement test"]),
         reviewedById: ["NEW"].includes(status) ? null : userByEmail["academic@faya.school"].id,
         reviewedAt: ["NEW"].includes(status) ? null : daysAgo(5 + (i % 10)),

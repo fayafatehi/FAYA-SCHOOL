@@ -2,6 +2,7 @@ import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
+import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
 import { nameColumnsOf, searchNameFilter, searchNameOnly } from "@/lib/name-search"
 import { nextStudentNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
@@ -27,6 +28,9 @@ const createSchema = z.object({
   medicalNotes: z.string().trim().max(500).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "APPLICANT", "GRADUATED", "SUSPENDED", "WITHDRAWN"]).default("ACTIVE"),
   classRoomId: z.string().optional().or(z.literal("")),
+  // T2: somebody with classes:manage may fill the last seat over capacity,
+  // after the screen asked.
+  overCapacity: z.boolean().optional(),
   guardianName: z.string().trim().max(120).optional().or(z.literal("")),
   guardianPhone: z.string().trim().max(30).optional().or(z.literal("")),
 })
@@ -134,11 +138,17 @@ export async function POST(req: Request) {
       return fail("VALIDATION_ERROR", err instanceof Error ? err.message : "Invalid name", 422)
     }
 
-    const student = await nextReference(async () => {
-      // T1: the HIGHEST existing FAYA-STU-number plus one, as a number — a
-      // school's own number ahead of the count can no longer break it.
-      const studentNo = await nextStudentNo(db)
-      return db.student.create({
+    let student
+    try {
+      student = await nextReference(async () => {
+      // T2: the create AND the class placement happen in ONE Serializable
+      // transaction — two people taking the last seat can never both get it.
+      return db.$transaction(
+        async (tx) => {
+          // T1: the HIGHEST existing FAYA-STU-number plus one, as a number — a
+          // school's own number ahead of the count can no longer break it.
+          const studentNo = await nextStudentNo(tx)
+          const created = await tx.student.create({
         data: {
           schoolId: school.id,
           studentNo,
@@ -177,18 +187,33 @@ export async function POST(req: Request) {
               }
             : {}),
         },
-        include: { currentClass: true },
       })
+          // T2: the class placement through the ONE function — the class must
+          // exist, be active, belong to the year and have a free seat.
+          if (body.classRoomId) {
+            const year = await tx.academicYear.findFirst({ where: { isActive: true }, select: { id: true } })
+            if (!year) throw new Error("NO_ACTIVE_YEAR")
+            await putChildInClass(tx, { studentId: created.id, classRoomId: body.classRoomId, academicYearId: year.id, overCapacity: body.overCapacity })
+          }
+          return tx.student.findUniqueOrThrow({ where: { id: created.id }, include: { currentClass: true } })
+        },
+        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+      )
     })
-
-    if (body.classRoomId) {
-      const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
-      if (activeYear) {
-        await db.enrollment.create({
-          data: { studentId: student.id, classRoomId: body.classRoomId, academicYearId: activeYear.id },
-        })
+    } catch (err) {
+      if (err instanceof ClassFullError) {
+        return fail("CLASS_FULL", "The class is full", 409, { capacity: err.info.capacity, taken: err.info.taken })
       }
+      if (err instanceof ClassNotAvailableError) {
+        return fail("VALIDATION_ERROR", err.reason === "OTHER_YEAR" ? "The class belongs to another school year" : err.reason === "INACTIVE" ? "The class is not active" : "Class not found", 422)
+      }
+      if (err instanceof Error && err.message === "NO_ACTIVE_YEAR") {
+        return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
+      }
+      throw err
     }
+
+
 
     await logAudit({
       userId: g.session.sub,

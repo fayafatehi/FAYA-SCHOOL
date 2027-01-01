@@ -1,5 +1,8 @@
 // Admission application lifecycle state machine.
 // NEW -> UNDER_REVIEW -> INTERVIEW -> APPROVED | REJECTED; APPROVED -> ENROLLED (via enrollment conversion).
+// T2: UNDER_REVIEW, INTERVIEW and APPROVED may go to WAITING (قائمة الانتظار —
+// the grade has no free seat); WAITING goes to APPROVED or REJECTED when a
+// seat frees up. Staff may take somebody else first — nothing moves by itself.
 
 export const ADMISSION_STATUSES = [
   "NEW",
@@ -8,17 +11,19 @@ export const ADMISSION_STATUSES = [
   "APPROVED",
   "REJECTED",
   "ENROLLED",
+  "WAITING",
 ] as const
 
 export type AdmissionStatus = (typeof ADMISSION_STATUSES)[number]
 
 const TRANSITIONS: Record<AdmissionStatus, AdmissionStatus[]> = {
   NEW: ["UNDER_REVIEW", "REJECTED"],
-  UNDER_REVIEW: ["INTERVIEW", "APPROVED", "REJECTED"],
-  INTERVIEW: ["APPROVED", "REJECTED"],
-  APPROVED: ["ENROLLED", "REJECTED"],
+  UNDER_REVIEW: ["INTERVIEW", "APPROVED", "REJECTED", "WAITING"],
+  INTERVIEW: ["APPROVED", "REJECTED", "WAITING"],
+  APPROVED: ["ENROLLED", "REJECTED", "WAITING"],
   REJECTED: [],
   ENROLLED: [],
+  WAITING: ["APPROVED", "REJECTED"],
 }
 
 export function canTransition(from: AdmissionStatus, to: AdmissionStatus): boolean {

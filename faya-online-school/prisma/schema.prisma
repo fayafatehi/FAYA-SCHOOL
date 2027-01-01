@@ -649,6 +649,9 @@ model AdmissionApplication {
   applicationNo      String    @unique
   fullName           String
   fullNameAr         String?
+  // T2: the waiting list — when the grade has no free seat, the application
+  // waits (قائمة الانتظار); waitingSince orders it.
+  waitingSince DateTime?
   // T1: the Arabic name in parts (see Student) — carried over at enrolment.
   firstNameAr        String?
   fatherNameAr       String?

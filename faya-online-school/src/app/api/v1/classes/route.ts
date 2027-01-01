@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 
 const createSchema = z.object({
@@ -47,6 +47,17 @@ export async function POST(req: Request) {
 
     const gradeLevel = await db.gradeLevel.findUnique({ where: { id: body.gradeLevelId } })
     if (!gradeLevel) return ok(null, 422)
+
+    // T2: two classes with the same grade, section and year answer 409
+    // DUPLICATE. Classes that are already double in the data stay as they
+    // are — there is no unique index, the check happens here.
+    const duplicate = await db.classRoom.findFirst({
+      where: { academicYearId: activeYear.id, gradeLevelId: body.gradeLevelId, section: body.section },
+      select: { id: true },
+    })
+    if (duplicate) {
+      return fail("DUPLICATE", "A class with this grade, section and year already exists", 409)
+    }
 
     const cls = await db.classRoom.create({
       data: {

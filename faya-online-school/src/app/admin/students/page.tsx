@@ -30,6 +30,10 @@ export default async function StudentsPage() {
         update: hasPermission(session.perms, "students:update"),
         delete: hasPermission(session.perms, "students:delete"),
       }}
+      // T2: classes:manage may fill a full class over capacity, after the
+      // screen asks. staffHasPermission because session.perms also holds the
+      // PARENT role's permissions.
+      classesManage={staffHasPermission(session.roles, "classes:manage")}
     />
   )
 }

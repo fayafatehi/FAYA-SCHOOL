@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
+import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { applyReviews, evaluatePromotions, planRetention, type PromotionStudentInput } from "@/lib/promotion"
@@ -16,6 +17,8 @@ const promoteSchema = z.object({
   studentIds: z.array(z.string()).optional(),
   // Staff's own choice for students with no attendance to judge by.
   reviews: z.array(z.object({ studentId: z.string(), decision: z.enum(["PROMOTE", "HELD_BACK"]) })).default([]),
+  // T2: somebody with classes:manage may promote over capacity.
+  overCapacity: z.boolean().optional(),
 })
 
 /**
@@ -106,27 +109,48 @@ export async function POST(req: Request) {
       allTargetClasses
     )
 
-    if (body.dryRun) {
-      return ok({ dryRun: true, decisions, counts: summarize(decisions) })
-    }
-
     const promoted = decisions.filter((d) => d.decision === "PROMOTE")
     const heldBack = decisions.filter((d) => d.decision === "HELD_BACK")
+
+    // T2: the WHOLE plan is counted before anything moves — taken, coming
+    // and free per target class. When a class would end over capacity and
+    // overCapacity is not allowed, nothing is promoted.
+    const seatPlan: { toClassId: string; capacity: number; taken: number; coming: number; free: number }[] = []
+    let overFull: { classRoomId: string; capacity: number; taken: number; coming: number } | null = null
+    for (const cls of targetClasses) {
+      const comingHere = [...promoted, ...heldBack].filter((d) => d.toClassId === cls.id).length
+      const takenNow = await db.enrollment.count({ where: { classRoomId: cls.id, status: "ACTIVE" } })
+      const plan = { toClassId: cls.id, capacity: cls.capacity, taken: takenNow, coming: comingHere, free: Math.max(0, cls.capacity - takenNow - comingHere) }
+      seatPlan.push(plan)
+      if (takenNow + comingHere > cls.capacity) overFull = { classRoomId: cls.id, capacity: cls.capacity, taken: takenNow, coming: comingHere }
+    }
+    if (body.dryRun) {
+      return ok({ dryRun: true, decisions, counts: summarize(decisions), seatPlan })
+    }
+    if (overFull && !body.overCapacity) {
+      return fail("CLASS_FULL", "A target class would be over its capacity — nothing was promoted", 409, {
+        classRoomId: overFull.classRoomId,
+        capacity: overFull.capacity,
+        taken: overFull.taken,
+        coming: overFull.coming,
+      })
+    }
     let done = 0
     let retained = 0
+    try {
     for (const d of promoted) {
-      await db.$transaction(async (tx) => {
-        await tx.enrollment.updateMany({
-          where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
-          data: { status: "COMPLETED" },
-        })
-        await tx.enrollment.upsert({
-          where: { studentId_academicYearId: { studentId: d.studentId, academicYearId: targetYear.id } },
-          create: { studentId: d.studentId, classRoomId: d.toClassId!, academicYearId: targetYear.id },
-          update: { classRoomId: d.toClassId!, status: "ACTIVE" },
-        })
-        await tx.student.update({ where: { id: d.studentId }, data: { currentClassRoomId: d.toClassId } })
-      })
+      await db.$transaction(
+        async (tx) => {
+          await tx.enrollment.updateMany({
+            where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
+            data: { status: "COMPLETED" },
+          })
+          // T2: the placement through the ONE function (the seat was counted
+          // in the plan above; overCapacity is checked again here).
+          await putChildInClass(tx, { studentId: d.studentId, classRoomId: d.toClassId!, academicYearId: targetYear.id, overCapacity: body.overCapacity })
+        },
+        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+      )
       done++
     }
 
@@ -137,19 +161,26 @@ export async function POST(req: Request) {
     for (const d of heldBack) {
       const retentionClassId = d.toClassId
       if (!retentionClassId) continue
-      await db.$transaction(async (tx) => {
-        await tx.enrollment.updateMany({
-          where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
-          data: { status: "COMPLETED" },
-        })
-        await tx.enrollment.upsert({
-          where: { studentId_academicYearId: { studentId: d.studentId, academicYearId: targetYear.id } },
-          create: { studentId: d.studentId, classRoomId: retentionClassId, academicYearId: targetYear.id },
-          update: { classRoomId: retentionClassId, status: "ACTIVE" },
-        })
-        await tx.student.update({ where: { id: d.studentId }, data: { currentClassRoomId: retentionClassId } })
-      })
+      await db.$transaction(
+        async (tx) => {
+          await tx.enrollment.updateMany({
+            where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
+            data: { status: "COMPLETED" },
+          })
+          await putChildInClass(tx, { studentId: d.studentId, classRoomId: retentionClassId, academicYearId: targetYear.id, overCapacity: body.overCapacity })
+        },
+        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+      )
       retained++
+    }
+    } catch (err) {
+      if (err instanceof ClassFullError) {
+        return fail("CLASS_FULL", "A target class would be over its capacity — nothing else was promoted", 409, { capacity: err.info.capacity, taken: err.info.taken })
+      }
+      if (err instanceof ClassNotAvailableError) {
+        return fail("VALIDATION_ERROR", "A target class cannot take this enrolment", 422)
+      }
+      throw err
     }
 
     await logAudit({

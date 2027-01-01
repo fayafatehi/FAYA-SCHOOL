@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { FileInput, Search, Check, X, GraduationCap } from "lucide-react"
+import { FileInput, Search, Check, GraduationCap } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -64,6 +64,7 @@ const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" |
   APPROVED: "success",
   REJECTED: "destructive",
   ENROLLED: "default",
+  WAITING: "info",
 }
 
 const PIPELINE: AdmissionStatus[] = ["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "ENROLLED", "REJECTED"]
@@ -84,6 +85,10 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
+  // T2: free seats and the number waiting per grade, worked out by the server.
+  const [gradeSeats, setGradeSeats] = useState<{ gradeLevelId: string; name: string; nameAr: string; capacity: number; enrolled: number; approvedWaiting: number; free: number; waiting: number }[]>([])
+  const [overCapacityConfirmed, setOverCapacityConfirmed] = useState(false)
+  const [overCapacityApp, setOverCapacityApp] = useState<{ id: string; status: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
@@ -113,11 +118,12 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
       const params = new URLSearchParams({ page: String(page), pageSize: "12" })
       if (search) params.set("search", search)
       if (statusFilter !== "ALL") params.set("status", statusFilter)
-      const data = await apiRequest<{ meta: { total: number; pages: number }; counts: Record<string, number>; items: ApplicationRow[] }>(
+      const data = await apiRequest<{ meta: { total: number; pages: number }; counts: Record<string, number>; gradeSeats: typeof gradeSeats; items: ApplicationRow[] }>(
         `/api/v1/admissions?${params.toString()}`
       )
       setRows(data.items)
       setCounts(data.counts)
+      setGradeSeats(data.gradeSeats ?? [])
       setPages(data.meta.pages)
       setMeta(data.meta)
     } catch (err) {
@@ -145,12 +151,28 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
     try {
       await apiRequest(`/api/v1/admissions/${reviewApp.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: nextStatus, reviewNotes }),
+        body: JSON.stringify({ status: nextStatus, reviewNotes, overCapacity: overCapacityConfirmed || undefined }),
       })
       toast.success(t.common.saved)
       setReviewApp(null)
+      setOverCapacityConfirmed(false)
       load()
     } catch (err) {
+      // T2: the grade has no free seat — the screen offers the waiting list;
+      // with classes:manage the seat can be filled over capacity after a
+      // deliberate confirmation.
+      if (err instanceof ApiError && err.code === "GRADE_FULL") {
+        const details = (err.details ?? {}) as { canOverCapacity?: boolean }
+        if (details.canOverCapacity) {
+          setOverCapacityApp({ id: reviewApp.id, status: nextStatus })
+          setSaving(false)
+          return
+        }
+        toast.error(`${a.gradeFull} — ${a.moveToWaiting}`)
+        setNextStatus("WAITING")
+        setSaving(false)
+        return
+      }
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     } finally {
       setSaving(false)
@@ -249,6 +271,17 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
 
       <Card>
         <CardContent className="pt-6">
+          {/* T2: free seats and the number waiting per grade, worked out by
+              the server — nothing moves by itself. */}
+          {gradeSeats.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2 text-xs">
+              {gradeSeats.map((g) => (
+                <span key={g.gradeLevelId} className="rounded-md border bg-muted/30 px-2 py-1">
+                  {locale === "ar" ? g.nameAr : g.name}: {a.freeSeats} {g.free} · {a.waiting}: {g.waiting}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="text-muted-foreground absolute top-2.5 start-3 size-4" />
@@ -574,6 +607,26 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* T2: the grade has no free seat — a deliberate choice: put the
+          application on the waiting list, or (classes:manage) fill over
+          capacity. */}
+      <Dialog open={!!overCapacityApp} onOpenChange={(o) => !o && setOverCapacityApp(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{a.gradeFull}</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground text-sm">{a.overCapacityQuestion}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { const app = overCapacityApp; setOverCapacityApp(null); if (app) { void apiRequest(`/api/v1/admissions/${app.id}`, { method: "PATCH", body: JSON.stringify({ status: "WAITING" }) }).then(() => { toast.success(t.common.saved); load() }) } }}>
+              {a.putOnWaiting}
+            </Button>
+            <Button onClick={async () => { const app = overCapacityApp; setOverCapacityApp(null); if (app) { setOverCapacityConfirmed(true); await apiRequest(`/api/v1/admissions/${app.id}`, { method: "PATCH", body: JSON.stringify({ status: app.status, overCapacity: true }) }).then(() => { toast.success(t.common.saved); setOverCapacityConfirmed(false); load() }) } }}>
+              {a.fillAnyway}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
