@@ -7,6 +7,8 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { moreThanTwoDecimals } from "@/lib/finance-extras"
+import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
+import type { WalletConfig } from "@/lib/wallets"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
 
 const feeTypeSchema = z.object({
@@ -113,6 +115,7 @@ export async function GET(req: Request) {
           method: pm.method,
           paidAt: pm.paidAt,
           reference: pm.reference,
+          walletName: pm.walletName,
         })),
       })),
     })
@@ -258,11 +261,34 @@ export async function POST(req: Request) {
       .object({
         invoiceId: z.string(),
         amount: z.number().min(0.01),
-        method: z.enum(["CASH", "BANK_TRANSFER", "CARD", "ONLINE"]).default("CASH"),
+        method: z.enum(["CASH", "BANK_TRANSFER", "CARD", "ONLINE", "WALLET"]).default("CASH"),
         reference: z.string().trim().max(80).optional().or(z.literal("")),
+        // M2: which school wallet the money was sent to (method WALLET only).
+        walletId: z.string().trim().optional().or(z.literal("")),
+        // M2: one transfer often pays for two children — after the 409, staff
+        // may book the same reference again on purpose.
+        sameTransfer: z.boolean().optional(),
         note: z.string().trim().max(300).optional().or(z.literal("")),
       })
       .parse(await req.json())
+
+    // Money rule: an amount never carries more than two decimals.
+    if (moreThanTwoDecimals(body.amount)) {
+      return fail("VALIDATION_ERROR", "Amounts carry at most two decimals", 422)
+    }
+    // M2: a reference is required for WALLET and BANK_TRANSFER — staff too.
+    if ((body.method === "WALLET" || body.method === "BANK_TRANSFER") && (body.reference ?? "").length < 3) {
+      return fail("VALIDATION_ERROR", "A reference is required for wallet and bank-transfer payments", 422)
+    }
+
+    // M2: the wallet must exist and be active — the server decides, never the
+    // browser's word about the wallet.
+    let wallet: WalletConfig | null = null
+    if (body.method === "WALLET") {
+      const wallets = await getWallets()
+      wallet = usableWallet(wallets, body.walletId)
+      if (!wallet) return fail("VALIDATION_ERROR", "Choose an active wallet for a wallet payment", 422)
+    }
 
     // S5: a click counts once. The invoice is re-read INSIDE the transaction
     // and the change happens only if its paid amount and status are still the
@@ -271,8 +297,8 @@ export async function POST(req: Request) {
     // (as fee-structures/generate does) retries the whole transaction when the
     // receipt number collides, regenerating it from current data.
     type PaymentOutcome =
-      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string }
-      | { ok: false; code: string; message: string; status: number }
+      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string; sameTransferOf: string | null }
+      | { ok: false; code: string; message: string; status: number; details?: unknown }
     const result = await undoable(() => nextReference(async (): Promise<PaymentOutcome> => {
       return db.$transaction(async (tx): Promise<PaymentOutcome> => {
         const invoice = await tx.invoice.findUnique({ where: { id: body.invoiceId } })
@@ -287,6 +313,25 @@ export async function POST(req: Request) {
           return { ok: false, code: "OVER_PAYMENT", message: "Payment exceeds remaining balance", status: 422 }
         }
 
+        // M2: the same reference twice is refused — compared without spaces
+        // and in one letter case, within the same method and wallet. Staff
+        // may go on with sameTransfer (one transfer often pays for two
+        // children); the choice is logged after the transaction commits.
+        let sameTransferOf: string | null = null
+        if (body.reference) {
+          const candidates = await tx.payment.findMany({
+            where: { method: body.method, walletName: wallet ? wallet.name : null },
+            select: { receiptNo: true, reference: true },
+          })
+          const norm = normalizeReference(body.reference)
+          const dup = candidates.find((p) => normalizeReference(p.reference) === norm)
+          if (dup && !body.sameTransfer) {
+            // The reference itself never reaches the message or the log.
+            return { ok: false, code: "DUPLICATE_REFERENCE", message: "Another payment already carries this reference — book it again only when one transfer really pays for two children.", status: 409, details: { receiptNo: dup.receiptNo } }
+          }
+          if (dup) sameTransferOf = dup.receiptNo
+        }
+
         const receiptCount = await tx.payment.count()
         const receiptNo = `RCP-${new Date().getFullYear()}-${String(receiptCount + 1).padStart(4, "0")}`
         const newPaid = invoice.paid + body.amount
@@ -298,6 +343,9 @@ export async function POST(req: Request) {
             amount: body.amount,
             method: body.method,
             reference: body.reference || null,
+            // M2: the wallet's name exactly as it is today; the list can
+            // change later.
+            walletName: wallet?.name ?? null,
             receivedById: g.session.sub,
             note: body.note || null,
           },
@@ -314,11 +362,11 @@ export async function POST(req: Request) {
           // Thrown, not returned: the receipt created above must be undone.
           throw new RolledBack<PaymentOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 })
         }
-        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId }
+        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId, sameTransferOf }
       })
     }))
 
-    if (!result.ok) return fail(result.code, result.message, result.status)
+    if (!result.ok) return fail(result.code, result.message, result.status, result.details)
 
     // Non-fatal: emitWebhook contains its own errors (never breaks the response).
     await emitWebhook(result.schoolId, "payment.recorded", { receiptNo: result.receiptNo, amount: body.amount, invoiceId: body.invoiceId })
@@ -328,7 +376,7 @@ export async function POST(req: Request) {
       action: "PAYMENT_RECORD",
       entity: "Payment",
       entityId: result.id,
-      meta: { invoiceNo: result.invoiceNo, amount: body.amount, method: body.method, receiptNo: result.receiptNo },
+      meta: { invoiceNo: result.invoiceNo, amount: body.amount, method: body.method, receiptNo: result.receiptNo, walletName: wallet?.name ?? undefined, sameTransferOf: result.sameTransferOf ?? undefined },
       ip: getClientIp(req),
     })
 

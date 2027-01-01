@@ -17,6 +17,7 @@ import { type Dictionary } from "@/components/app/locale-provider"
 import { useLocale } from "@/components/app/locale-provider"
 import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate, formatMoney } from "@/lib/utils"
+import { buildIntentBody } from "@/lib/finance-forms"
 
 type InvoiceRow = {
   id: string
@@ -34,10 +35,17 @@ type IntentRow = {
   method: string
   status: string
   reference: string | null
+  walletName?: string | null
   createdAt: string
 }
+type WalletRow = {
+  id: string
+  name: string
+  nameAr: string
+  number: string
+}
 
-const METHODS = ["BANK_TRANSFER", "MANUAL", "CARD"] as const
+const METHODS = ["BANK_TRANSFER", "MANUAL", "CARD", "WALLET"] as const
 
 function statusBadge(status: string): "success" | "warning" | "info" | "destructive" | "secondary" {
   if (status === "COMPLETED") return "success"
@@ -53,6 +61,7 @@ export function PortalPayClient({
   invoices,
   intents,
   cardEnabled = false,
+  wallets = [],
 }: {
   dict: Dictionary
   locale: string
@@ -60,6 +69,8 @@ export function PortalPayClient({
   intents: IntentRow[]
   /** Fix task 3: the card option renders only with a real gateway connected. */
   cardEnabled?: boolean
+  /** M2: the school's active wallets — WALLET renders only when one exists. */
+  wallets?: WalletRow[]
 }) {
   const op = dict.onlinePay
   const router = useRouter()
@@ -67,15 +78,18 @@ export function PortalPayClient({
   const [method, setMethod] = useState<(typeof METHODS)[number]>("BANK_TRANSFER")
   const [amount, setAmount] = useState("")
   const [reference, setReference] = useState("")
+  const [walletId, setWalletId] = useState("")
   // CARD is hidden until a real gateway is connected; the intents API
-  // rejects card intents without one as well.
-  const methods = METHODS.filter((m) => m !== "CARD" || cardEnabled)
+  // rejects card intents without one as well. M2: WALLET appears only when
+  // the school listed an active wallet.
+  const methods = METHODS.filter((m) => (m !== "CARD" || cardEnabled) && (m !== "WALLET" || wallets.length > 0))
   const [busy, setBusy] = useState(false)
 
   const methodLabel = useMemo(
-    () => ({ BANK_TRANSFER: op.methodBankTransfer, MANUAL: op.methodManual, CARD: op.methodCard }),
+    () => ({ BANK_TRANSFER: op.methodBankTransfer, MANUAL: op.methodManual, CARD: op.methodCard, WALLET: op.methodWallet }),
     [op]
   )
+  const chosenWallet = wallets.find((w) => w.id === walletId)
 
   async function submitIntent() {
     if (!openInvoice) return
@@ -84,25 +98,23 @@ export function PortalPayClient({
       toast.error(dict.common.errorGeneric)
       return
     }
-    if (method === "BANK_TRANSFER" && reference.trim().length < 3) {
+    if ((method === "BANK_TRANSFER" || method === "WALLET") && reference.trim().length < 3) {
       toast.error(dict.common.errorGeneric)
       return
     }
     setBusy(true)
     try {
+      // One builder for the screen and the tests — a test sends exactly the
+      // body this form sends.
       await apiRequest("/api/v1/online-payments/intents", {
         method: "POST",
-        body: JSON.stringify({
-          invoiceId: openInvoice.id,
-          amount: value,
-          method,
-          ...(reference.trim() ? { reference: reference.trim() } : {}),
-        }),
+        body: JSON.stringify(buildIntentBody({ invoiceId: openInvoice.id, amount: value, method, reference, walletId })),
       })
       toast.success(op.intentCreated)
       setOpenInvoice(null)
       setAmount("")
       setReference("")
+      setWalletId("")
       router.refresh()
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : dict.common.errorGeneric)
@@ -155,6 +167,7 @@ export function PortalPayClient({
                       setMethod("BANK_TRANSFER")
                       setAmount(String(inv.remaining))
                       setReference("")
+                      setWalletId("")
                     }}
                   >
                     <CreditCard className="size-3.5" /> {op.payNow}
@@ -177,6 +190,7 @@ export function PortalPayClient({
                   <span className="font-mono text-xs" dir="ltr">{it.invoiceNo}</span>
                   <div className="text-muted-foreground text-xs">
                     {methodLabel[it.method as keyof typeof methodLabel] ?? it.method}
+                    {it.walletName ? ` · ${it.walletName}` : ""}
                     {it.reference ? ` · ${it.reference}` : ""} · {formatDate(it.createdAt, locale)}
                   </div>
                 </div>
@@ -203,7 +217,13 @@ export function PortalPayClient({
               </p>
               <div className="space-y-1.5">
                 <Label htmlFor="intent-method">{op.method}</Label>
-                <Select value={method} onValueChange={(v) => setMethod(v as (typeof METHODS)[number])}>
+                <Select
+                  value={method}
+                  onValueChange={(v) => {
+                    setMethod(v as (typeof METHODS)[number])
+                    setWalletId("")
+                  }}
+                >
                   <SelectTrigger id="intent-method">
                     <SelectValue />
                   </SelectTrigger>
@@ -216,6 +236,29 @@ export function PortalPayClient({
                   </SelectContent>
                 </Select>
               </div>
+              {/* M2: pick the school wallet and show the number to send to. */}
+              {method === "WALLET" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="intent-wallet">{op.methodWallet}</Label>
+                  <Select value={walletId} onValueChange={setWalletId}>
+                    <SelectTrigger id="intent-wallet">
+                      <SelectValue placeholder={dict.common.select} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {wallets.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          {locale === "ar" ? w.nameAr : w.name} ({w.number})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {chosenWallet && (
+                    <p className="text-muted-foreground text-xs">
+                      {op.sendTo}: <span className="font-mono" dir="ltr">{chosenWallet.number}</span>
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="intent-amount">{op.amount}</Label>
                 <Input
@@ -233,7 +276,7 @@ export function PortalPayClient({
                   id="intent-reference"
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
-                  placeholder={method === "BANK_TRANSFER" ? "TRF-2026-0001" : "—"}
+                  placeholder={method === "BANK_TRANSFER" || method === "WALLET" ? "TRF-2026-0001" : "—"}
                 />
               </div>
             </div>

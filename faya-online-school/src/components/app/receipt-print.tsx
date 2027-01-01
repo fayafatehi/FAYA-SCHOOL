@@ -20,16 +20,24 @@ export type ReceiptPrintData = {
   amount: number
   method: string
   reference?: string | null
+  /** M2: the wallet's name as it was on the day of the payment. */
+  walletName?: string | null
+  /** M2: the school's number in that wallet — the number money is sent to. */
+  walletNumber?: string | null
   invoiceNo: string
   studentName: string
   studentNameAr?: string | null
   studentNo?: string | null
 }
 
+// M2: every method has a printed name — MANUAL and ONLINE had none before.
 const METHOD_LABELS: Record<string, { en: string; ar: string }> = {
   CASH: { en: "Cash", ar: "نقداً" },
   BANK_TRANSFER: { en: "Bank transfer", ar: "حوالة بنكية" },
   CARD: { en: "Card", ar: "بطاقة" },
+  ONLINE: { en: "Online payment", ar: "دفع إلكتروني" },
+  MANUAL: { en: "Office payment", ar: "دفع في المكتب" },
+  WALLET: { en: "Mobile wallet", ar: "محفظة إلكترونية" },
 }
 
 export async function ReceiptPrint({
@@ -61,6 +69,8 @@ export async function ReceiptPrint({
     invoiceNo: rtl ? "رقم الفاتورة" : "Invoice No.",
     amount: dict.printDocs.verifyAmount,
     method: rtl ? "طريقة الدفع" : "Payment method",
+    wallet: rtl ? "المحفظة" : "Wallet",
+    walletSendTo: rtl ? "المحفظة (الرقم المُرسل إليه)" : "Wallet (number sent to)",
     reference: rtl ? "المرجع" : "Reference",
     print: dict.printDocs.print,
     verifiedByQr: dict.printDocs.verifiedByQr,
@@ -130,6 +140,15 @@ export async function ReceiptPrint({
               <span className="text-neutral-500">{t.method}: </span>
               <span className="font-semibold">{t.methodText}</span>
             </div>
+            {receipt.walletName ? (
+              <div>
+                <span className="text-neutral-500">{receipt.walletNumber ? t.walletSendTo : t.wallet}: </span>
+                <span className="font-semibold">
+                  {receipt.walletName}
+                  {receipt.walletNumber ? ` · ${receipt.walletNumber}` : ""}
+                </span>
+              </div>
+            ) : null}
             <div>
               <span className="text-neutral-500">{t.reference}: </span>
               <span className="font-semibold">{receipt.reference ?? "—"}</span>

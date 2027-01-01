@@ -167,6 +167,7 @@ export const ar: Dictionary = {
   'fees.method.CHEQUE': 'شيك',
   'fees.method.ONLINE': 'دفع إلكتروني',
   'fees.method.MANUAL': 'دفع في المكتب',
+  'fees.method.WALLET': 'محفظة إلكترونية',
 
   'absences.title': 'الغيابات',
   'absences.period': 'الفترة',

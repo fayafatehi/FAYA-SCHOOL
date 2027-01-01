@@ -166,6 +166,7 @@ export const en = {
   'fees.method.CHEQUE': 'Cheque',
   'fees.method.ONLINE': 'Online payment',
   'fees.method.MANUAL': 'Office payment',
+  'fees.method.WALLET': 'Mobile wallet',
 
   'absences.title': 'Absences',
   'absences.period': 'Period',

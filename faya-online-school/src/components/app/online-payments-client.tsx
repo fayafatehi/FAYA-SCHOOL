@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -31,6 +32,10 @@ interface IntentItem {
   method: string
   provider: string
   reference: string | null
+  /** M2: the wallet's name as it was on the day the request was sent. */
+  walletName?: string | null
+  /** M2: a booked payment already carries this reference — finance sees this before confirming. */
+  duplicateReference?: boolean
   status: string
   receiptNo: string | null
   paymentId: string | null
@@ -75,7 +80,10 @@ export function OnlinePaymentsClient({ canManage }: { canManage: boolean }) {
         </TabsContent>
 
         <TabsContent value="gateway">
-          <GatewayTab />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <GatewayTab />
+            <WalletsTab canManage={canManage} />
+          </div>
         </TabsContent>
       </Tabs>
     </div>
@@ -133,7 +141,7 @@ function IntentsTab({ canManage }: { canManage: boolean }) {
             : op.statusCancelled
 
   const methodLabel = (m: string) =>
-    m === "BANK_TRANSFER" ? op.methodBankTransfer : m === "CARD" ? op.methodCard : op.methodManual
+    m === "BANK_TRANSFER" ? op.methodBankTransfer : m === "CARD" ? op.methodCard : m === "WALLET" ? op.methodWallet : op.methodManual
 
   const doConfirm = async () => {
     if (!confirming) return
@@ -211,12 +219,27 @@ function IntentsTab({ canManage }: { canManage: boolean }) {
               {
                 key: "method",
                 header: op.method,
-                render: (r) => <Badge variant="secondary">{methodLabel(r.method)}</Badge>,
+                render: (r) => (
+                  <Badge variant="secondary">
+                    {methodLabel(r.method)}
+                    {r.walletName ? ` · ${r.walletName}` : ""}
+                  </Badge>
+                ),
               },
               {
                 key: "reference",
                 header: op.reference,
-                render: (r) => <span className="font-mono text-xs" dir="ltr">{r.reference ?? "—"}</span>,
+                render: (r) => (
+                  <span className="flex flex-wrap items-center gap-1">
+                    <span className="font-mono text-xs" dir="ltr">{r.reference ?? "—"}</span>
+                    {/* M2: a booked payment already carries this reference. */}
+                    {r.duplicateReference && (
+                      <Badge variant="warning" title={op.duplicateReferenceHint}>
+                        ⚠ {op.duplicateReference}
+                      </Badge>
+                    )}
+                  </span>
+                ),
               },
               {
                 key: "status",
@@ -275,6 +298,15 @@ function IntentsTab({ canManage }: { canManage: boolean }) {
                   <span className="text-muted-foreground">{op.reference}</span>
                   <span className="font-mono" dir="ltr">{confirming.reference ?? "—"}</span>
                 </div>
+                {confirming.walletName && (
+                  <div className="flex justify-between py-0.5">
+                    <span className="text-muted-foreground">{op.methodWallet}</span>
+                    <span>{confirming.walletName}</span>
+                  </div>
+                )}
+                {confirming.duplicateReference && (
+                  <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">⚠ {op.duplicateReferenceHint}</p>
+                )}
               </div>
             </div>
           )}
@@ -391,6 +423,127 @@ function GatewayTab() {
           <p className="text-muted-foreground text-xs">{op.gatewayHint}</p>
           <p className="text-muted-foreground text-xs">{op.maskedHint}</p>
         </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// School wallets (M2) — the list families pay to, beside the bank details.
+// ---------------------------------------------------------------------------
+
+interface WalletRow {
+  id: string
+  name: string
+  nameAr: string
+  number: string
+  active: boolean
+}
+
+function WalletsTab({ canManage }: { canManage: boolean }) {
+  const t = useT()
+  const { locale } = useLocale()
+  const op = t.onlinePay
+  const confirm = useConfirm()
+  const [rows, setRows] = useState<WalletRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    apiRequest<WalletRow[]>("/api/v1/online-payments/wallets")
+      .then((list) => setRows(list.map((w) => ({ ...w }))))
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const update = (idx: number, patch: Partial<WalletRow>) => {
+    setRows(rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
+  }
+
+  const addRow = () => {
+    setRows([...rows, { id: crypto.randomUUID(), name: "", nameAr: "", number: "", active: true }])
+  }
+
+  const removeRow = (idx: number) => {
+    confirm.confirm({
+      title: op.removeWallet,
+      description: rows[idx].name || op.walletNumber,
+      onConfirm: async () => {
+        setRows(rows.filter((_, i) => i !== idx))
+      },
+    })
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const saved = await apiRequest<WalletRow[]>("/api/v1/online-payments/wallets", {
+        method: "PUT",
+        body: JSON.stringify({
+          wallets: rows.filter((r) => r.name.trim() && r.number.trim()),
+        }),
+      })
+      setRows(saved.map((w) => ({ ...w })))
+      toast.success(t.common.saved)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card data-testid="online-payments-wallets">
+      <CardContent className="px-4 py-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-medium">{op.walletsTitle}</h3>
+            <p className="text-muted-foreground text-xs">{op.walletsHint}</p>
+          </div>
+          {canManage && (
+            <Button type="button" variant="outline" size="sm" onClick={addRow}>
+              + {op.addWallet}
+            </Button>
+          )}
+        </div>
+        {loading ? (
+          <p className="text-muted-foreground text-sm">…</p>
+        ) : rows.length === 0 ? (
+          <p className="text-muted-foreground text-sm">{op.noWallets}</p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((w, idx) => (
+              <div key={w.id} className="grid gap-2 rounded-md border p-2">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input placeholder={op.walletName} value={w.name} onChange={(e) => update(idx, { name: e.target.value })} />
+                  <Input placeholder={op.walletNameAr} value={w.nameAr} onChange={(e) => update(idx, { nameAr: e.target.value })} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input dir="ltr" className="w-44" placeholder={op.walletNumber} value={w.number} onChange={(e) => update(idx, { number: e.target.value })} />
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <Checkbox checked={w.active} onCheckedChange={(v) => update(idx, { active: v === true })} />
+                    {op.walletActive}
+                  </label>
+                  {canManage && (
+                    <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => removeRow(idx)}>
+                      <XCircle className="size-3.5" /> {t.common.delete}
+                    </Button>
+                  )}
+                </div>
+                {!w.active && (
+                  <p className="text-muted-foreground text-xs">
+                    {locale === "ar" ? "محفظة موقوفة — لا تقبل دفنًا جديدة." : "Inactive wallet — takes no new payments."}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {canManage && rows.length > 0 && (
+          <div className="mt-3">
+            <Button type="button" onClick={save} disabled={saving}>{op.saveWallets}</Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

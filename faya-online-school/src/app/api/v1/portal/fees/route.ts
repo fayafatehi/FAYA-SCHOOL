@@ -42,7 +42,7 @@ export async function GET(req: Request) {
         where: { invoice: { studentId: child.studentId } },
         orderBy: { paidAt: "desc" },
         take: 50,
-        select: { id: true, receiptNo: true, amount: true, method: true, reference: true, paidAt: true },
+        select: { id: true, receiptNo: true, amount: true, method: true, reference: true, walletName: true, paidAt: true },
       }),
     ])
 
@@ -64,6 +64,7 @@ export async function GET(req: Request) {
         amount: p.amount,
         method: p.method,
         reference: p.reference,
+        walletName: p.walletName,
         createdAt: p.paidAt,
       })),
     })

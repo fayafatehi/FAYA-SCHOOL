@@ -110,6 +110,8 @@ describe('invoiceStatusKey / paymentMethodKey (localized labels)', () => {
     expect(paymentMethodKey('CARD')).toBe('fees.method.CARD');
     expect(paymentMethodKey('MANUAL')).toBe('fees.method.MANUAL');
     expect(paymentMethodKey('CHEQUE')).toBe('fees.method.CHEQUE');
+    // M2: the parent app shows a wallet payment with its own label.
+    expect(paymentMethodKey('WALLET')).toBe('fees.method.WALLET');
   });
 
   it('returns null for unknown methods', () => {

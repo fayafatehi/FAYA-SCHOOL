@@ -115,6 +115,7 @@ Config:   Setting (school-scoped key/value JSON)
 
 ### Finance
 - `Invoice`: sequential `invoiceNo (INV-YYYY-NNNN)`, `subtotal, discount, total, paid`, `status (DRAFT|ISSUED|PARTIALLY_PAID|PAID|OVERDUE|CANCELLED)`. M1: `academicYearId?` (→ AcademicYear, onDelete SetNull, indexed) — the school year the invoice bills; fee generation always writes it, a hand-written invoice may. Empty on old invoices: such an invoice counts for the year its issueDate falls in, the last day included.
+- `Payment`: M2 adds `walletName?` — the school wallet's name exactly as it was on the day of the payment (the wallet list lives in the Setting row `finance.wallets` as JSON with a stable id per wallet and ships empty). `PaymentIntent` carries the same column; confirming a request copies it onto the payment. Old rows keep it empty (no payment before M2 was made by wallet).
 - `InvoiceItem(feeTypeId?, description, quantity, unitAmount, amount)`; `total = Σitems − discount` (validated in the create handler).
 - `Payment(receiptNo @unique RCP-YYYY-NNNN, amount, method, paidAt, receivedById)` — amount may not exceed `total − paid`; status derives `PARTIALLY_PAID/PAID`.
 - `Expense(category, amount, spentAt, approvedById)`; `Scholarship(type PERCENT|FIXED, value)`.

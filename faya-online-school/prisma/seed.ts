@@ -1749,6 +1749,20 @@ async function main() {
     update: {},
   })
 
+  // M2: two INVENTED demo wallets (no real brands in the repo). A real school
+  // replaces this list on the online payments screen; the ids stay stable.
+  await db.setting.upsert({
+    where: { key: "finance.wallets" },
+    create: {
+      key: "finance.wallets",
+      value: JSON.stringify([
+        { id: "wallet-demo-jaibi", name: "Jaibi Wallet", nameAr: "محفظة جيبي", number: "777000111", active: true },
+        { id: "wallet-demo-sada", name: "Sada Pay", nameAr: "سداد باي", number: "738000222", active: true },
+      ]),
+    },
+    update: {},
+  })
+
   const openInvoice = await db.invoice.findFirst({ where: { status: { notIn: ["PAID", "CANCELLED"] } }, orderBy: { dueDate: "asc" } })
   if (openInvoice) {
     const paidAgg = await db.payment.aggregate({ where: { invoiceId: openInvoice.id }, _sum: { amount: true } })

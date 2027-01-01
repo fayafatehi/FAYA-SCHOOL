@@ -2,6 +2,20 @@
 
 ## [Unreleased] — Fix list
 
+- **M2 — payment by wallet (branch `feat/m2-wallets`, on `fix/m1-billing-year`, 2027-01-01):**
+  the school keeps its own wallet list beside the bank details (Setting row
+  `finance.wallets`, ships empty, stable ids, SCHEMA CHANGE: Payment.walletName +
+  PaymentIntent.walletName); WALLET joins POST finance and the payment intents with the
+  wallet's name stored as it was on that day and copied onto the payment at
+  confirmation; unknown or inactive wallets answer 422; a reference is required for
+  WALLET and BANK_TRANSFER (staff too); the same reference twice answers 409
+  DUPLICATE_REFERENCE with the earlier receipt number and staff may book it again with
+  `sameTransfer` (logged) — a family's request is accepted quietly and finance sees the
+  duplicate warning beside it; every method has a printed name on the receipt now
+  (MANUAL and ONLINE had none) and the wallet shows with the school's number on the
+  receipt, the lists, the statement, the family's pages and the pay page; the parent
+  app learns the WALLET method label.
+
 - **M1 — nobody is billed twice (branch `fix/m1-billing-year`, 2027-01-01):**
   invoices remember their school year (`academicYearId`, SCHEMA CHANGE with a
   backfill for old generated invoices); fee generation's already-billed read

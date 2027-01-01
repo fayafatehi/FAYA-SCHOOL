@@ -1169,6 +1169,9 @@ model Payment {
   amount       Float
   method       String   @default("CASH")
   reference    String?
+  // M2: the wallet's name exactly as it was on the day of the payment (the
+  // school's wallet list can change later); null for non-wallet methods.
+  walletName   String?
   paidAt       DateTime @default(now())
   receivedById String?
   note         String?
@@ -1330,9 +1333,11 @@ model PaymentIntent {
   schoolId       String
   invoiceId      String
   amount         Float
-  method         String    // MANUAL | BANK_TRANSFER | CARD
+  method         String    // MANUAL | BANK_TRANSFER | CARD | WALLET
   provider       String    @default("MANUAL") // MANUAL | HTTP
   reference      String?
+  // M2: the wallet's name exactly as it was on the day of the request.
+  walletName     String?
   status         String    @default("PENDING") // PENDING | AWAITING_CONFIRMATION | COMPLETED | FAILED | CANCELLED
   gatewayPayload String?   // JSON
   createdById    String?

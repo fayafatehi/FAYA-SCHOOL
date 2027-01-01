@@ -9,6 +9,7 @@ import { getFreshSession } from "@/lib/auth/fresh-session"
 import { staffHasPermission } from "@/lib/student-access"
 import { getLocale } from "@/lib/i18n"
 import { docCode } from "@/lib/verify"
+import { getWallets } from "@/lib/wallets"
 import { ReceiptPrint } from "@/components/app/receipt-print"
 
 export default async function ReceiptPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,7 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
       amount: true,
       method: true,
       reference: true,
+      walletName: true,
       paidAt: true,
       invoice: {
         select: {
@@ -36,6 +38,8 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
   if (!payment) notFound()
 
   const locale = await getLocale()
+  // M2: a wallet payment prints the school's number in that wallet.
+  const walletNumber = payment.walletName ? ((await getWallets()).find((w) => w.name === payment.walletName)?.number ?? null) : null
 
   return (
     <ReceiptPrint
@@ -45,6 +49,8 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
         amount: payment.amount,
         method: payment.method,
         reference: payment.reference,
+        walletName: payment.walletName,
+        walletNumber,
         invoiceNo: payment.invoice.invoiceNo,
         studentName:
           locale === "ar" ? (payment.invoice.student.fullNameAr ?? payment.invoice.student.fullName) : payment.invoice.student.fullName,

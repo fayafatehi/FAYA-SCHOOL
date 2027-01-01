@@ -17,10 +17,10 @@ import { DataTable } from "@/components/app/data-table"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { useConfirm } from "@/components/app/confirm"
-import { apiRequest } from "@/components/app/api-client"
+import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
 import { maxRefundable } from "@/lib/finance-extras"
-import { buildInvoiceBody } from "@/lib/finance-forms"
+import { buildInvoiceBody, buildPaymentBody } from "@/lib/finance-forms"
 
 interface FeeTypeRow {
   id: string
@@ -79,6 +79,13 @@ interface GradeLevelOption {
   id: string
   name: string
   nameAr: string
+}
+interface WalletOption {
+  id: string
+  name: string
+  nameAr: string
+  number: string
+  active: boolean
 }
 interface StructureRow {
   id: string
@@ -143,12 +150,15 @@ export function FinanceClient({
   students,
   academicYears,
   gradeLevels,
+  wallets,
   canManage,
   canApprove,
 }: {
   students: StudentOption[]
   academicYears: AcademicYearOption[]
   gradeLevels: GradeLevelOption[]
+  /** M2: the school's wallet list (may be empty) for the pay dialog. */
+  wallets: WalletOption[]
   canManage: boolean
   // S5: finance:approve — sees the waiting-for-approval list and its buttons.
   canApprove: boolean
@@ -174,8 +184,8 @@ export function FinanceClient({
   const [invoiceDialog, setInvoiceDialog] = useState(false)
   const [invForm, setInvForm] = useState({ studentId: "", dueDate: "", discount: 0, discountReason: "", academicYearId: "", items: [{ description: "", quantity: 1, unitAmount: 0, feeTypeId: "" }] })
   const [payDialog, setPayDialog] = useState<InvoiceRow | null>(null)
-  const [payForm, setPayForm] = useState({ amount: 0, method: "CASH", reference: "" })
-  const [receipt, setReceipt] = useState<{ receiptNo: string; invoice: InvoiceRow; amount: number; method: string; paidAt: string } | null>(null)
+  const [payForm, setPayForm] = useState({ amount: 0, method: "CASH", reference: "", walletId: "" })
+  const [receipt, setReceipt] = useState<{ receiptNo: string; invoice: InvoiceRow; amount: number; method: string; walletName?: string; paidAt: string } | null>(null)
   const [expenseDialog, setExpenseDialog] = useState(false)
   const [expenseForm, setExpenseForm] = useState({ category: "UTILITIES", description: "", amount: 0, spentAt: "" })
   const [saving, setSaving] = useState(false)
@@ -329,27 +339,73 @@ export function FinanceClient({
     })
   }
 
+  // M2: the book-again choice after a duplicate reference — one transfer that
+  // really pays for two children.
+  async function sendPayment(body: ReturnType<typeof buildPaymentBody>) {
+    return apiRequest<{ receiptNo: string }>("/api/v1/finance", { method: "POST", body: JSON.stringify(body) })
+  }
+
   async function recordPayment(e: React.FormEvent) {
     e.preventDefault()
     if (!payDialog) return
+    // M2: a reference is required for wallet and bank-transfer payments.
+    if ((payForm.method === "WALLET" || payForm.method === "BANK_TRANSFER") && payForm.reference.trim().length < 3) {
+      toast.error(f.referenceRequired)
+      return
+    }
     setSaving(true)
     try {
-      const res = await apiRequest<{ receiptNo: string }>("/api/v1/finance", {
-        method: "POST",
-        body: JSON.stringify({ invoiceId: payDialog.id, amount: Number(payForm.amount), method: payForm.method, reference: payForm.reference }),
-      })
+      const body = buildPaymentBody({ invoiceId: payDialog.id, amount: payForm.amount, method: payForm.method, reference: payForm.reference, walletId: payForm.walletId })
+      const res = await sendPayment(body)
       toast.success(f.paymentRecorded)
       const paidInv = { ...payDialog, paid: payDialog.paid + Number(payForm.amount), balance: payDialog.balance - Number(payForm.amount) }
+      const walletName = payForm.method === "WALLET" ? wallets.find((w) => w.id === payForm.walletId)?.name : undefined
       setReceipt({
         receiptNo: res.receiptNo,
         invoice: paidInv,
         amount: Number(payForm.amount),
         method: payForm.method,
+        walletName,
         paidAt: new Date().toISOString(),
       })
       setPayDialog(null)
       loadAll()
     } catch (err) {
+      // M2: the same reference twice — offer the deliberate book-again choice
+      // (one transfer often pays for two children). The server tells which
+      // receipt already carries it.
+      if (err instanceof ApiError && err.code === "DUPLICATE_REFERENCE") {
+        const receiptNo = (err.details as { receiptNo?: string } | undefined)?.receiptNo
+        setSaving(false)
+        confirm({
+          title: f.duplicateReference,
+          description: receiptNo ? `${f.alreadyOnReceipt}: ${receiptNo}` : t.onlinePay.duplicateReferenceHint,
+          confirmLabel: f.bookAnyway,
+          onConfirm: async () => {
+            setSaving(true)
+            try {
+              const res = await sendPayment(buildPaymentBody({ invoiceId: payDialog.id, amount: payForm.amount, method: payForm.method, reference: payForm.reference, walletId: payForm.walletId, sameTransfer: true }))
+              toast.success(f.paymentRecorded)
+              const walletName = payForm.method === "WALLET" ? wallets.find((w) => w.id === payForm.walletId)?.name : undefined
+              setReceipt({
+                receiptNo: res.receiptNo,
+                invoice: { ...payDialog, paid: payDialog.paid + Number(payForm.amount), balance: payDialog.balance - Number(payForm.amount) },
+                amount: Number(payForm.amount),
+                method: payForm.method,
+                walletName,
+                paidAt: new Date().toISOString(),
+              })
+              setPayDialog(null)
+              loadAll()
+            } catch (e2) {
+              toast.error(e2 instanceof Error ? e2.message : t.common.errorGeneric)
+            } finally {
+              setSaving(false)
+            }
+          },
+        })
+        return
+      }
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     } finally {
       setSaving(false)
@@ -581,6 +637,7 @@ export function FinanceClient({
     BANK_TRANSFER: f.bankTransfer,
     CARD: f.card,
     ONLINE: f.online,
+    WALLET: f.wallet,
   }
   const FREQ_LABELS: Record<string, string> = {
     ONE_TIME: f.oneTime,
@@ -740,7 +797,7 @@ export function FinanceClient({
                             variant="outline"
                             onClick={() => {
                               setPayDialog(r)
-                              setPayForm({ amount: r.balance, method: "CASH", reference: "" })
+                              setPayForm({ amount: r.balance, method: "CASH", reference: "", walletId: "" })
                             }}
                           >
                             <Wallet className="size-3.5" /> {f.recordPayment}
@@ -1333,7 +1390,7 @@ export function FinanceClient({
               </div>
               <div className="space-y-1.5">
                 <Label>{f.paymentMethod}</Label>
-                <Select value={payForm.method} onValueChange={(v) => setPayForm({ ...payForm, method: v })}>
+                <Select value={payForm.method} onValueChange={(v) => setPayForm({ ...payForm, method: v, walletId: "" })}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -1342,13 +1399,36 @@ export function FinanceClient({
                     <SelectItem value="BANK_TRANSFER">{f.bankTransfer}</SelectItem>
                     <SelectItem value="CARD">{f.card}</SelectItem>
                     <SelectItem value="ONLINE">{f.online}</SelectItem>
+                    {/* M2: wallet payments, from the school's own list. */}
+                    <SelectItem value="WALLET">{f.wallet}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
+            {/* M2: which school wallet the family sent the money to. */}
+            {payForm.method === "WALLET" && (
+              <div className="space-y-1.5">
+                <Label>{f.wallet}</Label>
+                <Select value={payForm.walletId} onValueChange={(v) => setPayForm({ ...payForm, walletId: v })}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t.common.select} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {wallets.filter((w) => w.active).map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {locale === "ar" ? w.nameAr : w.name} ({w.number})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label>
-                {f.receiptNo} <span className="text-muted-foreground">({t.common.optional})</span>
+                {f.receiptNo}
+                {payForm.method !== "WALLET" && payForm.method !== "BANK_TRANSFER" && (
+                  <span className="text-muted-foreground"> ({t.common.optional})</span>
+                )}
               </Label>
               <Input dir="ltr" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} />
             </div>
@@ -1446,6 +1526,12 @@ export function FinanceClient({
                   <span className="text-muted-foreground">{f.paymentMethod}</span>
                   <span>{METHOD_LABELS[receipt.method] ?? receipt.method}</span>
                 </div>
+                {receipt.walletName && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">{f.wallet}</span>
+                    <span>{receipt.walletName}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{t.common.date}</span>
                   <span>{formatDateTime(receipt.paidAt, locale)}</span>

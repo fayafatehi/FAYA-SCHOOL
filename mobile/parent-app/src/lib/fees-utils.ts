@@ -42,7 +42,7 @@ export function invoiceStatusKey(status: string | null | undefined): Translation
   return STATUS_KEYS[key] ?? null;
 }
 
-/** Payment methods observed across the backend (seed uses CASH/BANK_TRANSFER/CARD; receipts may be MANUAL). */
+/** Payment methods observed across the backend (seed uses CASH/BANK_TRANSFER/CARD; receipts may be MANUAL; M2 adds WALLET). */
 const METHOD_KEYS: Record<string, TranslationKey> = {
   CASH: 'fees.method.CASH',
   BANK_TRANSFER: 'fees.method.BANK_TRANSFER',
@@ -50,6 +50,7 @@ const METHOD_KEYS: Record<string, TranslationKey> = {
   CHEQUE: 'fees.method.CHEQUE',
   ONLINE: 'fees.method.ONLINE',
   MANUAL: 'fees.method.MANUAL',
+  WALLET: 'fees.method.WALLET',
 };
 
 /** Localized label key for a payment method; null falls back to the raw code. */

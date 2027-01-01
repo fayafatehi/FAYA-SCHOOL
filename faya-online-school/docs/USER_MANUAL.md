@@ -427,7 +427,13 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   next year's fees can go out early without blocking this year's.
 - **Payments (المدفوعات):** record a payment against an invoice with amount, method, and
   date. The system rejects any payment larger than the remaining outstanding balance, and
-  rejects duplicate submissions.
+  rejects duplicate submissions. A **mobile wallet (محفظة إلكترونية)** payment picks the
+  school wallet the money was sent to; the school lists its wallets on the online
+  payments screen beside the bank details (name in English and Arabic, the school's
+  number in that wallet, active or not). A reference is required for wallet and
+  bank-transfer payments. If the same reference is entered twice, the second save is
+  refused with the earlier receipt number — one transfer that really pays for two
+  children can be booked again on purpose after confirming.
 - **Receipts (الإيصالات):** after a payment is saved, a printable receipt is generated with
   the school name, receipt number, student, amount, and date.
 - Roles: Accountant and School Administrator manage finance; Principals view reports;

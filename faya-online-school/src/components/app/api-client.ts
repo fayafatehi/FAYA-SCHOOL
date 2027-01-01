@@ -4,9 +4,12 @@ import { useCallback, useState } from "react"
 
 export class ApiError extends Error {
   code: string
-  constructor(code: string, message: string) {
+  /** M2: the server can attach safe details (e.g. a receipt number). */
+  details?: unknown
+  constructor(code: string, message: string, details?: unknown) {
     super(message)
     this.code = code
+    this.details = details
   }
 }
 
@@ -15,7 +18,7 @@ export async function apiRequest<T = unknown>(url: string, init?: RequestInit): 
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   })
-  let body: { ok?: boolean; data?: T; error?: { code: string; message: string } } | null = null
+  let body: { ok?: boolean; data?: T; error?: { code: string; message: string; details?: unknown } } | null = null
   try {
     body = await res.json()
   } catch {
@@ -33,7 +36,7 @@ export async function apiRequest<T = unknown>(url: string, init?: RequestInit): 
     if (body?.error?.code === "BUSY" && document.documentElement.lang === "ar") {
       throw new ApiError("BUSY", "النظام مشغول الآن. تأكد هل حُفظ التغيير، ثم حاول مرة أخرى.")
     }
-    throw new ApiError(body?.error?.code ?? "ERROR", body?.error?.message ?? "Request failed")
+    throw new ApiError(body?.error?.code ?? "ERROR", body?.error?.message ?? "Request failed", body?.error?.details)
   }
   return body.data as T
 }

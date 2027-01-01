@@ -80,6 +80,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             amount: fresh.amount,
             method: fresh.method,
             reference: fresh.reference,
+            // M2: the request's wallet name as it was on the day it was sent.
+            walletName: fresh.walletName,
             receivedById: g.session.sub,
           },
         })

@@ -4,6 +4,7 @@ import { getDictionary, getLocale } from "@/lib/i18n"
 import { db } from "@/lib/prisma"
 import { getStudentScope, getParentChildren } from "@/lib/portal"
 import { isRealGatewayConnected } from "@/lib/finance-extras"
+import { getWallets } from "@/lib/wallets"
 import { PortalPayClient } from "@/components/app/portal-pay-client"
 
 // Phase 8: portal online payments — submit payment intents for unpaid
@@ -88,6 +89,7 @@ export default async function PortalPayPage() {
     method: it.method,
     status: it.status,
     reference: it.reference,
+    walletName: it.walletName,
     createdAt: it.createdAt.toISOString(),
   }))
 
@@ -104,5 +106,10 @@ export default async function PortalPayPage() {
   }
   const cardEnabled = isRealGatewayConnected(gatewayCfg)
 
-  return <PortalPayClient dict={t} locale={locale} invoices={invoiceRows} intents={intentRows} cardEnabled={cardEnabled} />
+  // M2: the school's ACTIVE wallets — the family picks one and sees the
+  // school's number to send to. Inactive or unknown wallets are refused by
+  // the intents API.
+  const wallets = (await getWallets()).filter((w) => w.active)
+
+  return <PortalPayClient dict={t} locale={locale} invoices={invoiceRows} intents={intentRows} cardEnabled={cardEnabled} wallets={wallets} />
 }

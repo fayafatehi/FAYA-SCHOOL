@@ -10,6 +10,8 @@ import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } fr
 import { logAudit, getClientIp } from "@/lib/audit"
 import { studentAccess } from "@/lib/student-access"
 import { isRealGatewayConnected } from "@/lib/finance-extras"
+import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
+import type { WalletConfig } from "@/lib/wallets"
 import type { SessionPayload } from "@/lib/auth/session"
 
 const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
@@ -22,11 +24,17 @@ const createSchema = z
   .object({
     invoiceId: z.string().min(1),
     amount: z.number().positive(),
-    method: z.enum(["MANUAL", "BANK_TRANSFER", "CARD"]),
+    method: z.enum(["MANUAL", "BANK_TRANSFER", "CARD", "WALLET"]),
     reference: z.string().trim().min(3).max(60).optional().or(z.literal("")),
+    // M2: which school wallet the money was sent to (method WALLET only).
+    walletId: z.string().trim().optional().or(z.literal("")),
   })
   .refine((b) => b.method !== "BANK_TRANSFER" || (b.reference ?? "").length >= 3, {
     message: "Reference is required for bank transfers",
+    path: ["reference"],
+  })
+  .refine((b) => b.method !== "WALLET" || (b.reference ?? "").length >= 3, {
+    message: "Reference is required for wallet transfers",
     path: ["reference"],
   })
 
@@ -89,7 +97,7 @@ export async function GET(req: Request) {
       invoice: studentIds ? { studentId: { in: studentIds } } : undefined,
     }
 
-    const [total, rows] = await Promise.all([
+    const [total, rows, paymentKeys] = await Promise.all([
       db.paymentIntent.count({ where }),
       db.paymentIntent.findMany({
         where,
@@ -105,7 +113,13 @@ export async function GET(req: Request) {
           },
         },
       }),
+      // M2: the keys of every booked payment (method + wallet + normalized
+      // reference) — an intent whose key is in there gets the duplicate
+      // warning finance sees beside it before confirming. The family heard
+      // nothing when they sent it; the check is for the finance office.
+      db.payment.findMany({ where: { reference: { not: null } }, select: { method: true, walletName: true, reference: true } }),
     ])
+    const booked = new Set(paymentKeys.map((p) => `${p.method}|${p.walletName ?? ""}|${normalizeReference(p.reference)}`))
 
     return ok({
       meta: listMeta(total, p),
@@ -133,6 +147,8 @@ export async function GET(req: Request) {
           method: it.method,
           provider: it.provider,
           reference: it.reference,
+          walletName: it.walletName,
+          duplicateReference: !!it.reference && booked.has(`${it.method}|${it.walletName ?? ""}|${normalizeReference(it.reference)}`),
           status: it.status,
           receiptNo: receiptNo ?? null,
           paymentId: paymentId ?? null,
@@ -158,6 +174,15 @@ export async function POST(req: Request) {
     const gateway = await gatewayConfig()
     if (body.method === "CARD" && !isRealGatewayConnected(gateway)) {
       return fail("VALIDATION_ERROR", "Card payments are not available — no payment gateway is connected", 422)
+    }
+
+    // M2: a wallet intent needs one of the school's ACTIVE wallets — the
+    // server decides from its own list, never from the browser's word.
+    let wallet: WalletConfig | null = null
+    if (body.method === "WALLET") {
+      const wallets = await getWallets()
+      wallet = usableWallet(wallets, body.walletId)
+      if (!wallet) return fail("VALIDATION_ERROR", "Choose an active wallet for a wallet payment", 422)
     }
 
     const studentIds = await scopedStudentIds(access.session)
@@ -203,6 +228,9 @@ export async function POST(req: Request) {
         method: body.method,
         provider,
         reference: body.reference || null,
+        // M2: the wallet's name exactly as it is today; the list can change
+        // later. Confirming copies it onto the payment.
+        walletName: wallet?.name ?? null,
         status,
         gatewayPayload: provider === "HTTP" ? JSON.stringify({ submittedAt: new Date().toISOString() }) : null,
         createdById: access.session.sub,

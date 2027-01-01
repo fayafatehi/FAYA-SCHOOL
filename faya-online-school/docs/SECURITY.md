@@ -320,6 +320,19 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- M2 (2027-01-01, branch `feat/m2-wallets`): payment by wallet. The school's wallet list
+  lives in the Setting row `finance.wallets` (JSON, stable id per wallet, ships empty —
+  no brand names in the code) and is edited beside the bank details with finance:manage.
+  A wallet payment resolves the wallet SERVER-side from that list — unknown or inactive
+  wallets answer 422 — and stores the wallet's NAME as it was on that day on both the
+  payment request and, at confirmation, the payment. A reference is now required for
+  WALLET and BANK_TRANSFER, staff included. The same reference twice (compared without
+  spaces and in one letter case, within the same method and wallet) answers 409
+  DUPLICATE_REFERENCE with the earlier receipt number; staff may book it again with
+  `sameTransfer: true` and that choice is logged (the log carries the receipt number,
+  never the reference text). A family's request is accepted without a word and finance
+  sees a duplicate warning beside it before confirming.
+
 - M1 (2027-01-01, branch `fix/m1-billing-year`): nobody is billed twice. Every invoice
   remembers the school year it bills (`Invoice.academicYearId`; fee generation writes it,
   a hand-written invoice may carry it and the server checks that the year exists). The

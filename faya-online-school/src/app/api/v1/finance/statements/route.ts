@@ -101,6 +101,7 @@ export async function GET(req: Request) {
           receiptNo: pm.receiptNo,
           amount: pm.amount,
           method: pm.method,
+          walletName: pm.walletName,
           paidAt: pm.paidAt,
         })),
       })),

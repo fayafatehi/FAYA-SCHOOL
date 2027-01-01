@@ -324,6 +324,15 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    Run it AFTER the invoice-approval file. The backfill is read-only over the other
    tables and safe to run twice. An invoice whose notes match no academic year (or more
    than one) keeps the column empty and then counts for the year its issueDate falls in.
+   M2 (payment by wallet) adds Payment.walletName and PaymentIntent.walletName: on an
+   existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-01-wallets.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-01-wallets.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Run it AFTER the invoice-academic-year file. The columns start empty (no payment
+   before M2 was made by wallet), so nothing is rewritten. The school's wallet list
+   lives in the Setting row `finance.wallets` and ships empty; `npm run seed` plants two
+   invented demo wallets.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then
