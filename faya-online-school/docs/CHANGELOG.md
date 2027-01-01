@@ -2,6 +2,23 @@
 
 ## [Unreleased] — Fix list
 
+- **M4 — instalments with their own due dates (branch `feat/m4-instalments`, on `feat/m3-credit-notes`, 2027-01-01):**
+  a plan holds 2–12 parts summing exactly to the invoice's total (whole numbers, the
+  last takes the rest, dates go up; SCHEMA CHANGE: new Instalment table); what is
+  PAID of a part is never stored — net paid fills the oldest part first and credit
+  notes take away from the last backwards (src/lib/instalments.ts, beside the money
+  rule); finance:manage splits a new hand-written invoice, an existing open invoice
+  or a whole fee generation (the same parts and dates for everyone) and can replace
+  a plan while the invoice is open, with a reason, logged — the owed never changes;
+  worked-out fields overdueAmount, nextDueDate, nextDueAmount (a day begins and
+  ends in the school's time zone); the family's dueDate is the oldest OPEN
+  instalment's date (or the invoice's own without a plan); fee reminders go by
+  instalment — the open part and its date — with overdue reminders as their own
+  choice on the reminders screen (an invoice past its date gets one at last);
+  nothing is sent by itself and a blocked guardian is never a target; the family
+  sees the plan under the invoice and the pay page offers the next open amount,
+  changeable.
+
 - **M3 — credit notes and one rule for what is owed (branch `feat/m3-credit-notes`, on `feat/m2-wallets`, 2027-01-01):**
   src/lib/invoice-money.ts holds the rule (net paid, owed, to give back, status) and
   every place that wrote "total − paid" or decided a status now goes through it —

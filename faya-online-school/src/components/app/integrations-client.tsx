@@ -47,7 +47,7 @@ type RunResult = {
 }
 
 const EDITABLE_CHANNELS: Array<Exclude<ChannelKey, "PUSH">> = ["EMAIL", "SMS", "WHATSAPP"]
-const REMINDER_KINDS = ["FEES", "EXAMS", "HOMEWORK", "EVENTS"] as const
+const REMINDER_KINDS = ["FEES", "FEES_OVERDUE", "EXAMS", "HOMEWORK", "EVENTS"] as const
 type ReminderKind = (typeof REMINDER_KINDS)[number]
 
 /** Phase 8 admin: channel adapters (console/HTTP) and automated parent reminders. */
@@ -309,9 +309,10 @@ function RemindersTab({ confirm }: { confirm: ReturnType<typeof useConfirm> }) {
 
 function kindLabel(
   kind: ReminderKind,
-  ig: { reminderFees: string; reminderExams: string; reminderHomework: string; reminderEvents: string }
+  ig: { reminderFees: string; reminderOverdue: string; reminderExams: string; reminderHomework: string; reminderEvents: string }
 ): string {
   if (kind === "FEES") return ig.reminderFees
+  if (kind === "FEES_OVERDUE") return ig.reminderOverdue
   if (kind === "EXAMS") return ig.reminderExams
   if (kind === "HOMEWORK") return ig.reminderHomework
   return ig.reminderEvents

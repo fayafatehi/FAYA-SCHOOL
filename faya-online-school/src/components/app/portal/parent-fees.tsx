@@ -42,6 +42,11 @@ export function ParentFees({ child }: { child: ChildSummary }) {
   const creditNotes: { id: string; creditNo: string; amount: number; createdAt: string }[] = invoices.flatMap(
     (i) => (Array.isArray(i.creditNotes) ? i.creditNotes : [])
   )
+  // M4: the family sees the plan under the invoice — what each part still
+  // holds, worked out by the server from the one rule.
+  const planRows: { invoiceNo: string; number: number; dueDate: string; amount: number; openAmount: number }[] = invoices.flatMap(
+    (i) => (Array.isArray(i.instalments) ? i.instalments.map((st) => ({ invoiceNo: i.invoiceNo ?? "", ...st })) : [])
+  )
 
   return (
     <div className="space-y-4" data-testid="parent-fees">
@@ -115,6 +120,30 @@ export function ParentFees({ child }: { child: ChildSummary }) {
           />
         )}
       </PortalSection>
+
+      {planRows.length > 0 && (
+        <PortalSection title={locale === "ar" ? "خطة الأقساط" : "Instalment plan"}>
+          <div className="space-y-2">
+            {planRows.map((r, i) => (
+              <div key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
+                <div className="min-w-0">
+                  <span className="font-mono text-xs" dir="ltr">{r.invoiceNo}</span>
+                  <div className="text-muted-foreground mt-0.5 text-xs">
+                    {locale === "ar" ? `القسط ${r.number}` : `Instalment ${r.number}`} ·{" "}
+                    <span dir="ltr">{formatDate(r.dueDate, locale)}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={r.openAmount > 0 ? "font-semibold text-destructive" : "text-emerald-600 dark:text-emerald-400"} dir="ltr">
+                    {moneyOrDash(r.openAmount, locale)}
+                  </span>
+                  {r.openAmount <= 0 && <Badge variant="success">{locale === "ar" ? "سُدد" : "Paid"}</Badge>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </PortalSection>
+      )}
 
       {creditNotes.length > 0 && (
         <PortalSection title={locale === "ar" ? "الإشعارات الدائنة" : "Credit notes"}>

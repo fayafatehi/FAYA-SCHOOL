@@ -25,6 +25,8 @@ type InvoiceRow = {
   studentName: string
   studentNameAr: string | null
   remaining: number
+  /** M4: the next open instalment's amount — the pay dialog offers it. */
+  nextDueAmount?: number | null
   dueDate: string | null
   status: string
 }
@@ -165,7 +167,9 @@ export function PortalPayClient({
                     onClick={() => {
                       setOpenInvoice(inv)
                       setMethod("BANK_TRANSFER")
-                      setAmount(String(inv.remaining))
+                      // M4: the next open part is offered first; the family
+                      // can change it.
+                      setAmount(String(inv.nextDueAmount && inv.nextDueAmount > 0 ? inv.nextDueAmount : inv.remaining))
                       setReference("")
                       setWalletId("")
                     }}

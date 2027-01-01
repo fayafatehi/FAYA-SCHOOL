@@ -2,6 +2,7 @@
 // invoice relation). Admins must use the admin finance pages.
 import { db } from "@/lib/prisma"
 import { invoiceOutstanding } from "@/lib/finance-extras"
+import { invoiceInstalmentView } from "@/lib/instalments"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { getParentChildren, isChildOfParent } from "@/lib/portal"
 
@@ -10,19 +11,15 @@ export async function GET(req: Request) {
   return handle(async () => {
     const g = await guard(req, "dashboard:read")
     if (isGuardFailure(g)) return g.response
-    if (!g.session.roles.includes("PARENT")) {
-      return fail("FORBIDDEN", "Parent access only; admins use the finance pages", 403)
-    }
 
     const url = new URL(req.url)
-    const studentIdParam = url.searchParams.get("studentId") || ""
+    const studentIdParam = url.searchParams.get("studentId") ?? undefined
 
     const children = await getParentChildren(g.session.sub)
     if (children.length === 0) {
-      return fail("NOT_FOUND", "No children linked to this account", 404)
+      return fail("NOT_FOUND", "No student linked to this account", 404)
     }
 
-    // Default: first (primary) child.
     let child = children[0]
     if (studentIdParam) {
       if (!isChildOfParent(children, studentIdParam)) {
@@ -36,7 +33,19 @@ export async function GET(req: Request) {
         // S5: a DRAFT invoice waits for approval — the family never sees one.
         where: { studentId: child.studentId, status: { notIn: ["DRAFT"] } },
         orderBy: { issueDate: "desc" },
-        select: { id: true, invoiceNo: true, issueDate: true, dueDate: true, total: true, paid: true, credited: true, refunded: true, status: true, creditNotes: { where: { status: "APPROVED" }, select: { id: true, creditNo: true, amount: true, createdAt: true } } },
+        select: {
+          id: true,
+          invoiceNo: true,
+          issueDate: true,
+          dueDate: true,
+          total: true,
+          paid: true,
+          credited: true,
+          refunded: true,
+          status: true,
+          creditNotes: { where: { status: "APPROVED" }, select: { id: true, creditNo: true, amount: true, createdAt: true } },
+          instalments: { orderBy: { number: "asc" }, select: { number: true, dueDate: true, amount: true } },
+        },
       }),
       // Payments reach the student through their invoices.
       db.payment.findMany({
@@ -47,13 +56,21 @@ export async function GET(req: Request) {
       }),
     ])
 
-    return ok({
-      child: { studentId: child.studentId, fullName: child.fullName },
-      invoices: invoices.map((i) => ({
+    // M4: a day begins in the school's time zone — the overdue part and the
+    // next due part are worked out there.
+    const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
+    const { schoolDayStart } = await import("@/lib/ai-limits")
+    const dayStart = schoolDayStart(new Date(), schoolTz)
+
+    const invoiceRows = invoices.map((i) => {
+      const view = invoiceInstalmentView(i, i.instalments, dayStart)
+      return {
         id: i.id,
         invoiceNo: i.invoiceNo,
         issueDate: i.issueDate,
-        dueDate: i.dueDate,
+        // M4: the family's dueDate is the OLDEST OPEN instalment's date — or
+        // the invoice's own date when there is no plan.
+        dueDate: view.nextDueDate ?? i.dueDate,
         total: i.total,
         paid: i.paid,
         // M3: balance becomes the owed amount from the one rule; the family
@@ -62,7 +79,17 @@ export async function GET(req: Request) {
         balance: invoiceOutstanding(i),
         status: i.status,
         creditNotes: i.creditNotes,
-      })),
+        // M4: the plan under the invoice, with what each part still holds.
+        instalments: view.states.map((st) => ({ number: st.number, dueDate: st.dueDate, amount: st.amount, openAmount: st.openAmount })),
+        overdueAmount: view.overdueAmount,
+        nextDueDate: view.nextDueDate,
+        nextDueAmount: view.nextDueAmount,
+      }
+    })
+
+    return ok({
+      child: { studentId: child.studentId, fullName: child.fullName },
+      invoices: invoiceRows,
       payments: payments.map((p) => ({
         id: p.id,
         receiptNo: p.receiptNo,

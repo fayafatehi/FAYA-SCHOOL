@@ -6,6 +6,7 @@ import { getStudentScope, getParentChildren } from "@/lib/portal"
 import { isRealGatewayConnected } from "@/lib/finance-extras"
 import { getWallets } from "@/lib/wallets"
 import { invoiceOutstanding } from "@/lib/finance-extras"
+import { invoiceInstalmentView } from "@/lib/instalments"
 import { PortalPayClient } from "@/components/app/portal-pay-client"
 
 // Phase 8: portal online payments — submit payment intents for unpaid
@@ -47,7 +48,7 @@ export default async function PortalPayPage() {
     ? await db.invoice.findMany({
         where: { studentId: { in: studentIds }, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
         orderBy: { dueDate: "asc" },
-        include: { student: { select: { fullName: true, fullNameAr: true } } },
+        include: { student: { select: { fullName: true, fullNameAr: true } }, instalments: { orderBy: { number: "asc" }, select: { number: true, dueDate: true, amount: true } } },
       })
     : []
 
@@ -59,16 +60,27 @@ export default async function PortalPayPage() {
   })
   const reserved = new Map(activeIntentSums.map((g) => [g.invoiceId, g._sum.amount ?? 0]))
 
+  // M4: the pay page OFFERS the next open instalment's amount (changeable) —
+  // the day begins in the school's time zone.
+  const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
+  const { schoolDayStart } = await import("@/lib/ai-limits")
+  const dayStart = schoolDayStart(new Date(), schoolTz)
+
   const invoiceRows = invoices
     .map((inv) => {
+      const view = invoiceInstalmentView(inv, inv.instalments, dayStart)
       const remaining = Math.max(0, invoiceOutstanding(inv) - (reserved.get(inv.id) ?? 0))
+      // The next open part, capped by what is still free after the family's
+      // waiting payment requests.
+      const nextDueAmount = Math.min(view.nextDueAmount, remaining)
       return {
         id: inv.id,
         invoiceNo: inv.invoiceNo,
         studentName: inv.student.fullName,
         studentNameAr: inv.student.fullNameAr,
         remaining,
-        dueDate: inv.dueDate ? inv.dueDate.toISOString() : null,
+        nextDueAmount: view.nextDueDate ? nextDueAmount : null,
+        dueDate: (view.nextDueDate ?? inv.dueDate) ? ((view.nextDueDate ?? inv.dueDate) as Date).toISOString() : null,
         status: inv.status,
       }
     })

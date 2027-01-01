@@ -8,6 +8,7 @@ import { emitWebhook } from "@/lib/webhooks"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { moreThanTwoDecimals, round2 } from "@/lib/finance-extras"
 import { owedOf, toGiveBackOf, invoiceStatusOf } from "@/lib/invoice-money"
+import { invoiceInstalmentView, splitTotal, planDates, validatePlan, INSTALMENTS_MIN, INSTALMENTS_MAX } from "@/lib/instalments"
 import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
 import type { WalletConfig } from "@/lib/wallets"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
@@ -91,9 +92,22 @@ export async function GET(req: Request) {
         orderBy: { issueDate: "desc" },
         skip: p.skip,
         take: p.take,
-        include: { student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } }, payments: { orderBy: { paidAt: "asc" } } },
+        include: {
+          student: { select: { id: true, fullName: true, fullNameAr: true, studentNo: true } },
+          payments: { orderBy: { paidAt: "asc" } },
+          instalments: { orderBy: { number: "asc" } },
+        },
       }),
     ])
+
+    // M4: the worked-out instalment fields need the school's time zone — a
+    // day begins and ends there.
+    const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
+    const { schoolDayStart } = await import("@/lib/ai-limits")
+    const dayStart = schoolDayStart(new Date(), schoolTz)
+
+    const viewOf = new Map(rows.map((inv) => [inv.id, invoiceInstalmentView(inv, inv.instalments, dayStart)]))
+    const view = (inv: (typeof rows)[number]) => viewOf.get(inv.id)!
 
     return ok({
       meta: listMeta(total, p),
@@ -119,6 +133,12 @@ export async function GET(req: Request) {
         refunded: inv.refunded,
         toGiveBack: toGiveBackOf(inv),
         balance: owedOf(inv),
+        // M4: the plan and its worked-out fields. The staff list keeps the
+        // invoice's own dueDate and sees the next due part beside it.
+        instalments: inv.instalments.map((it) => ({ number: it.number, dueDate: it.dueDate, amount: it.amount })),
+        overdueAmount: view(inv).overdueAmount,
+        nextDueDate: view(inv).nextDueDate,
+        nextDueAmount: view(inv).nextDueAmount,
         payments: inv.payments.map((pm) => ({
           id: pm.id,
           receiptNo: pm.receiptNo,
@@ -180,6 +200,14 @@ export async function POST(req: Request) {
           // M1: the school year the invoice bills. The form sends the active
           // year and may send none — the server checks that a sent year exists.
           academicYearId: z.string().optional().or(z.literal("")),
+          // M4: split the new invoice into instalments right away.
+          instalments: z
+            .object({
+              count: z.number().int().min(INSTALMENTS_MIN).max(INSTALMENTS_MAX),
+              firstDueDate: z.string().min(1),
+              intervalDays: z.number().int().min(1).max(365).default(30),
+            })
+            .optional(),
           items: z
             .array(
               z.object({
@@ -230,6 +258,20 @@ export async function POST(req: Request) {
       // hand-written invoices at the same moment can no longer compute the
       // same number and die on the unique column (fee generation already
       // works this way).
+      // M4: the plan is validated before the create — the parts must sum to
+      // exactly the total and the dates must go up.
+      let planRows: { number: number; dueDate: Date; amount: number }[] = []
+      if (body.instalments) {
+        const first = new Date(body.instalments.firstDueDate)
+        if (isNaN(first.getTime())) return fail("VALIDATION_ERROR", "Invalid instalment firstDueDate", 422)
+        const parts = splitTotal(total, body.instalments.count)
+        const dates = planDates(body.instalments.count, first, body.instalments.intervalDays)
+        const rowsPlan = parts.map((amount, i) => ({ amount, dueDate: dates[i] }))
+        const problem = validatePlan(rowsPlan, total)
+        if (problem) return fail("VALIDATION_ERROR", problem, 422)
+        planRows = rowsPlan.map((r, i) => ({ number: i + 1, dueDate: r.dueDate, amount: r.amount }))
+      }
+
       const invoice = await nextReference(() =>
         db.$transaction(async (tx) => {
           const seq = await tx.invoice.count()
@@ -258,6 +300,11 @@ export async function POST(req: Request) {
                   amount: it.quantity * it.unitAmount,
                 })),
               },
+              instalments: planRows.length
+                ? {
+                    create: planRows.map((r) => ({ number: r.number, dueDate: r.dueDate, amount: r.amount })),
+                  }
+                : undefined,
             },
           })
         })

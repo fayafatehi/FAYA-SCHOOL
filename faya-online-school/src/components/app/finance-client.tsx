@@ -52,6 +52,11 @@ interface InvoiceRow {
   refunded: number
   toGiveBack: number
   balance: number
+  // M4: the plan and its worked-out fields.
+  instalments: { number: number; dueDate: string; amount: number }[]
+  overdueAmount: number
+  nextDueDate: string | null
+  nextDueAmount: number
   payments: { id: string; receiptNo: string; amount: number; method: string; paidAt: string }[]
 }
 interface ExpenseRow {
@@ -248,6 +253,12 @@ export function FinanceClient({
   const [cancelReason, setCancelReason] = useState("")
   const [paidDialog, setPaidDialog] = useState<RefundRow | null>(null)
   const [paidForm, setPaidForm] = useState({ method: "CASH", reference: "", walletId: "" })
+  // M4: splitting an open invoice into instalments.
+  const [splitDialog, setSplitDialog] = useState<InvoiceRow | null>(null)
+  const [splitForm, setSplitForm] = useState({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+  // M4: splitting a whole fee generation — the same parts and dates for all.
+  const [genSplitForm, setGenSplitForm] = useState({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+  const [genSplitBusy, setGenSplitBusy] = useState(false)
 
   const loadAll = useCallback(
     async (page = 1) => {
@@ -688,6 +699,75 @@ export function FinanceClient({
     }
   }
 
+  // M4: split an open invoice — the parts sum to exactly the total, the
+  // dates go up, and the owed never changes. A plan can be replaced while
+  // the invoice is open, with a reason (logged).
+  async function splitInvoice() {
+    if (!splitDialog) return
+    if (!splitForm.firstDueDate) {
+      toast.error(e.splitNeedsDate)
+      return
+    }
+    if (splitForm.reason.trim().length < 3) {
+      toast.error(e.splitNeedsReason)
+      return
+    }
+    setSaving(true)
+    try {
+      await apiRequest("/api/v1/finance/instalments", {
+        method: "POST",
+        body: JSON.stringify({
+          invoiceId: splitDialog.id,
+          count: Number(splitForm.count),
+          firstDueDate: splitForm.firstDueDate,
+          intervalDays: Number(splitForm.intervalDays) || 30,
+          reason: splitForm.reason.trim(),
+        }),
+      })
+      toast.success(e.splitDone)
+      setSplitDialog(null)
+      loadAll()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // M4: split a WHOLE fee generation — every open invoice of the year +
+  // grade carries the same plan (same parts, same dates).
+  async function splitGeneration() {
+    if (!structYear || !structGrade) return
+    if (!genSplitForm.firstDueDate) {
+      toast.error(e.splitNeedsDate)
+      return
+    }
+    if (genSplitForm.reason.trim().length < 3) {
+      toast.error(e.splitNeedsReason)
+      return
+    }
+    setGenSplitBusy(true)
+    try {
+      const res = await apiRequest<{ invoices: { invoiceNo: string; parts: number }[] }>("/api/v1/finance/instalments", {
+        method: "POST",
+        body: JSON.stringify({
+          academicYearId: structYear,
+          gradeLevelId: structGrade,
+          count: Number(genSplitForm.count),
+          firstDueDate: genSplitForm.firstDueDate,
+          intervalDays: Number(genSplitForm.intervalDays) || 30,
+          reason: genSplitForm.reason.trim(),
+        }),
+      })
+      toast.success(`${e.splitDone}: ${res.invoices.length}`)
+      setGenSplitForm({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+    } finally {
+      setGenSplitBusy(false)
+    }
+  }
+
   // M3: decide a waiting credit note — finance:approve, another person; the
   // server re-reads the invoice in the transaction and refuses anything that
   // would pass its total.
@@ -928,6 +1008,12 @@ export function FinanceClient({
                             <X className="size-3.5" /> {e.cancelInvoice}
                           </Button>
                         )}
+                        {/* M4: split an open invoice into instalments. */}
+                        {canManage && r.status !== "DRAFT" && r.status !== "CANCELLED" && (
+                          <Button size="sm" variant="ghost" onClick={() => { setSplitDialog(r); setSplitForm({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" }) }}>
+                            <Wand2 className="size-3.5" /> {e.splitInvoice}
+                          </Button>
+                        )}
                       </div>
                     ),
                   },
@@ -1145,6 +1231,29 @@ export function FinanceClient({
                   <Wand2 className="size-4" /> {e.generateInvoices}
                 </Button>
               </>
+            )}
+            {/* M4: split the whole generation's invoices into instalments. */}
+            {canManage && (
+              <Card className="py-0">
+                <CardContent className="py-3">
+                  <div className="flex flex-wrap items-end gap-2 text-sm">
+                    <div className="space-y-1">
+                      <Label className="text-xs">{e.splitCount}</Label>
+                      <Input type="number" min={2} max={12} dir="ltr" className="w-20" value={genSplitForm.count} onChange={(ev) => setGenSplitForm({ ...genSplitForm, count: Number(ev.target.value) })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{e.splitFirstDue}</Label>
+                      <Input type="date" dir="ltr" className="w-40" value={genSplitForm.firstDueDate} onChange={(ev) => setGenSplitForm({ ...genSplitForm, firstDueDate: ev.target.value })} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">{e.splitReason}</Label>
+                      <Input className="w-56" value={genSplitForm.reason} onChange={(ev) => setGenSplitForm({ ...genSplitForm, reason: ev.target.value })} />
+                    </div>
+                    <Button onClick={splitGeneration} disabled={genSplitBusy || !structYear || !structGrade}>{e.splitApply}</Button>
+                  </div>
+                  <p className="text-muted-foreground mt-1.5 text-xs">{e.splitGenerationHint}</p>
+                </CardContent>
+              </Card>
             )}
             <Select value={structYear} onValueChange={setStructYear}>
               <SelectTrigger className="w-44">
@@ -1869,6 +1978,42 @@ export function FinanceClient({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* M4: the split dialog — whole-number parts, the last takes the rest,
+          dates go up; the owed never changes. */}
+      <Dialog open={!!splitDialog} onOpenChange={(o) => !o && setSplitDialog(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.splitInvoice}</DialogTitle>
+          </DialogHeader>
+          {splitDialog && (
+            <div className="grid gap-3">
+              <p className="text-muted-foreground text-sm">
+                <span className="font-mono" dir="ltr">{splitDialog.invoiceNo}</span> · {formatMoney(splitDialog.balance, locale)}
+                {splitDialog.instalments.length > 0 && <span className="block text-xs">{e.splitReplace}</span>}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>{e.splitCount}</Label>
+                  <Input type="number" min={2} max={12} dir="ltr" value={splitForm.count} onChange={(ev) => setSplitForm({ ...splitForm, count: Number(ev.target.value) })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{e.splitFirstDue}</Label>
+                  <Input type="date" dir="ltr" value={splitForm.firstDueDate} onChange={(ev) => setSplitForm({ ...splitForm, firstDueDate: ev.target.value })} />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>{e.splitReason}</Label>
+                <Input value={splitForm.reason} onChange={(ev) => setSplitForm({ ...splitForm, reason: ev.target.value })} placeholder={e.splitReason} />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSplitDialog(null)}>{t.common.cancel}</Button>
+            <Button onClick={splitInvoice} disabled={saving}>{e.splitApply}</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

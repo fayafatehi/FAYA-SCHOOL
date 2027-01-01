@@ -15,6 +15,8 @@ export interface HandInvoiceForm {
   discountReason: string
   /** M1: the school year the invoice bills — "" bills by issue date instead. */
   academicYearId: string
+  /** M4: split the new invoice into instalments right away. */
+  instalments?: { count: number; firstDueDate: string; intervalDays?: number }
   items: HandInvoiceItemForm[]
 }
 
@@ -31,6 +33,7 @@ export function buildInvoiceBody(form: HandInvoiceForm) {
     discount: Number(form.discount) || 0,
     discountReason: form.discountReason.trim(),
     academicYearId: form.academicYearId || "",
+    ...(form.instalments ? { instalments: form.instalments } : {}),
     items: form.items.filter((i) => i.description && i.unitAmount > 0),
   }
 }

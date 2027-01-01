@@ -342,6 +342,14 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    Run it AFTER the wallets file. NO backfill on purpose: refunds that were already
    marked as PAID before this change keep invoice.refunded = 0, so no family suddenly
    owes money again; only refunds marked as paid AFTER the change join refunded.
+   M4 (instalments) adds the Instalment table (a plan of 2–12 parts per invoice,
+   unique invoice+number): on an existing database run
+   `npx prisma db execute --file prisma/changes/2027-01-01-instalments.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma db execute --file prisma/changes/2027-01-01-instalments.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   Run it AFTER the credit-notes file. No backfill: no invoice had a plan before this
+   change. What is PAID of a part is never stored — it is worked out from the
+   invoice's numbers by src/lib/instalments.ts.
 6. **Start application services and reload Nginx.** Put a private `SETUP_KEY` in `.env` for
    a first install, then `docker compose up -d web api worker`,
    confirm health endpoints (`/api/health`, `/health`) return 200, then

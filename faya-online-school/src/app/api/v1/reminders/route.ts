@@ -7,8 +7,9 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { eventsForAudiences } from "@/lib/events"
 import { renderTemplate, pickTemplateLocale, sendChannelMessage, sendInApp, type Channel } from "@/lib/notify"
 import { dueWindow, formatMoney, reminderTargets, isoDate, type ReminderTargetRow } from "@/lib/reminders"
+import { invoiceInstalmentView } from "@/lib/instalments"
 
-const KINDS = ["FEES", "EXAMS", "HOMEWORK", "EVENTS"] as const
+const KINDS = ["FEES", "FEES_OVERDUE", "EXAMS", "HOMEWORK", "EVENTS"] as const
 type ReminderKind = (typeof KINDS)[number]
 
 const MAX_SENDS = 200
@@ -66,6 +67,7 @@ const EXAM_FALLBACK: InlineTemplate = {
 
 const CHANNEL_BY_KIND: Record<ReminderKind, Channel> = {
   FEES: "SMS",
+  FEES_OVERDUE: "SMS",
   EXAMS: "EMAIL",
   HOMEWORK: "SMS",
   EVENTS: "EMAIL",
@@ -110,10 +112,11 @@ async function studentsOfClass(classIds: string[]) {
 
 /** Collect raw target rows (student-guardian pairs with contact + template payload). */
 async function collectRows(kind: ReminderKind, schoolId: string, win: { start: Date; end: Date }): Promise<TargetRow[]> {
-  if (kind === "FEES") {
+  if (kind === "FEES" || kind === "FEES_OVERDUE") {
+    const overdueMode = kind === "FEES_OVERDUE"
     const invoices = await db.invoice.findMany({
       // S5: a DRAFT waits for approval — no reminder goes out for one.
-      where: { schoolId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] }, dueDate: { gte: win.start, lte: win.end } },
+      where: { schoolId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
       select: {
         studentId: true,
         total: true,
@@ -122,21 +125,54 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
         refunded: true,
         dueDate: true,
         student: { select: { fullName: true, fullNameAr: true } },
+        instalments: { orderBy: { number: "asc" }, select: { number: true, dueDate: true, amount: true } },
       },
     })
-    const links = await guardiansByStudent(invoices.map((i) => i.studentId))
-    return invoices.flatMap((inv) =>
-      (links.get(inv.studentId) ?? []).map((link) => ({
-        studentId: inv.studentId,
+    // M4: reminders go by INSTALMENT — the open part and its own date, not
+    // the whole invoice. Overdue parts are their own choice: a day begins
+    // and ends in the school's time zone (an invoice past its date used to
+    // get no reminder at all).
+    const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
+    const { schoolDayStart } = await import("@/lib/ai-limits")
+    const dayStart = schoolDayStart(new Date(), schoolTz)
+
+    type FeeRow = { studentId: string; studentName: string; amount: string; dueDate: string }
+    const feeRows: FeeRow[] = []
+    for (const inv of invoices) {
+      const view = invoiceInstalmentView(inv, inv.instalments, dayStart)
+      const studentName = inv.student.fullNameAr ?? inv.student.fullName
+      if (inv.instalments.length > 0) {
+        for (const st of view.states) {
+          if (st.openAmount <= 0.001) continue
+          const inWindow = overdueMode
+            ? st.dueDate.getTime() < dayStart.getTime()
+            : st.dueDate >= win.start && st.dueDate <= win.end
+          if (inWindow) {
+            feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(st.openAmount), dueDate: isoDate(st.dueDate) })
+          }
+        }
+      } else {
+        const owed = invoiceOutstanding(inv)
+        if (owed <= 0.001) continue
+        const inWindow = overdueMode ? !!inv.dueDate && inv.dueDate.getTime() < dayStart.getTime() : !!inv.dueDate && inv.dueDate >= win.start && inv.dueDate <= win.end
+        if (inWindow) {
+          feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(owed), dueDate: inv.dueDate ? isoDate(inv.dueDate) : "" })
+        }
+      }
+    }
+    const links = await guardiansByStudent(feeRows.map((r) => r.studentId))
+    return feeRows.flatMap((row) =>
+      (links.get(row.studentId) ?? []).map((link) => ({
+        studentId: row.studentId,
         parentId: link.guardian.id,
         parentUserId: link.guardian.userId,
         contact: link.guardian.phone || null,
         name: link.guardian.fullName,
-        studentName: inv.student.fullNameAr ?? inv.student.fullName,
+        studentName: row.studentName,
         payload: {
-          studentName: inv.student.fullNameAr ?? inv.student.fullName,
-          amount: formatMoney(invoiceOutstanding(inv)),
-          dueDate: inv.dueDate ? isoDate(inv.dueDate) : "",
+          studentName: row.studentName,
+          amount: row.amount,
+          dueDate: row.dueDate,
         },
       }))
     )
@@ -265,7 +301,7 @@ function sampleOf(rows: TargetRow[]) {
 }
 
 const postSchema = z.object({
-  kind: z.enum(["FEES", "EXAMS", "HOMEWORK", "EVENTS"]),
+  kind: z.enum(["FEES", "FEES_OVERDUE", "EXAMS", "HOMEWORK", "EVENTS"]),
   daysAhead: z.coerce.number().int().min(0).max(60).default(7),
   dryRun: z.boolean().default(false),
 })

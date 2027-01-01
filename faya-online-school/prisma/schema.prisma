@@ -1153,6 +1153,7 @@ model Invoice {
   payments Payment[]
   paymentIntents PaymentIntent[]
   creditNotes CreditNote[]
+  instalments Instalment[]
 
   @@index([studentId])
   @@index([status])
@@ -1520,6 +1521,23 @@ model CreditNote {
 
   @@index([invoiceId])
   @@index([status])
+}
+
+// M4: an invoice can be paid in instalments, each with its own due date.
+// The plan is 2 to 12 parts whose sum is exactly the invoice's total; what
+// is PAID of an instalment is never stored — it is worked out from the
+// invoice's numbers by src/lib/instalments.ts.
+model Instalment {
+  id       String   @id @default(cuid())
+  invoiceId String
+  number   Int
+  dueDate  DateTime
+  amount   Float
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, number])
+  @@index([invoiceId])
 }
 
 // -----------------------------------------------------------------------------

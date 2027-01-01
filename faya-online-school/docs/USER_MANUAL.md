@@ -445,6 +445,15 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   who paid it, when and by which channel — and the family owes that amount again unless a
   credit note first took it off (the refund form and the approval say so in plain words).
   The family sees and prints its approved credit notes from the portal.
+- **Instalments (الأقساط):** an open invoice can be paid in 2–12 parts, each with its own
+  due date. Use **Split into instalments** on the Finance screen for one invoice, or the
+  instalments card on the Fee structures tab for a whole fee generation (the same parts and
+  the same dates for everyone). A plan can be replaced while the invoice is open; a reason
+  is required and the replacement is logged; what the family owes never changes. The parts
+  sum to exactly the invoice's total — the system splits in whole numbers and the last part
+  takes the rest. Fee reminders go to the open part and its date; overdue parts have their
+  own reminder choice on the reminders screen. The family sees the plan under the invoice
+  and the pay page offers the next open part's amount.
 - Roles: Accountant and School Administrator manage finance; Principals view reports;
   parents see their own children's invoice status in the portal (read-only).
 - Example: an invoice with tuition 450 and transport 100 shows a total of 550 computed by

@@ -320,6 +320,16 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- M4 (2027-01-01, branch `feat/m4-instalments`): instalments. Only staff with
+  finance:manage split an invoice or a whole fee generation, and a plan can be
+  replaced only while the invoice is open — the reason is required and the
+  replacement is logged (the reason's words never enter the log). The parts always
+  sum to exactly the invoice's total, so splitting never changes what the family
+  owes. What is paid of a part is worked out from the invoice's numbers by one
+  function — never stored — so a part's numbers can never disagree with the
+  invoice's. The family's pages expose only the plan and the worked-out amounts;
+  reminders target instalment parts and never reach a blocked guardian.
+
 - M3 (2027-01-01, branch `feat/m3-credit-notes`): credit notes and the rule for what
   is owed. One file (src/lib/invoice-money.ts) decides what an invoice owes — every
   screen and API reads the same number, so two surfaces can never disagree about
