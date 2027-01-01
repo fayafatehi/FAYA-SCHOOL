@@ -7,6 +7,7 @@ jest.setTimeout(60_000)
 // M4: the Instalment model as exact schema fragments — the Invoice
 // back-relation and the model block.
 const ADDED = [
+  / {2}\/\/ M4: why staff gave this invoice its instalment plan\..*\n {2}planReason String\?\n/,
   / {2}instalments Instalment\[\]\n/,
   /\/\/ M4: an invoice can be paid in instalments[\s\S]*?@@unique\(\[invoiceId, number\]\)\n {2}@@index\(\[invoiceId\]\)\n\}\n\n/,
 ]

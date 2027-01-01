@@ -1147,6 +1147,8 @@ model Invoice {
   // suddenly owes money).
   credited Float @default(0)
   refunded Float @default(0)
+  // M4: why staff gave this invoice its instalment plan. For staff only.
+  planReason String?
 
   school   School        @relation(fields: [schoolId], references: [id])
   student  Student       @relation(fields: [studentId], references: [id])
@@ -1571,9 +1573,10 @@ model Closing {
   closedById    String?
   confirmedById String?
   confirmedAt   DateTime?
-  // The difference's reason (required when a line's counted ≠ expected) or
-  // the send-back reason — both live here, on the closing.
+  // Why a line's counted ≠ expected (required then).
   note          String?
+  // Why somebody sent it back to be counted again.
+  sentBackReason String?
   createdAt     DateTime  @default(now())
 
   school      School        @relation(fields: [schoolId], references: [id])

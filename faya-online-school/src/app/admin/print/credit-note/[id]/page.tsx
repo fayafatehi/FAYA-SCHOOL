@@ -33,7 +33,6 @@ export default async function CreditNotePrintPage({ params }: { params: Promise<
         studentName: locale === "ar" ? (note.invoice.student.fullNameAr ?? note.invoice.student.fullName) : note.invoice.student.fullName,
         studentNameAr: note.invoice.student.fullNameAr,
         amount: note.amount,
-        reason: note.reason,
         status: note.status,
       }}
       docCode={docCode("CREDIT_NOTE", note.id)}

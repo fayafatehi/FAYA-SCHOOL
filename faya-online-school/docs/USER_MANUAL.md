@@ -437,20 +437,23 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
 - **Receipts (الإيصالات):** after a payment is saved, a printable receipt is generated with
   the school name, receipt number, student, amount, and date.
 - **Credit notes (الإشعارات الدائنة):** a wrong invoice is never deleted — the finance office
-  uses **Cancel this invoice** on the Finance screen, which asks for a credit note over
-  everything not credited yet. A second person with the approval right decides it in the
+  uses **Cancel or reduce** on the Finance screen, which asks for a credit note over
+  everything not credited yet, or over a part of it. A second person with the approval right decides it in the
   Waiting-for-approval tab. Nothing paid: the invoice becomes cancelled. Something paid: the
   screen says how much the school has to give back, and the money goes back through a refund;
   when the refund is paid out the invoice becomes cancelled. Marking a refund as paid records
-  who paid it, when and by which channel — and the family owes that amount again unless a
+  who paid it, when and by which channel (the channel is required) — and the family owes that amount again unless a
   credit note first took it off (the refund form and the approval say so in plain words).
-  The family sees and prints its approved credit notes from the portal.
+  The family sees and prints its approved credit notes from the portal. The written reason
+  stays with the staff; the family never reads it.
 - **Daily closing (جرد اليوم):** the Finance screen carries a **Daily closing** tab for the
   finance office (families and teachers never see it). The person counts the money first —
   the form asks for the counted cash, the bank, the card, online and each wallet — saves,
   and the server then answers with the expected sums per channel and the differences. A
-  difference needs a reason. Somebody else with the approval right confirms the closing or
-  sends it back with a reason; a sent-back closing takes new counts on the same payments.
+  difference needs a reason. Every channel marked with * holds money and has to be counted;
+  enter 0 if nothing is there. Somebody else with the approval right confirms the closing or
+  sends it back with a reason; a sent-back closing takes new counts on the same payments and
+  cannot be confirmed before it was counted again. Whoever counted last cannot confirm.
   A confirmed closing never changes. A printable page with two signature lines and a CSV
   export are there for the office. The closing counts the families' payments and refunds
   only — not expenses, and not the change money in the box.
@@ -461,7 +464,7 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   back 4500 on the cash line — expected 500 — and the next closing carries the refund too,
   so the drawer and the app agree.
 - **Instalments (الأقساط):** an open invoice can be paid in 2–12 parts, each with its own
-  due date. Use **Split into instalments** on the Finance screen for one invoice, or the
+  due date. The form fills the dates a month apart, and each date can be changed. Use **Split into instalments** on the Finance screen for one invoice, or the
   instalments card on the Fee structures tab for a whole fee generation (the same parts and
   the same dates for everyone). A plan can be replaced while the invoice is open; a reason
   is required and the replacement is logged; what the family owes never changes. The parts

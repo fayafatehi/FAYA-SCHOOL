@@ -107,7 +107,7 @@ describe("S5b — the person who asked for a refund cannot decide it", () => {
     expect(["a different approver approves", approved.status]).toEqual(["a different approver approves", 200])
 
     await sign("ACCOUNTANT", accountantId)
-    const paid = await call(refundPATCH, "/x", { method: "PATCH", params: { id: refundId }, body: { status: "PAID" } })
+    const paid = await call(refundPATCH, "/x", { method: "PATCH", params: { id: refundId }, body: { status: "PAID", method: "CASH" } })
     expect(["the accountant marks an approved refund as paid", paid.status]).toEqual(["the accountant marks an approved refund as paid", 200])
   })
 })

@@ -2,20 +2,25 @@
 // hand-written invoice (the invoice POST carries the plan) or a WHOLE fee
 // generation — the same number of parts and the same dates for everyone.
 // A plan can be replaced while the invoice is open; the reason is required
-// and the choice is logged (the reason's words never enter the log). The
-// owed amount never changes: the parts always sum to exactly the total.
+// and stays on the invoice for staff (its words never enter the log). The
+// owed amount never changes: the parts always sum to exactly the total. The
+// school gives every part its own date, or a first date and a step in days.
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { splitTotal, planDates, validatePlan, INSTALMENTS_MIN, INSTALMENTS_MAX } from "@/lib/instalments"
+import { splitTotal, datesOf, validatePlan, INSTALMENTS_MIN, INSTALMENTS_MAX } from "@/lib/instalments"
+
+/** An invoice in one of these states takes no plan. */
+const CLOSED = ["CANCELLED", "PAID", "DRAFT"]
 
 const planSchema = z.object({
   count: z.number().int().min(INSTALMENTS_MIN).max(INSTALMENTS_MAX),
-  firstDueDate: z.string().min(1),
-  intervalDays: z.number().int().min(1).max(365).default(30),
+  dueDates: z.array(z.string().min(1)).max(INSTALMENTS_MAX).optional(),
+  firstDueDate: z.string().optional(),
+  intervalDays: z.number().int().min(1).max(365).optional(),
   reason: z.string().trim().min(3).max(500),
 })
 
@@ -31,19 +36,19 @@ export async function POST(req: Request) {
     if (isGuardFailure(g)) return g.response
 
     const body = bodySchema.parse(await req.json())
-    const firstDue = new Date(body.firstDueDate)
-    if (isNaN(firstDue.getTime())) return fail("VALIDATION_ERROR", "Invalid firstDueDate", 422)
+    const dates = datesOf(body)
+    if (typeof dates === "string") return fail("VALIDATION_ERROR", dates, 422)
 
     // One generation: every open invoice of this year + grade carries the
     // same plan — generation writes the year on the invoice and its notes
     // hold "<year name> · <grade name>".
     const where: Prisma.InvoiceWhereInput =
       "invoiceId" in body
-        ? { id: body.invoiceId, status: { notIn: ["CANCELLED", "PAID", "DRAFT"] } }
+        ? { id: body.invoiceId, status: { notIn: CLOSED } }
         : {
             academicYearId: body.academicYearId,
             notes: { contains: " · " },
-            status: { notIn: ["CANCELLED", "PAID", "DRAFT"] },
+            status: { notIn: CLOSED },
           }
 
     const invoices = await db.invoice.findMany({ where, select: { id: true, invoiceNo: true, total: true, notes: true, academicYearId: true } })
@@ -63,30 +68,37 @@ export async function POST(req: Request) {
     }
 
     // Every invoice gets the same shape: whole numbers, the last part takes
-    // the rest, dates go up. Each invoice's own total decides its parts.
-    const results: { invoiceNo: string; parts: number }[] = []
-    for (const inv of invoices) {
-      const parts = splitTotal(inv.total, body.count)
-      const dates = planDates(body.count, firstDue, body.intervalDays)
-      const rows = parts.map((amount, i) => ({ amount, dueDate: dates[i] }))
+    // the rest, dates go up. Each invoice's own total decides its parts. All
+    // plans are worked out first, then written together or not at all.
+    const plans = invoices.map((inv) => ({ inv, rows: splitTotal(inv.total, body.count).map((amount, i) => ({ amount, dueDate: dates[i] })) }))
+    for (const { inv, rows } of plans) {
       const problem = validatePlan(rows, inv.total)
-      if (problem) return fail("VALIDATION_ERROR", problem, 422)
-
-      await db.$transaction(async (tx) => {
-        await tx.instalment.deleteMany({ where: { invoiceId: inv.id } })
-        await tx.instalment.createMany({
-          data: rows.map((r, i) => ({ invoiceId: inv.id, number: i + 1, dueDate: r.dueDate, amount: r.amount })),
-        })
-      })
-      results.push({ invoiceNo: inv.invoiceNo, parts: body.count })
+      if (problem) return fail("VALIDATION_ERROR", `${inv.invoiceNo}: ${problem}`, 422)
     }
+
+    const results = await db.$transaction(
+      async (tx) => {
+        const done: { invoiceNo: string; parts: number }[] = []
+        for (const { inv, rows } of plans) {
+          // Settled in the meantime: its plan stays as it is.
+          const open = await tx.invoice.updateMany({ where: { id: inv.id, status: { notIn: CLOSED } }, data: { planReason: body.reason } })
+          if (open.count === 0) continue
+          await tx.instalment.deleteMany({ where: { invoiceId: inv.id } })
+          await tx.instalment.createMany({ data: rows.map((r, i) => ({ invoiceId: inv.id, number: i + 1, dueDate: r.dueDate, amount: r.amount })) })
+          done.push({ invoiceNo: inv.invoiceNo, parts: body.count })
+        }
+        return done
+      },
+      { maxWait: 10_000, timeout: 30_000 }
+    )
+    if (results.length === 0) return fail("CONCURRENT_UPDATE", "The invoice was settled at the same moment. Refresh and try again.", 409)
 
     await logAudit({
       userId: g.session.sub,
       action: "CREATE",
       entity: "Instalment",
       entityId: null,
-      meta: { invoices: results.length, parts: body.count, intervalDays: body.intervalDays, replaced: true, generation: "invoiceId" in body ? undefined : true },
+      meta: { invoices: results.length, parts: body.count, replaced: true, generation: "invoiceId" in body ? undefined : true },
       ip: getClientIp(req),
     })
 

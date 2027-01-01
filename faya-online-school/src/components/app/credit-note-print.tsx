@@ -14,7 +14,6 @@ export type CreditNotePrintData = {
   studentName: string
   studentNameAr?: string | null
   amount: number
-  reason: string
   status: string
 }
 
@@ -40,7 +39,6 @@ export async function CreditNotePrint({
     student: rtl ? "الطالب" : "Student",
     invoiceNo: rtl ? "رقم الفاتورة" : "Invoice No.",
     amount: dict.printDocs.verifyAmount,
-    reason: rtl ? "السبب" : "Reason",
     status: rtl ? "الحالة" : "Status",
     print: dict.printDocs.print,
     verifiedByQr: dict.printDocs.verifiedByQr,
@@ -100,10 +98,7 @@ export async function CreditNotePrint({
             </div>
           </section>
 
-          <section className="mt-4 text-sm">
-            <div className="text-neutral-500">{t.reason}</div>
-            <div className="mt-1 rounded-md border border-neutral-200 bg-neutral-50 p-3">{note.reason}</div>
-          </section>
+          {/* The reason is a staff note: this paper goes to the family. */}
 
           <section className="mt-5 rounded-md border border-teal-200 bg-teal-50/50 p-4 text-sm">
             <div className="text-neutral-500">{t.amount}</div>

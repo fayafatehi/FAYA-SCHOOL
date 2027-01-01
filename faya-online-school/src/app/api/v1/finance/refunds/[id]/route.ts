@@ -4,9 +4,10 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { staffHasPermission } from "@/lib/student-access"
-import { invoiceStatusOf } from "@/lib/invoice-money"
+import { invoiceStatusOf, unchanged } from "@/lib/invoice-money"
+import { round2 } from "@/lib/finance-extras"
 import { getWallets, usableWallet } from "@/lib/wallets"
-import { RolledBack } from "@/lib/seq"
+import { RolledBack, undoable } from "@/lib/seq"
 
 const patchSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED", "PAID"]),
@@ -71,6 +72,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // M3: the wallet's name comes from the server's own list, resolved
     // before the transaction (after any database error a transaction is
     // lost — no retry-worthy read inside it).
+    // The daily closing counts by channel, so the payout names one.
+    if (body.status === "PAID" && !body.method) {
+      return fail("VALIDATION_ERROR", "Say how the money was given back", 422)
+    }
     let walletName: string | null = null
     if (body.status === "PAID" && body.method === "WALLET") {
       const wallet = usableWallet(await getWallets(), body.walletId)
@@ -78,7 +83,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       walletName = wallet.name
     }
 
-    const result = await db.$transaction(async (tx): Promise<RefundOutcome> => {
+    // undoable: a refusal thrown inside undoes the paid mark and still gives
+    // the caller an ordinary answer.
+    const result = await undoable(() => db.$transaction(async (tx): Promise<RefundOutcome> => {
       const fresh = await tx.refund.findUnique({ where: { id } })
       if (!fresh) return { ok: false, code: "NOT_FOUND", message: "Refund not found", status: 404 }
       if (fresh.status !== refund.status) {
@@ -127,10 +134,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
           return { ok: false, code: "CONCURRENT_UPDATE", message: "The refund was decided at the same moment. Refresh and try again.", status: 409 }
         }
         const invoice = payment.invoice
-        const newRefunded = invoice.refunded + fresh.amount
+        const newRefunded = round2(invoice.refunded + fresh.amount)
         const nextStatus = invoiceStatusOf({ ...invoice, refunded: newRefunded })
         const movedInvoice = await tx.invoice.updateMany({
-          where: { id: invoice.id, refunded: invoice.refunded, paid: invoice.paid, status: invoice.status },
+          where: unchanged(invoice),
           data: { refunded: newRefunded, status: nextStatus },
         })
         if (movedInvoice.count === 0) {
@@ -148,7 +155,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         return { ok: false, code: "CONCURRENT_UPDATE", message: "The refund was decided at the same moment. Refresh and try again.", status: 409 }
       }
       return { ok: true, status: body.status }
-    })
+    }))
 
     if (!result.ok) return fail(result.code, result.message, result.status)
 

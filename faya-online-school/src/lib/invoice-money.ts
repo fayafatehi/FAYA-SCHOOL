@@ -5,8 +5,9 @@
 //   net paid    = paid - refunded
 //   owed        = max(0, total - credited - net paid)
 //   to give back = max(0, net paid - (total - credited))
-//   status: DRAFT stays DRAFT; CANCELLED when credited = total and net paid
-//   = 0; PAID when owed = 0; PARTIALLY_PAID when something was paid or
+//   status: DRAFT stays DRAFT; CANCELLED when credit notes took the whole
+//   total and net paid = 0; PAID when owed = 0 (an invoice whose discount is
+//   the whole amount is settled, not cancelled); PARTIALLY_PAID when something was paid or
 //   credited; otherwise ISSUED.
 //
 // Amounts stay Float; every result goes through round2 and comparisons use
@@ -38,9 +39,33 @@ export function toGiveBackOf(row: InvoiceMoneyRow): number {
   return round2(Math.max(0, netPaidOf(row) - (row.total - row.credited)))
 }
 
-/** The money the family paid that is not credited away, for the give-back flow. */
 function closeEnough(a: number, b: number): boolean {
   return Math.abs(a - b) <= MONEY_TOLERANCE
+}
+
+/**
+ * Credit notes took the whole invoice back. An invoice that never asked for
+ * money (a discount of the whole amount) is NOT one: it still bills its fee.
+ */
+export function fullyCredited(row: { total: number; credited: number }): boolean {
+  return row.credited > MONEY_TOLERANCE && row.credited >= row.total - MONEY_TOLERANCE
+}
+
+/**
+ * What the family owes once `amount` was given back: money that the school
+ * holds beyond the bill goes first, only the rest is owed again.
+ */
+export function owedAfterRefund(now: { owed: number; toGiveBack: number }, amount: number): number {
+  return round2(Math.max(0, now.owed + amount - now.toGiveBack))
+}
+
+/**
+ * The invoice exactly as it was read, for the where of a conditional update:
+ * a payment, a credit note and a refund at the same moment all lose cleanly
+ * to whoever moved one of these numbers first.
+ */
+export function unchanged(row: InvoiceMoneyRow & { id: string; status: string }) {
+  return { id: row.id, status: row.status, total: row.total, paid: row.paid, credited: row.credited, refunded: row.refunded }
 }
 
 /**
@@ -51,7 +76,7 @@ function closeEnough(a: number, b: number): boolean {
 export function invoiceStatusOf(row: InvoiceMoneyRow & { status?: string }): string {
   if (row.status === "DRAFT") return "DRAFT"
   const net = netPaidOf(row)
-  if (closeEnough(row.credited, row.total) && closeEnough(net, 0)) return "CANCELLED"
+  if (fullyCredited(row) && closeEnough(net, 0)) return "CANCELLED"
   if (owedOf(row) <= MONEY_TOLERANCE) return "PAID"
   if (net > MONEY_TOLERANCE || row.credited > MONEY_TOLERANCE) return "PARTIALLY_PAID"
   return "ISSUED"

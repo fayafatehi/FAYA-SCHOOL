@@ -2,6 +2,7 @@ import { getFreshSession } from "@/lib/auth/fresh-session"
 import { listVisibleAnnouncements } from "@/lib/announcements"
 import { eventAudienceWhere } from "@/lib/events"
 import { db } from "@/lib/prisma"
+import { owedInTotal } from "@/lib/finance-totals"
 import { GENERAL_LOG } from "@/lib/audit"
 import { getLocale, getDictionary } from "@/lib/i18n"
 import { staffHasPermission } from "@/lib/student-access"
@@ -28,7 +29,7 @@ export default async function AdminDashboardPage() {
 
   const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
 
-  const [school, studentCount, staffCount, activeClassCount, attendanceGroups, invoiceAgg, paymentAgg, refundAgg, gradeCounts, recentLogs, events, announcements] =
+  const [school, studentCount, staffCount, activeClassCount, attendanceGroups, outstanding, paymentAgg, refundAgg, gradeCounts, recentLogs, events, announcements] =
     await Promise.all([
       db.school.findFirst(),
       db.student.count({ where: { status: "ACTIVE" } }),
@@ -38,10 +39,7 @@ export default async function AdminDashboardPage() {
         where: { session: { date: { gte: since } } },
         select: { status: true, session: { select: { date: true } } },
       }),
-      db.invoice.aggregate({
-        where: { status: { notIn: ["CANCELLED", "DRAFT"] } },
-        _sum: { total: true, credited: true },
-      }),
+      owedInTotal(),
       db.payment.aggregate({ _sum: { amount: true } }),
       // M3: money that actually left again — refunds marked as paid.
       db.refund.aggregate({ where: { status: "PAID" }, _sum: { amount: true } }),
@@ -97,12 +95,9 @@ export default async function AdminDashboardPage() {
       students: count,
     }))
 
-  // Finance — M3: invoiced minus credited (credit notes), received minus
-  // given back (refunds marked as paid), and the owed from the one rule.
-  const creditedTotal = invoiceAgg._sum.credited ?? 0
-  const invoicedTotal = (invoiceAgg._sum.total ?? 0) - creditedTotal
+  // Finance — M3: received minus given back (refunds marked as paid), and
+  // what families owe from the one rule.
   const paidTotal = (paymentAgg._sum.amount ?? 0) - (refundAgg._sum.amount ?? 0)
-  const outstanding = Math.max(0, invoicedTotal - paidTotal)
 
   // FUT-06: early difficulty warning for users holding grades:read. Rendered
   // only when someone is actually at non-LOW risk.

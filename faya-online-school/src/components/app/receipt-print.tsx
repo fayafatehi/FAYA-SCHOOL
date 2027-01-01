@@ -8,6 +8,7 @@
 //   docCode | code   — the verification code (one of the two is required)
 //   locale?          — defaults to the signed-in user's cookie locale
 //   qrDataUrl?       — pre-rendered QR data URL; computed from docCode when absent
+import { paymentMethodLabel } from "@/lib/payment-methods"
 import QRCode from "qrcode"
 
 import { PrintButton } from "@/components/app/print-button"
@@ -28,16 +29,6 @@ export type ReceiptPrintData = {
   studentName: string
   studentNameAr?: string | null
   studentNo?: string | null
-}
-
-// M2: every method has a printed name — MANUAL and ONLINE had none before.
-const METHOD_LABELS: Record<string, { en: string; ar: string }> = {
-  CASH: { en: "Cash", ar: "نقداً" },
-  BANK_TRANSFER: { en: "Bank transfer", ar: "حوالة بنكية" },
-  CARD: { en: "Card", ar: "بطاقة" },
-  ONLINE: { en: "Online payment", ar: "دفع إلكتروني" },
-  MANUAL: { en: "Office payment", ar: "دفع في المكتب" },
-  WALLET: { en: "Mobile wallet", ar: "محفظة إلكترونية" },
 }
 
 export async function ReceiptPrint({
@@ -77,7 +68,7 @@ export async function ReceiptPrint({
     footer: "Issued by FAYA School / صادر عن مدرسة فايا",
     issued: formatDateTime(receipt.paidAt, loc),
     amountText: formatMoney(receipt.amount, loc),
-    methodText: METHOD_LABELS[receipt.method]?.[rtl ? "ar" : "en"] ?? receipt.method,
+    methodText: paymentMethodLabel(receipt.method, loc),
     studentText: receipt.studentNameAr && receipt.studentNameAr !== receipt.studentName
       ? `${receipt.studentName} — ${receipt.studentNameAr}`
       : receipt.studentName,

@@ -30,7 +30,7 @@ const CASES: { name: string; row: Row; netPaid: number; owed: number; toGiveBack
   { name: "credit plus payment past the total means money back", row: { total: 1000, paid: 900, credited: 500, refunded: 0 }, netPaid: 900, owed: 0, toGiveBack: 400, status: "PAID" },
   { name: "float dust settles on the nearest cent", row: { total: 1000.005, paid: 500.002, credited: 0, refunded: 0 }, netPaid: 500, owed: 500.01, toGiveBack: 0, status: "PARTIALLY_PAID" },
   { name: "a refund on a credit-noted invoice gives back only what is left", row: { total: 1000, paid: 1000, credited: 400, refunded: 300 }, netPaid: 700, owed: 0, toGiveBack: 100, status: "PAID" },
-  { name: "a zero invoice with nothing paid reads cancelled (credited = total = 0)", row: { total: 0, paid: 0, credited: 0, refunded: 0 }, netPaid: 0, owed: 0, toGiveBack: 0, status: "CANCELLED" },
+  { name: "a discount of the whole amount leaves a settled invoice, not a cancelled one", row: { total: 0, paid: 0, credited: 0, refunded: 0 }, netPaid: 0, owed: 0, toGiveBack: 0, status: "PAID" },
   { name: "the cancelled rule needs net paid at zero too", row: { total: 1000, paid: 100, credited: 1000, refunded: 0 }, netPaid: 100, owed: 0, toGiveBack: 100, status: "PAID" },
 ]
 

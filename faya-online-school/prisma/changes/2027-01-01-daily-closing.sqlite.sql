@@ -17,6 +17,7 @@ CREATE TABLE "Closing" (
     "confirmedById" TEXT,
     "confirmedAt" DATETIME,
     "note" TEXT,
+    "sentBackReason" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Closing_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT "Closing_closedById_fkey" FOREIGN KEY ("closedById") REFERENCES "User" ("id") ON DELETE SET NULL ON UPDATE CASCADE,

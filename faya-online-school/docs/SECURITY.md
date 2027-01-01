@@ -320,6 +320,14 @@ The platform is multi-school from day one (per the plan recommendation).
   teacher only what S4 allows for an own-class pupil, a parent on a foreign
   child nothing at all.
 
+- Review of M1 to M5 (2027-01-01, branch `fix/m-review`): a guardian with
+  `accessBlocked` gets no message when a credit note, an office payment or another
+  request settles an invoice. Families get only APPROVED credit notes, whatever
+  filter they send, and never the reason, the names of staff or the reason of a
+  plan. A closing names every channel that holds money and was not counted
+  (without its sum) and is refused; whoever counted LAST cannot confirm, and a
+  closing that was sent back cannot be confirmed before a new count.
+
 - M5 (2027-01-01, branch `feat/m5-closing`): the daily closing. finance:manage closes
   the day, and confirming (or sending it back) needs finance:approve from ANOTHER
   person — the closer is refused whatever their role is, and the accountant holds no

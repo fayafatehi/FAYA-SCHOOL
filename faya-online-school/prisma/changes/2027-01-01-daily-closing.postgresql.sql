@@ -18,6 +18,7 @@ CREATE TABLE "Closing" (
     "confirmedById" TEXT,
     "confirmedAt" TIMESTAMP(3),
     "note" TEXT,
+    "sentBackReason" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Closing_pkey" PRIMARY KEY ("id")
 );

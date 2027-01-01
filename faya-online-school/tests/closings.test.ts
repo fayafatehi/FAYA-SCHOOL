@@ -12,6 +12,7 @@ jest.mock("next/headers", () => headersMock)
 
 import { db } from "@/lib/prisma"
 import { DAY, call } from "./helpers/school"
+import { schoolDayStart } from "@/lib/ai-limits"
 import { POST as financePOST } from "@/app/api/v1/finance/route"
 import { POST as closingsPOST } from "@/app/api/v1/finance/closings/route"
 import { GET as closingsGET } from "@/app/api/v1/finance/closings/route"
@@ -68,14 +69,11 @@ describe("M5 — the first closing", () => {
   it("claims every payment and paid refund in every method and two wallets, in one transaction", async () => {
     // Money in every channel: cash, bank, wallet 1, wallet 2 — plus a
     // refund paid back through wallet 1.
-    const r1 = await pay(100, "CASH")
-    const r2 = await pay(200, "BANK_TRANSFER", undefined)
-    const r3 = await pay(300, "WALLET", "W1")
-    const r4 = await pay(50, "WALLET", "W1")
-    const r5 = await pay(70, "WALLET", "W2")
-    console.log("PAYRESULTS:", JSON.stringify([r1.status, r2.status, r3.status, r4.status, r5.status]))
-    const allPayments = await db.payment.findMany({ where: { invoiceId } })
-    console.log("PAYMENTS:", JSON.stringify(allPayments.map((p) => ({ m: p.method, w: p.walletName, a: p.amount }))))
+    await pay(100, "CASH")
+    await pay(200, "BANK_TRANSFER", undefined)
+    await pay(300, "WALLET", "W1")
+    await pay(50, "WALLET", "W1")
+    await pay(70, "WALLET", "W2")
     const w1Payment = await db.payment.findFirstOrThrow({ where: { invoiceId, method: "WALLET", walletName: "W One" }, orderBy: { paidAt: "asc" } })
     await db.refund.create({ data: { schoolId, paymentId: w1Payment.id, amount: 30, reason: "Overpaid the wallet", status: "PAID", paidById: adminId, paidAt: new Date(), method: "WALLET", walletName: "W One" } })
     // A PENDING refund is NOT counted — the money has not left.
@@ -146,7 +144,7 @@ describe("M5 — the first closing", () => {
     // money falls between two.
     const previous = allClosings[allClosings.length - 2]
     expect(secondRow.from.getTime()).toBe(previous.to.getTime())
-    expect(first.from.getTime()).toBe(new Date("2026-12-31T21:00:00.000Z").getTime()) // the beginning of today in Aden
+    expect(first.from.getTime()).toBe(schoolDayStart(first.to, "Asia/Aden").getTime()) // the beginning of that day in Aden
     // Nothing is in two closings.
     const double = await db.payment.count({ where: { closingId: { not: null } } })
     const all = await db.payment.count()

@@ -149,8 +149,8 @@ describe("M3 — asking and deciding", () => {
     const row = await db.invoice.findUniqueOrThrow({ where: { id: invoice.id } })
     expect(row.credited).toBe(500)
     expect(row.status).toBe("CANCELLED")
-    const stillPending = await db.creditNote.findUniqueOrThrow({ where: { id: b.data.id } })
-    expect(stillPending.status).not.toBe("APPROVED")
+    // Either of the two may be first.
+    expect(await db.creditNote.count({ where: { invoiceId: invoice.id, status: "APPROVED" } })).toBe(1)
   })
 })
 

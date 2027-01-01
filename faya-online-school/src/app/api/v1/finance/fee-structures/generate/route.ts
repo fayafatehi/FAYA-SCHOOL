@@ -5,6 +5,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
 import { splitMissingFees } from "@/lib/finance-extras"
+import { fullyCredited } from "@/lib/invoice-money"
 
 const generateSchema = z.object({
   academicYearId: z.string().min(1),
@@ -111,8 +112,9 @@ export async function POST(req: Request) {
           })
           // M3: an invoice whose whole total is credited no longer counts as
           // billed — even while money waits to be given back. A partly
-          // credited one still counts.
-          const existing = existingRows.filter((inv) => inv.credited < inv.total - 0.001)
+          // credited one still counts, and so does one whose discount was the
+          // whole amount (a full scholarship).
+          const existing = existingRows.filter((inv) => !fullyCredited(inv))
           const covered = new Map<string, Set<string>>()
           for (const inv of existing) {
             const set = covered.get(inv.studentId) ?? new Set<string>()

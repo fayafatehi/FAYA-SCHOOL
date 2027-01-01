@@ -20,7 +20,9 @@ import { useConfirm } from "@/components/app/confirm"
 import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate, formatDateTime, formatMoney } from "@/lib/utils"
 import { maxRefundable } from "@/lib/finance-extras"
-import { buildInvoiceBody, buildPaymentBody } from "@/lib/finance-forms"
+import { buildCountBody, buildCreditNoteBody, buildInvoiceBody, buildPaymentBody, buildPlanBody, channelKey, monthlyDates, type CountChannel } from "@/lib/finance-forms"
+import { owedAfterRefund, toGiveBackOf } from "@/lib/invoice-money"
+import { paymentMethodLabel } from "@/lib/payment-methods"
 
 interface FeeTypeRow {
   id: string
@@ -57,6 +59,8 @@ interface InvoiceRow {
   overdueAmount: number
   nextDueDate: string | null
   nextDueAmount: number
+  /** Why the invoice has its plan. Staff only. */
+  planReason: string | null
   payments: { id: string; receiptNo: string; amount: number; method: string; paidAt: string }[]
 }
 interface ExpenseRow {
@@ -69,6 +73,7 @@ interface ExpenseRow {
 interface Summary {
   invoicedTotal: number
   paidTotal: number
+  outstandingTotal: number
   expensesTotal: number
   invoiceCount: number
 }
@@ -251,13 +256,16 @@ export function FinanceClient({
   const [waitingNotes, setWaitingNotes] = useState<CreditNoteRow[]>([])
   const [cancelDialog, setCancelDialog] = useState<InvoiceRow | null>(null)
   const [cancelReason, setCancelReason] = useState("")
+  // The whole invoice, or only a part of it.
+  const [creditWhole, setCreditWhole] = useState(true)
+  const [creditAmount, setCreditAmount] = useState("")
   const [paidDialog, setPaidDialog] = useState<RefundRow | null>(null)
   const [paidForm, setPaidForm] = useState({ method: "CASH", reference: "", walletId: "" })
   // M4: splitting an open invoice into instalments.
   const [splitDialog, setSplitDialog] = useState<InvoiceRow | null>(null)
-  const [splitForm, setSplitForm] = useState({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+  const [splitForm, setSplitForm] = useState(NEW_PLAN)
   // M4: splitting a whole fee generation — the same parts and dates for all.
-  const [genSplitForm, setGenSplitForm] = useState({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+  const [genSplitForm, setGenSplitForm] = useState(NEW_PLAN)
   const [genSplitBusy, setGenSplitBusy] = useState(false)
 
   const loadAll = useCallback(
@@ -682,11 +690,15 @@ export function FinanceClient({
       toast.error(e.creditReasonRequired)
       return
     }
+    if (!creditWhole && !(Number(creditAmount) > 0)) {
+      toast.error(e.creditAmountRequired)
+      return
+    }
     setSaving(true)
     try {
       await apiRequest("/api/v1/finance/credit-notes", {
         method: "POST",
-        body: JSON.stringify({ invoiceId: cancelDialog.id, cancelAll: true, reason: cancelReason.trim() }),
+        body: JSON.stringify(buildCreditNoteBody({ invoiceId: cancelDialog.id, whole: creditWhole, amount: creditAmount, reason: cancelReason })),
       })
       toast.success(e.creditNoteAsked)
       setCancelDialog(null)
@@ -699,12 +711,17 @@ export function FinanceClient({
     }
   }
 
+  // What the school would hold beyond the bill after this credit note.
+  const creditGiveBack = cancelDialog
+    ? toGiveBackOf({ ...cancelDialog, credited: creditWhole ? cancelDialog.total : cancelDialog.credited + (Number(creditAmount) || 0) })
+    : 0
+
   // M4: split an open invoice — the parts sum to exactly the total, the
   // dates go up, and the owed never changes. A plan can be replaced while
   // the invoice is open, with a reason (logged).
   async function splitInvoice() {
     if (!splitDialog) return
-    if (!splitForm.firstDueDate) {
+    if (splitForm.dueDates.some((d) => !d)) {
       toast.error(e.splitNeedsDate)
       return
     }
@@ -716,13 +733,7 @@ export function FinanceClient({
     try {
       await apiRequest("/api/v1/finance/instalments", {
         method: "POST",
-        body: JSON.stringify({
-          invoiceId: splitDialog.id,
-          count: Number(splitForm.count),
-          firstDueDate: splitForm.firstDueDate,
-          intervalDays: Number(splitForm.intervalDays) || 30,
-          reason: splitForm.reason.trim(),
-        }),
+        body: JSON.stringify(buildPlanBody({ invoiceId: splitDialog.id }, splitForm)),
       })
       toast.success(e.splitDone)
       setSplitDialog(null)
@@ -738,7 +749,7 @@ export function FinanceClient({
   // grade carries the same plan (same parts, same dates).
   async function splitGeneration() {
     if (!structYear || !structGrade) return
-    if (!genSplitForm.firstDueDate) {
+    if (genSplitForm.dueDates.some((d) => !d)) {
       toast.error(e.splitNeedsDate)
       return
     }
@@ -750,17 +761,10 @@ export function FinanceClient({
     try {
       const res = await apiRequest<{ invoices: { invoiceNo: string; parts: number }[] }>("/api/v1/finance/instalments", {
         method: "POST",
-        body: JSON.stringify({
-          academicYearId: structYear,
-          gradeLevelId: structGrade,
-          count: Number(genSplitForm.count),
-          firstDueDate: genSplitForm.firstDueDate,
-          intervalDays: Number(genSplitForm.intervalDays) || 30,
-          reason: genSplitForm.reason.trim(),
-        }),
+        body: JSON.stringify(buildPlanBody({ academicYearId: structYear, gradeLevelId: structGrade }, genSplitForm)),
       })
       toast.success(`${e.splitDone}: ${res.invoices.length}`)
-      setGenSplitForm({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" })
+      setGenSplitForm(NEW_PLAN)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     } finally {
@@ -797,22 +801,24 @@ export function FinanceClient({
   // M3: the approval says it in plain words — after the refund the family
   // owes the amount again, unless a credit note took it off first.
   function approveRefund(refund: RefundRow) {
-    const owesAgain = refund.payment.invoice.owed + refund.amount
+    const owesAgain = owedAfterRefund(refund.payment.invoice, refund.amount)
     confirm({
       title: e.approveRefund,
-      description: `${e.refundOwesAgain}: ${formatMoney(owesAgain, locale)}`,
+      description: owesAgain > 0 ? `${e.refundOwesAgain}: ${formatMoney(owesAgain, locale)}` : e.refundOwesNothing,
       onConfirm: async () => {
         await decideRefund(refund, "APPROVED")
       },
     })
   }
 
+  const paidOwesAgain = paidDialog ? owedAfterRefund(paidDialog.payment.invoice, paidDialog.amount) : 0
+
   function openPaidDialog(refund: RefundRow) {
     setPaidForm({ method: "CASH", reference: "", walletId: "" })
     setPaidDialog(refund)
   }
 
-  const outstanding = summary ? summary.invoicedTotal - summary.paidTotal : 0
+  const outstanding = summary?.outstandingTotal ?? 0
   const CAT_LABELS: Record<string, string> = {
     SALARIES: f.catSalaries,
     UTILITIES: f.catUtilities,
@@ -970,6 +976,16 @@ export function FinanceClient({
                         <Badge variant={INV_VARIANT[r.status] ?? "secondary"}>{STATUS_LABELS[r.status] ?? r.status}</Badge>
                         {/* S5: the "waiting for approval" sign on a discounted draft. */}
                         {r.status === "DRAFT" && <Badge variant="warning">{e.waitingSign}</Badge>}
+                        {/* M4: late money and the next date, worked out by the server. */}
+                        {r.status !== "DRAFT" && r.overdueAmount > 0 && (
+                          <Badge variant="destructive">{f.invOverdue}: {formatMoney(r.overdueAmount, locale)}</Badge>
+                        )}
+                        {r.status !== "DRAFT" && r.nextDueDate && (
+                          <span className="text-muted-foreground text-xs">
+                            {e.nextPart}: {formatMoney(r.nextDueAmount, locale)} · {formatDate(r.nextDueDate, locale)}
+                          </span>
+                        )}
+                        {r.toGiveBack > 0 && <span className="text-xs">{e.cancelGiveBack}: {formatMoney(r.toGiveBack, locale)}</span>}
                       </div>
                     ),
                   },
@@ -1005,13 +1021,13 @@ export function FinanceClient({
                         ))}
                         {/* M3: a wrong invoice comes back through a credit note. */}
                         {canManage && r.status !== "DRAFT" && r.status !== "CANCELLED" && (
-                          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCancelDialog(r); setCancelReason("") }}>
+                          <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { setCancelDialog(r); setCancelReason(""); setCreditWhole(true); setCreditAmount("") }}>
                             <X className="size-3.5" /> {e.cancelInvoice}
                           </Button>
                         )}
                         {/* M4: split an open invoice into instalments. */}
                         {canManage && r.status !== "DRAFT" && r.status !== "CANCELLED" && (
-                          <Button size="sm" variant="ghost" onClick={() => { setSplitDialog(r); setSplitForm({ count: 3, firstDueDate: "", intervalDays: 30, reason: "" }) }}>
+                          <Button size="sm" variant="ghost" onClick={() => { setSplitDialog(r); setSplitForm(r.instalments.length > 0 ? { dueDates: r.instalments.map((p) => p.dueDate.slice(0, 10)), reason: "" } : NEW_PLAN) }}>
                             <Wand2 className="size-3.5" /> {e.splitInvoice}
                           </Button>
                         )}
@@ -1238,14 +1254,7 @@ export function FinanceClient({
               <Card className="py-0">
                 <CardContent className="py-3">
                   <div className="flex flex-wrap items-end gap-2 text-sm">
-                    <div className="space-y-1">
-                      <Label className="text-xs">{e.splitCount}</Label>
-                      <Input type="number" min={2} max={12} dir="ltr" className="w-20" value={genSplitForm.count} onChange={(ev) => setGenSplitForm({ ...genSplitForm, count: Number(ev.target.value) })} />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">{e.splitFirstDue}</Label>
-                      <Input type="date" dir="ltr" className="w-40" value={genSplitForm.firstDueDate} onChange={(ev) => setGenSplitForm({ ...genSplitForm, firstDueDate: ev.target.value })} />
-                    </div>
+                    <PlanDates dates={genSplitForm.dueDates} onChange={(dueDates) => setGenSplitForm({ ...genSplitForm, dueDates })} />
                     <div className="space-y-1">
                       <Label className="text-xs">{e.splitReason}</Label>
                       <Input className="w-56" value={genSplitForm.reason} onChange={(ev) => setGenSplitForm({ ...genSplitForm, reason: ev.target.value })} />
@@ -1997,16 +2006,8 @@ export function FinanceClient({
                 <span className="font-mono" dir="ltr">{splitDialog.invoiceNo}</span> · {formatMoney(splitDialog.balance, locale)}
                 {splitDialog.instalments.length > 0 && <span className="block text-xs">{e.splitReplace}</span>}
               </p>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>{e.splitCount}</Label>
-                  <Input type="number" min={2} max={12} dir="ltr" value={splitForm.count} onChange={(ev) => setSplitForm({ ...splitForm, count: Number(ev.target.value) })} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{e.splitFirstDue}</Label>
-                  <Input type="date" dir="ltr" value={splitForm.firstDueDate} onChange={(ev) => setSplitForm({ ...splitForm, firstDueDate: ev.target.value })} />
-                </div>
-              </div>
+              {splitDialog.planReason && <p className="text-muted-foreground text-xs">{e.splitLastReason}: {splitDialog.planReason}</p>}
+              <PlanDates dates={splitForm.dueDates} onChange={(dueDates) => setSplitForm({ ...splitForm, dueDates })} />
               <div className="space-y-1.5">
                 <Label>{e.splitReason}</Label>
                 <Input value={splitForm.reason} onChange={(ev) => setSplitForm({ ...splitForm, reason: ev.target.value })} placeholder={e.splitReason} />
@@ -2033,11 +2034,28 @@ export function FinanceClient({
               <p className="text-muted-foreground text-sm">
                 <span className="font-mono" dir="ltr">{cancelDialog.invoiceNo}</span> · {formatMoney(cancelDialog.total - cancelDialog.credited, locale)}
               </p>
+              <Select value={creditWhole ? "whole" : "part"} onValueChange={(v) => setCreditWhole(v === "whole")}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="whole">{e.creditWhole}</SelectItem>
+                  <SelectItem value="part">{e.creditPart}</SelectItem>
+                </SelectContent>
+              </Select>
+              {!creditWhole && (
+                <div className="space-y-1.5">
+                  <Label>{e.creditAmount}</Label>
+                  <Input type="number" min={0.01} step="0.01" max={cancelDialog.total - cancelDialog.credited} dir="ltr" value={creditAmount} onChange={(ev) => setCreditAmount(ev.target.value)} />
+                </div>
+              )}
               <p className="rounded-md border bg-muted/30 p-3 text-sm">
-                {cancelDialog.credited > 0 ? e.cancelAlreadyCredited : e.cancelAllText}
-                {(cancelDialog.paid - cancelDialog.refunded > 0) && (
+                {creditWhole ? e.cancelAllText : e.creditPartText}
+                {creditWhole && creditGiveBack === 0 && ` ${e.cancelThen}`}
+                {creditGiveBack > 0 && (
                   <span className="mt-2 block font-medium">
-                    {e.cancelGiveBack}: {formatMoney(cancelDialog.paid - cancelDialog.refunded, locale)}
+                    {e.cancelGiveBack}: {formatMoney(creditGiveBack, locale)}
+                    {creditWhole && <span className="mt-1 block text-xs font-normal">{e.cancelAfterGiveBack}</span>}
                   </span>
                 )}
               </p>
@@ -2069,8 +2087,14 @@ export function FinanceClient({
                 <span className="font-mono" dir="ltr">{paidDialog.payment.receiptNo}</span> · {formatMoney(paidDialog.amount, locale)}
               </p>
               <p className="rounded-md border bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
-                {e.refundOwesAgain}: {formatMoney(paidDialog.payment.invoice.owed + paidDialog.amount, locale)}
-                <span className="mt-1 block text-xs">{e.refundOwesAgainHint}</span>
+                {paidOwesAgain > 0 ? (
+                  <>
+                    {e.refundOwesAgain}: {formatMoney(paidOwesAgain, locale)}
+                    <span className="mt-1 block text-xs">{e.refundOwesAgainHint}</span>
+                  </>
+                ) : (
+                  e.refundOwesNothing
+                )}
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -2123,6 +2147,40 @@ export function FinanceClient({
   )
 }
 
+const NEW_PLAN = { dueDates: ["", "", ""], reason: "" }
+
+/** M4: how many parts, and the school's own date for each. Setting the first
+ *  date fills the empty ones a month apart; every date can be changed. */
+function PlanDates({ dates, onChange }: { dates: string[]; onChange: (dates: string[]) => void }) {
+  const e = useT().financeExtra
+  const resize = (count: number) => {
+    const n = Math.min(12, Math.max(2, count || 2))
+    const next = dates[0] ? monthlyDates(dates[0], n) : Array.from({ length: n }, () => "")
+    onChange(next.map((d, i) => dates[i] || d))
+  }
+  const set = (index: number, value: string) => {
+    const typed = dates.map((d, i) => (i === index ? value : d))
+    const filled = index === 0 && value ? monthlyDates(value, dates.length) : typed
+    onChange(typed.map((d, i) => d || filled[i]))
+  }
+  return (
+    <div className="space-y-2">
+      <div className="space-y-1">
+        <Label className="text-xs">{e.splitCount}</Label>
+        <Input type="number" min={2} max={12} dir="ltr" className="w-20" value={dates.length} onChange={(ev) => resize(Number(ev.target.value))} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {dates.map((d, i) => (
+          <div key={i} className="space-y-1">
+            <Label className="text-xs">{e.splitDue} {i + 1}</Label>
+            <Input type="date" dir="ltr" value={d} onChange={(ev) => set(i, ev.target.value)} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // M5: the daily closing. The person counts first; the server claims the
 // money and works out the expected sums and the differences. Counts
@@ -2149,19 +2207,20 @@ interface ClosingView {
   to: string
   status: string
   note: string | null
+  sentBackReason: string | null
   closedBy: string | null
   confirmedBy: string | null
   confirmedAt: string | null
   lines: ClosingLineView[]
 }
 
-function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]; canApprove: boolean; onSaved: () => void }) {
+/** Exported for its test. */
+export function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]; canApprove: boolean; onSaved: () => void }) {
   const t = useT()
   const e = t.financeExtra
-  const f = t.finance
   const { locale } = useLocale()
-  const { confirm, confirmDialog } = useConfirm()
   const [items, setItems] = useState<ClosingView[]>([])
+  const [waiting, setWaiting] = useState<CountChannel[]>([])
   const [older, setOlder] = useState<{ payments: number; received: number; refunds: number; givenBack: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -2174,9 +2233,10 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await apiRequest<{ items: ClosingView[]; older: { payments: number; received: number; refunds: number; givenBack: number } }>("/api/v1/finance/closings")
+      const data = await apiRequest<{ items: ClosingView[]; channels: CountChannel[]; older: { payments: number; received: number; refunds: number; givenBack: number } }>("/api/v1/finance/closings")
       setItems(data.items)
       setOlder(data.older)
+      setWaiting(data.channels)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
     } finally {
@@ -2188,31 +2248,26 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
     void load()
   }, [load])
 
-  const channels: { key: string; label: string; method: string; walletName?: string }[] = [
-    { key: "CASH", label: f.cash, method: "CASH" },
-    { key: "BANK_TRANSFER", label: f.bankTransfer, method: "BANK_TRANSFER" },
-    { key: "CARD", label: f.card, method: "CARD" },
-    { key: "ONLINE", label: f.online, method: "ONLINE" },
-    ...wallets.filter((w) => w.active).map((w) => ({ key: `WALLET:${w.name}`, label: `${f.wallet}: ${locale === "ar" ? w.nameAr : w.name}`, method: "WALLET", walletName: w.name })),
-  ]
+  // What to count: the ways of payment that hold money now (the server names
+  // them, without a sum), then cash, bank and the school's wallets. While
+  // counting again, exactly what that closing holds.
+  const recounted = recountId ? items.find((c) => c.id === recountId) : undefined
+  const required: CountChannel[] = recounted ? recounted.lines.filter((l) => l.countPayments > 0 || l.givenBack > 0) : waiting
+  const offered: CountChannel[] = recounted
+    ? []
+    : [{ method: "CASH", walletName: null }, { method: "BANK_TRANSFER", walletName: null }, ...wallets.filter((w) => w.active).map((w) => ({ method: "WALLET", walletName: w.name }))]
+  const requiredKeys = new Set(required.map(channelKey))
+  const channels = [...required, ...offered.filter((c) => !requiredKeys.has(channelKey(c)))]
 
   async function submitClosing(recountOf?: string) {
-    const countedList = Object.entries(counted)
-      .filter(([, v]) => v !== "" && Number(v) >= 0)
-      .map(([key, v]) => {
-        const ch = channels.find((c) => c.key === key)
-        return { method: ch!.method, walletName: ch!.walletName ?? "", amount: Number(v) }
-      })
+    const body = JSON.stringify(buildCountBody(channels, counted, note))
     setSaving(true)
     try {
       if (recountOf) {
-        await apiRequest(`/api/v1/finance/closings/${recountOf}`, { method: "POST", body: JSON.stringify({ counted: countedList, note: note.trim() }) })
-        toast.success(e.splitDone)
+        await apiRequest(`/api/v1/finance/closings/${recountOf}`, { method: "POST", body })
+        toast.success(e.recountDone)
       } else {
-        const res = await apiRequest<{ closingNo: string; lines: ClosingLineView[] }>("/api/v1/finance/closings", {
-          method: "POST",
-          body: JSON.stringify({ counted: countedList, note: note.trim() }),
-        })
+        const res = await apiRequest<{ closingNo: string; lines: ClosingLineView[] }>("/api/v1/finance/closings", { method: "POST", body })
         setResult({ closingNo: res.closingNo, lines: res.lines })
         toast.success(e.closingDone)
       }
@@ -2222,27 +2277,20 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
       load()
       onSaved()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      if (err instanceof ApiError && err.code === "COUNT_MISSING") {
+        const missing = (err.details as { channels?: CountChannel[] } | undefined)?.channels ?? []
+        toast.error(`${e.countMissing}: ${missing.map((c) => paymentMethodLabel(c.method, locale, c.walletName)).join(locale === "ar" ? "، " : ", ")}`)
+        load()
+      } else {
+        toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
+      }
     } finally {
       setSaving(false)
     }
   }
 
-  function decide(closing: ClosingView, action: "CONFIRM" | "SEND_BACK") {
-    if (action === "SEND_BACK") {
-      confirm({
-        title: e.sendBack,
-        description: closing.closingNo,
-        onConfirm: async () => {
-          // The reason comes from the prompt below (sendReason state).
-          await sendBack(closing, sendReason)
-        },
-      })
-    } else {
-      void doDecide(closing, "CONFIRM")
-    }
-  }
-
+  // Sending back needs a reason, so it has its own small form.
+  const [sendBackOf, setSendBackOf] = useState<ClosingView | null>(null)
   const [sendReason, setSendReason] = useState("")
 
   async function doDecide(closing: ClosingView, action: "CONFIRM" | "SEND_BACK", reason?: string) {
@@ -2251,6 +2299,7 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
       await apiRequest(`/api/v1/finance/closings/${closing.id}`, { method: "PATCH", body: JSON.stringify({ action, reason }) })
       toast.success(e.saved)
       setSendReason("")
+      setSendBackOf(null)
       load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
@@ -2265,6 +2314,11 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
       return
     }
     await doDecide(closing, "SEND_BACK", reason.trim())
+  }
+
+  const channelLabel = (c: CountChannel) => {
+    const wallet = c.walletName ? wallets.find((w) => w.name === c.walletName) : undefined
+    return paymentMethodLabel(c.method, locale, locale === "ar" && wallet ? wallet.nameAr : c.walletName)
   }
 
   const statusVariant = (st: string): "success" | "warning" | "info" => (st === "CONFIRMED" ? "success" : st === "SENT_BACK" ? "warning" : "info")
@@ -2285,19 +2339,23 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
         <CardContent className="py-3">
           <div className="grid gap-2 sm:grid-cols-3">
             {channels.map((ch) => (
-              <div key={ch.key} className="space-y-1">
-                <Label className="text-xs">{ch.label}</Label>
+              <div key={channelKey(ch)} className="space-y-1">
+                <Label className="text-xs">
+                  {channelLabel(ch)}
+                  {requiredKeys.has(channelKey(ch)) && <span className="text-destructive">*</span>}
+                </Label>
                 <Input
                   type="number"
                   min={0}
                   step="0.01"
                   dir="ltr"
-                  value={counted[ch.key] ?? ""}
-                  onChange={(ev) => setCounted({ ...counted, [ch.key]: ev.target.value })}
+                  value={counted[channelKey(ch)] ?? ""}
+                  onChange={(ev) => setCounted({ ...counted, [channelKey(ch)]: ev.target.value })}
                 />
               </div>
             ))}
           </div>
+          <p className="text-muted-foreground mt-1.5 text-xs">{recounted ? `${recounted.closingNo} · ` : ""}{e.countAllHint}</p>
           <div className="mt-2 space-y-1.5">
             <Label className="text-xs">{e.closingNote}</Label>
             <Input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder={e.closingNoteHint} />
@@ -2354,30 +2412,24 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
                         {c.confirmedBy ? ` · ${e.confirmedBy}: ${c.confirmedBy}` : ""}
                       </div>
                       {c.note && <div className="text-muted-foreground mt-0.5 max-w-80 truncate text-xs" title={c.note}>{c.note}</div>}
+                      {c.sentBackReason && <div className="text-muted-foreground mt-0.5 max-w-80 truncate text-xs" title={c.sentBackReason}>{e.sendBackReason}: {c.sentBackReason}</div>}
                     </div>
                     <div className="flex flex-wrap items-center gap-1">
-                      <Badge variant={statusVariant(c.status)}>{c.status}</Badge>
-                      {c.status !== "CONFIRMED" && (
-                        <Button asChild variant="ghost" size="sm">
-                          <a href={`/admin/print/closing/${c.id}`}>
-                            <Printer className="size-3.5" /> {t.printDocs.print}
-                          </a>
-                        </Button>
-                      )}
+                      <Badge variant={statusVariant(c.status)}>{c.status === "CONFIRMED" ? e.closingConfirmed : c.status === "SENT_BACK" ? e.closingSentBack : e.closingWaiting}</Badge>
+                      <Button asChild variant="ghost" size="sm">
+                        <a href={`/admin/print/closing/${c.id}`}>
+                          <Printer className="size-3.5" /> {t.printDocs.print}
+                        </a>
+                      </Button>
                       {canApprove && c.status === "OPEN" && c.closedBy !== null && (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => decide(c, "CONFIRM")}>
+                          <Button size="sm" variant="outline" onClick={() => void doDecide(c, "CONFIRM")}>
                             <Check className="size-3.5" /> {e.confirmClosing}
                           </Button>
-                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => decide(c, "SEND_BACK")}>
+                          <Button size="sm" variant="outline" className="text-destructive" onClick={() => { setSendReason(""); setSendBackOf(c) }}>
                             <X className="size-3.5" /> {e.sendBack}
                           </Button>
                         </>
-                      )}
-                      {canApprove && c.status === "SENT_BACK" && c.confirmedBy === null && (
-                        <Button size="sm" variant="outline" onClick={() => decide(c, "CONFIRM")}>
-                          <Check className="size-3.5" /> {e.confirmClosing}
-                        </Button>
                       )}
                       {c.status === "SENT_BACK" && (
                         <Button size="sm" variant="outline" onClick={() => { setRecountId(c.id); setCounted({}); window.scrollTo({ top: 0, behavior: "smooth" }) }}>
@@ -2395,7 +2447,24 @@ function ClosingsTab({ wallets, canApprove, onSaved }: { wallets: WalletOption[]
           )}
         </CardContent>
       </Card>
-      {confirmDialog}
+      <Dialog open={!!sendBackOf} onOpenChange={(o) => !o && setSendBackOf(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{e.sendBack}</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground text-sm">
+            <span className="font-mono" dir="ltr">{sendBackOf?.closingNo}</span> · {e.sendBackText}
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="closing-send-back">{e.sendBackReason}</Label>
+            <Input id="closing-send-back" value={sendReason} onChange={(ev) => setSendReason(ev.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSendBackOf(null)}>{t.common.cancel}</Button>
+            <Button onClick={() => sendBackOf && sendBack(sendBackOf, sendReason)} disabled={saving}>{e.sendBack}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </TabsContent>
   )
 }
@@ -2420,7 +2489,7 @@ function ClosingLinesTable({ lines }: { lines: ClosingLineView[] }) {
       <tbody>
         {lines.map((l) => (
           <tr key={l.id + l.method + (l.walletName ?? "")} className="border-b last:border-0">
-            <td className="px-2 py-1.5">{f.cash === "" ? "" : methodLabelOf(l.method, l.walletName, locale)}</td>
+            <td className="px-2 py-1.5">{paymentMethodLabel(l.method, locale, l.walletName)}</td>
             <td className="px-2 py-1.5">{l.countPayments}</td>
             <td className="px-2 py-1.5 text-end" dir="ltr">{formatMoney(l.received, locale)}</td>
             <td className="px-2 py-1.5 text-end" dir="ltr">{formatMoney(l.givenBack, locale)}</td>
@@ -2434,15 +2503,6 @@ function ClosingLinesTable({ lines }: { lines: ClosingLineView[] }) {
       </tbody>
     </table>
   )
-}
-
-function methodLabelOf(method: string, walletName: string | null, locale: string): string {
-  if (method === "WALLET") return `${locale === "ar" ? "محفظة" : "Wallet"}: ${walletName ?? ""}`
-  if (method === "CASH") return locale === "ar" ? "نقداً" : "Cash"
-  if (method === "BANK_TRANSFER") return locale === "ar" ? "حوالة بنكية" : "Bank transfer"
-  if (method === "CARD") return locale === "ar" ? "بطاقة" : "Card"
-  if (method === "ONLINE") return locale === "ar" ? "دفع إلكتروني" : "Online"
-  return method
 }
 
 function e2(t: ReturnType<typeof useT>) {

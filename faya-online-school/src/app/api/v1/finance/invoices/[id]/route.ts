@@ -8,6 +8,7 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
+import { invoiceStatusOf } from "@/lib/invoice-money"
 
 const patchSchema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
@@ -46,7 +47,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       if (fresh.discount > fresh.subtotal + 0.001) {
         return { ok: false, code: "VALIDATION_ERROR", message: "Discount exceeds the invoice lines", status: 422 }
       }
-      const status = body.action === "APPROVE" ? "ISSUED" : "CANCELLED"
+      // A discount of the whole amount leaves nothing to pay: such an invoice
+      // is settled at once (src/lib/invoice-money.ts).
+      const status = body.action === "APPROVE" ? invoiceStatusOf({ ...fresh, status: "ISSUED" }) : "CANCELLED"
       const moved = await tx.invoice.updateMany({
         where: { id, status: "DRAFT" },
         data: { status, decidedById: g.session.sub, decidedAt: new Date() },

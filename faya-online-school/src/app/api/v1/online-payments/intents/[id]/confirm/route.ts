@@ -13,10 +13,12 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { sendInApp } from "@/lib/notify"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
-import { owedOf, invoiceStatusOf } from "@/lib/invoice-money"
+import { owedOf, invoiceStatusOf, unchanged } from "@/lib/invoice-money"
+import { round2 } from "@/lib/finance-extras"
+import { closeWaitingRequests, tellRequestsClosed } from "@/lib/payment-requests"
 
 type ConfirmOutcome =
-  | { ok: true; paymentId: string; receiptNo: string; invoiceStatus: string }
+  | { ok: true; paymentId: string; receiptNo: string; invoiceStatus: string; closedRequests: number }
   | { ok: false; code: string; message: string; status: number; details?: unknown }
 
 /** POST /api/v1/online-payments/intents/[id]/confirm — AWAITING_CONFIRMATION → COMPLETED. */
@@ -89,11 +91,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           },
         })
 
-        const newPaid = fresh.invoice.paid + fresh.amount
+        const newPaid = round2(fresh.invoice.paid + fresh.amount)
         const invoiceStatus = invoiceStatusOf({ ...fresh.invoice, paid: newPaid })
         // Move the invoice only if nobody has touched it since the read above.
         const moved = await tx.invoice.updateMany({
-          where: { id: fresh.invoiceId, paid: fresh.invoice.paid, status: fresh.invoice.status },
+          where: unchanged(fresh.invoice),
           data: { paid: newPaid, status: invoiceStatus },
         })
         if (moved.count === 0) {
@@ -103,12 +105,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         // M3: an invoice that just became PAID no longer needs the family's
         // OTHER waiting payment requests — closed in the same transaction,
         // except the one being confirmed right here.
-        if (invoiceStatus === "PAID") {
-          await tx.paymentIntent.updateMany({
-            where: { invoiceId: fresh.invoiceId, id: { not: fresh.id }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
-            data: { status: "CANCELLED" },
-          })
-        }
+        const closedRequests = invoiceStatus === "PAID" ? await closeWaitingRequests(tx, fresh.invoiceId, fresh.id) : 0
 
         // Close the intent only if it is still awaiting confirmation; on a
         // loss the whole transaction rolls back and no receipt is written.
@@ -139,7 +136,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           data: { gatewayPayload: JSON.stringify(payload) },
         })
 
-        return { ok: true, paymentId: payment.id, receiptNo, invoiceStatus }
+        return { ok: true, paymentId: payment.id, receiptNo, invoiceStatus, closedRequests }
       })
     }))
 
@@ -165,6 +162,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       type: "SUCCESS",
       link: "/portal",
     })
+
+    if (result.closedRequests > 0) {
+      await tellRequestsClosed({ studentId: intent.invoice.studentId, invoiceNo: intent.invoice.invoiceNo, documentNo: result.receiptNo, cancelled: false })
+    }
 
     await logAudit({
       userId: g.session.sub,

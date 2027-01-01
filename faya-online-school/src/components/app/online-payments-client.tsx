@@ -448,10 +448,15 @@ function WalletsTab({ canManage }: { canManage: boolean }) {
   const [rows, setRows] = useState<WalletRow[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // The list on the server is not empty: an empty one can be saved over it.
+  const [hadWallets, setHadWallets] = useState(false)
 
   useEffect(() => {
     apiRequest<WalletRow[]>("/api/v1/online-payments/wallets")
-      .then((list) => setRows(list.map((w) => ({ ...w }))))
+      .then((list) => {
+        setRows(list.map((w) => ({ ...w })))
+        setHadWallets(list.length > 0)
+      })
       .catch((e) => toast.error((e as Error).message))
       .finally(() => setLoading(false))
   }, [])
@@ -475,6 +480,11 @@ function WalletsTab({ canManage }: { canManage: boolean }) {
   }
 
   const save = async () => {
+    // A half-filled wallet is not dropped without a word.
+    if (rows.some((r) => !r.name.trim() !== !r.number.trim())) {
+      toast.error(op.walletIncomplete)
+      return
+    }
     setSaving(true)
     try {
       const saved = await apiRequest<WalletRow[]>("/api/v1/online-payments/wallets", {
@@ -484,6 +494,7 @@ function WalletsTab({ canManage }: { canManage: boolean }) {
         }),
       })
       setRows(saved.map((w) => ({ ...w })))
+      setHadWallets(saved.length > 0)
       toast.success(t.common.saved)
     } catch (e) {
       toast.error((e as Error).message)
@@ -532,14 +543,14 @@ function WalletsTab({ canManage }: { canManage: boolean }) {
                 </div>
                 {!w.active && (
                   <p className="text-muted-foreground text-xs">
-                    {locale === "ar" ? "محفظة موقوفة — لا تقبل دفنًا جديدة." : "Inactive wallet — takes no new payments."}
+                    {locale === "ar" ? "محفظة موقوفة، ولا تقبل دفعات جديدة." : "Inactive wallet, takes no new payments."}
                   </p>
                 )}
               </div>
             ))}
           </div>
         )}
-        {canManage && rows.length > 0 && (
+        {canManage && (rows.length > 0 || hadWallets) && (
           <div className="mt-3">
             <Button type="button" onClick={save} disabled={saving}>{op.saveWallets}</Button>
           </div>

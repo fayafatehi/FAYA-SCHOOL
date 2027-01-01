@@ -113,7 +113,17 @@ export function ParentFees({ child }: { child: ChildSummary }) {
                 header: t.common.status,
                 render: (inv) => {
                   const s = invoiceStatusInfo(t, inv.status)
-                  return <Badge variant={s.variant === "default" ? "secondary" : s.variant}>{s.label}</Badge>
+                  return (
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge variant={s.variant === "default" ? "secondary" : s.variant}>{s.label}</Badge>
+                      {/* M4: late money, worked out by the server. */}
+                      {(inv.overdueAmount ?? 0) > 0 && (
+                        <Badge variant="destructive">
+                          {t.feesPortal.statusOverdue}: {moneyOrDash(inv.overdueAmount, locale)}
+                        </Badge>
+                      )}
+                    </div>
+                  )
                 },
               },
             ]}

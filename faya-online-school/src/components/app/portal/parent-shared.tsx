@@ -127,6 +127,8 @@ export interface FeeInvoice {
   balance?: number | null
   credited?: number | null
   /** M3: the family sees its APPROVED credit notes. */
+  /** M4: the part whose date has passed, worked out by the server. */
+  overdueAmount?: number
   creditNotes?: { id: string; creditNo: string; amount: number; createdAt: string }[]
   /** M4: the plan under the invoice — what each part still holds. */
   instalments?: { number: number; dueDate: string; amount: number; openAmount: number }[]

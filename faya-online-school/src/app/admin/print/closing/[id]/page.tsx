@@ -9,6 +9,7 @@ import { staffHasPermission } from "@/lib/student-access"
 import { getLocale } from "@/lib/i18n"
 import { PrintButton } from "@/components/app/print-button"
 import { formatDateTime, formatMoney } from "@/lib/utils"
+import { paymentMethodLabel } from "@/lib/payment-methods"
 
 export default async function ClosingPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getFreshSession()
@@ -92,7 +93,7 @@ export default async function ClosingPrintPage({ params }: { params: Promise<{ i
                 {closing.lines.map((l) => (
                   <tr key={l.id} className="border-b last:border-0">
                     <td className="px-2 py-1.5">
-                      {l.method === "WALLET" ? `${rtl ? "محفظة" : "Wallet"}: ${l.walletName ?? ""}` : l.method}
+                      {paymentMethodLabel(l.method, locale, l.walletName)}
                     </td>
                     <td className="px-2 py-1.5">{l.countPayments}</td>
                     <td className="px-2 py-1.5 text-end" dir="ltr">{money(l.received)}</td>
@@ -110,6 +111,12 @@ export default async function ClosingPrintPage({ params }: { params: Promise<{ i
             <section className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm">
               <span className="text-neutral-500">{rtl ? "السبب" : "Reason"}: </span>
               {closing.note}
+            </section>
+          )}
+          {closing.sentBackReason && (
+            <section className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm">
+              <span className="text-neutral-500">{rtl ? "سبب طلب العدّ من جديد" : "Why it was counted again"}: </span>
+              {closing.sentBackReason}
             </section>
           )}
 

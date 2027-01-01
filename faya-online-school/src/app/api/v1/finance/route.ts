@@ -7,12 +7,14 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { moreThanTwoDecimals, round2 } from "@/lib/finance-extras"
-import { owedOf, toGiveBackOf, invoiceStatusOf } from "@/lib/invoice-money"
-import { invoiceInstalmentView, splitTotal, planDates, validatePlan, INSTALMENTS_MIN, INSTALMENTS_MAX } from "@/lib/instalments"
+import { owedOf, toGiveBackOf, invoiceStatusOf, unchanged, MONEY_TOLERANCE } from "@/lib/invoice-money"
+import { invoiceInstalmentView, splitTotal, datesOf, validatePlan, INSTALMENTS_MIN, INSTALMENTS_MAX } from "@/lib/instalments"
 import { getWallets, usableWallet, normalizeReference } from "@/lib/wallets"
 import type { WalletConfig } from "@/lib/wallets"
+import { schoolDayStart } from "@/lib/ai-limits"
 import { canReadStudent, studentAccess, studentIdFilter } from "@/lib/student-access"
-import { sendInApp } from "@/lib/notify"
+import { owedInTotal } from "@/lib/finance-totals"
+import { closeWaitingRequests, tellRequestsClosed } from "@/lib/payment-requests"
 
 const feeTypeSchema = z.object({
   code: z.string().trim().min(1).max(10).toUpperCase(),
@@ -50,16 +52,19 @@ export async function GET(req: Request) {
     if (kind === "summary") {
       // M3: invoiced minus credited (credit notes take invoices back) and
       // received minus given back (refunds marked as paid leave again).
-      const [invoiced, creditedSum, paid, givenBack, expenses] = await Promise.all([
-        db.invoice.aggregate({ where: { status: { notIn: ["CANCELLED", "DRAFT"] } }, _sum: { total: true }, _count: { _all: true } }),
-        db.invoice.aggregate({ where: { status: { notIn: ["CANCELLED", "DRAFT"] } }, _sum: { credited: true } }),
+      const [invoiced, open, paid, givenBack, expenses] = await Promise.all([
+        db.invoice.aggregate({ where: { status: { notIn: ["CANCELLED", "DRAFT"] } }, _sum: { total: true, credited: true }, _count: { _all: true } }),
+        owedInTotal(),
         db.payment.aggregate({ _sum: { amount: true } }),
         db.refund.aggregate({ where: { status: "PAID" }, _sum: { amount: true } }),
         db.expense.aggregate({ _sum: { amount: true } }),
       ])
       return ok({
-        invoicedTotal: round2((invoiced._sum.total ?? 0) - (creditedSum._sum.credited ?? 0)),
+        invoicedTotal: round2((invoiced._sum.total ?? 0) - (invoiced._sum.credited ?? 0)),
         paidTotal: round2((paid._sum.amount ?? 0) - (givenBack._sum.amount ?? 0)),
+        // What families owe, invoice by invoice. Money that the school still
+        // has to give one family never makes another family's debt smaller.
+        outstandingTotal: open,
         expensesTotal: expenses._sum.amount ?? 0,
         invoiceCount: invoiced._count._all,
       })
@@ -73,16 +78,33 @@ export async function GET(req: Request) {
     // S5: a DRAFT invoice waits for approval — it is not a real bill yet, so it
     // is in no list and no total. Staff ask for DRAFT rows explicitly (the
     // waiting-for-approval list does); a family never sees a DRAFT at all.
-    const draftFree: Prisma.InvoiceWhereInput["status"] = access.all
+    // OVERDUE is worked out from the due dates, so no row ever stores it.
+    const overdueOnly = status === "OVERDUE"
+    const draftFree: Prisma.InvoiceWhereInput["status"] = overdueOnly
+      ? { notIn: ["DRAFT", "CANCELLED", "PAID"] }
+      : access.all
       ? status || { notIn: ["DRAFT"] }
       : status
         ? { equals: status, notIn: ["DRAFT"] }
         : { notIn: ["DRAFT"] }
 
-    const where = {
+    // M4: the worked-out instalment fields need the school's time zone — a
+    // day begins and ends there.
+    const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
+    const dayStart = schoolDayStart(new Date(), schoolTz)
+
+    const where: Prisma.InvoiceWhereInput = {
       status: draftFree,
       studentId: studentId || studentIdFilter(access),
       OR: p.search ? [{ invoiceNo: { contains: p.search } }, { student: { fullName: { contains: p.search } } }, { student: { studentNo: { contains: p.search } } }] : undefined,
+    }
+
+    if (overdueOnly) {
+      const late = await db.invoice.findMany({
+        where: { ...where, AND: [{ OR: [{ dueDate: { lt: dayStart } }, { instalments: { some: { dueDate: { lt: dayStart } } } }] }] },
+        include: { instalments: true },
+      })
+      where.id = { in: late.filter((inv) => invoiceInstalmentView(inv, inv.instalments, dayStart).overdueAmount > MONEY_TOLERANCE).map((inv) => inv.id) }
     }
 
     const [total, rows] = await Promise.all([
@@ -99,12 +121,6 @@ export async function GET(req: Request) {
         },
       }),
     ])
-
-    // M4: the worked-out instalment fields need the school's time zone — a
-    // day begins and ends there.
-    const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
-    const { schoolDayStart } = await import("@/lib/ai-limits")
-    const dayStart = schoolDayStart(new Date(), schoolTz)
 
     const viewOf = new Map(rows.map((inv) => [inv.id, invoiceInstalmentView(inv, inv.instalments, dayStart)]))
     const view = (inv: (typeof rows)[number]) => viewOf.get(inv.id)!
@@ -124,7 +140,8 @@ export async function GET(req: Request) {
         subtotal: inv.subtotal,
         discount: inv.discount,
         // S5: why the discount waits for approval — the approver reads it.
-        discountReason: inv.discountReason,
+        // A staff note, so not for a family.
+        discountReason: access.all ? inv.discountReason : null,
         total: inv.total,
         paid: inv.paid,
         // M3: the balance IS the owed amount from the one rule; credited,
@@ -136,6 +153,7 @@ export async function GET(req: Request) {
         // M4: the plan and its worked-out fields. The staff list keeps the
         // invoice's own dueDate and sees the next due part beside it.
         instalments: inv.instalments.map((it) => ({ number: it.number, dueDate: it.dueDate, amount: it.amount })),
+        planReason: access.all ? inv.planReason : null,
         overdueAmount: view(inv).overdueAmount,
         nextDueDate: view(inv).nextDueDate,
         nextDueAmount: view(inv).nextDueAmount,
@@ -204,8 +222,9 @@ export async function POST(req: Request) {
           instalments: z
             .object({
               count: z.number().int().min(INSTALMENTS_MIN).max(INSTALMENTS_MAX),
-              firstDueDate: z.string().min(1),
-              intervalDays: z.number().int().min(1).max(365).default(30),
+              firstDueDate: z.string().optional(),
+              intervalDays: z.number().int().min(1).max(365).optional(),
+              dueDates: z.array(z.string().min(1)).max(INSTALMENTS_MAX).optional(),
             })
             .optional(),
           items: z
@@ -262,10 +281,9 @@ export async function POST(req: Request) {
       // exactly the total and the dates must go up.
       let planRows: { number: number; dueDate: Date; amount: number }[] = []
       if (body.instalments) {
-        const first = new Date(body.instalments.firstDueDate)
-        if (isNaN(first.getTime())) return fail("VALIDATION_ERROR", "Invalid instalment firstDueDate", 422)
+        const dates = datesOf(body.instalments)
+        if (typeof dates === "string") return fail("VALIDATION_ERROR", dates, 422)
         const parts = splitTotal(total, body.instalments.count)
-        const dates = planDates(body.instalments.count, first, body.instalments.intervalDays)
         const rowsPlan = parts.map((amount, i) => ({ amount, dueDate: dates[i] }))
         const problem = validatePlan(rowsPlan, total)
         if (problem) return fail("VALIDATION_ERROR", problem, 422)
@@ -283,7 +301,7 @@ export async function POST(req: Request) {
               invoiceNo,
               issueDate: new Date(),
               dueDate: body.dueDate ? new Date(body.dueDate) : null,
-              status: wantsDiscount ? "DRAFT" : "ISSUED",
+              status: wantsDiscount ? "DRAFT" : invoiceStatusOf({ total, paid: 0, credited: 0, refunded: 0 }),
               subtotal,
               discount: body.discount,
               total,
@@ -355,12 +373,10 @@ export async function POST(req: Request) {
     // (as fee-structures/generate does) retries the whole transaction when the
     // receipt number collides, regenerating it from current data.
     type PaymentOutcome =
-      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string; sameTransferOf: string | null; closedIntentUserIds: string[] }
+      | { ok: true; id: string; receiptNo: string; invoiceStatus: string; invoiceNo: string; schoolId: string; sameTransferOf: string | null; studentId: string; closedRequests: number }
       | { ok: false; code: string; message: string; status: number; details?: unknown }
-    let closedIntentUserIds: string[] = []
     const result = await undoable(() => nextReference(async (): Promise<PaymentOutcome> => {
       return db.$transaction(async (tx): Promise<PaymentOutcome> => {
-        closedIntentUserIds = []
         const invoice = await tx.invoice.findUnique({ where: { id: body.invoiceId } })
         if (!invoice) return { ok: false, code: "NOT_FOUND", message: "Invoice not found", status: 404 }
         // S5: a DRAFT takes no payment — it is not a real bill yet.
@@ -396,7 +412,7 @@ export async function POST(req: Request) {
 
         const receiptCount = await tx.payment.count()
         const receiptNo = `RCP-${new Date().getFullYear()}-${String(receiptCount + 1).padStart(4, "0")}`
-        const newPaid = invoice.paid + body.amount
+        const newPaid = round2(invoice.paid + body.amount)
 
         const payment = await tx.payment.create({
           data: {
@@ -417,31 +433,17 @@ export async function POST(req: Request) {
         // Move the invoice only if nobody has touched it since the read above;
         // on a loss the caller gets a clear answer and no second receipt.
         const moved = await tx.invoice.updateMany({
-          where: { id: invoice.id, paid: invoice.paid, status: invoice.status },
+          where: unchanged(invoice),
           data: { paid: newPaid, status },
         })
         if (moved.count === 0) {
           // Thrown, not returned: the receipt created above must be undone.
           throw new RolledBack<PaymentOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "The invoice changed at the same moment — nothing was booked twice. Open the invoice and try again.", status: 409 })
         }
-        // M3: an invoice that just became PAID (or CANCELLED — never here)
-        // no longer needs the family's waiting payment requests. They close
-        // in the same transaction and the family hears it without staff
-        // notes.
-        if (status === "PAID") {
-          const waiting = await tx.paymentIntent.findMany({
-            where: { invoiceId: invoice.id, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
-            select: { id: true, createdById: true },
-          })
-          if (waiting.length > 0) {
-            await tx.paymentIntent.updateMany({
-              where: { id: { in: waiting.map((w) => w.id) }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
-              data: { status: "CANCELLED" },
-            })
-            closedIntentUserIds = waiting.map((w) => w.createdById).filter((v): v is string => !!v)
-          }
-        }
-        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId, sameTransferOf, closedIntentUserIds }
+        // M3: a settled invoice no longer needs the family's waiting payment
+        // requests. They close in the same transaction.
+        const closedRequests = status === "PAID" ? await closeWaitingRequests(tx, invoice.id) : 0
+        return { ok: true, id: payment.id, receiptNo, invoiceStatus: status, invoiceNo: invoice.invoiceNo, schoolId: invoice.schoolId, sameTransferOf, studentId: invoice.studentId, closedRequests }
       })
     }))
 
@@ -450,18 +452,8 @@ export async function POST(req: Request) {
     // Non-fatal: emitWebhook contains its own errors (never breaks the response).
     await emitWebhook(result.schoolId, "payment.recorded", { receiptNo: result.receiptNo, amount: body.amount, invoiceId: body.invoiceId })
 
-    // M3: the family hears that their waiting payment requests were closed —
-    // the invoice is settled. No staff notes in the message.
-    if (result.closedIntentUserIds.length > 0) {
-      await sendInApp({
-        userIds: result.closedIntentUserIds,
-        title: "Payment request closed",
-        titleAr: "أُغلق طلب الدفع",
-        body: `${result.invoiceNo} — ${result.receiptNo}`,
-        bodyAr: `${result.invoiceNo} — ${result.receiptNo}`,
-        type: "INFO",
-        link: "/portal/pay",
-      })
+    if (result.closedRequests > 0) {
+      await tellRequestsClosed({ studentId: result.studentId, invoiceNo: result.invoiceNo, documentNo: result.receiptNo, cancelled: false })
     }
 
     await logAudit({

@@ -129,8 +129,9 @@ describe("L4.4 — the phone authorization is server-checked", () => {
   })
 
   test("an authorized staff member's id works, is recorded and is notified", async () => {
-    // Yesterday's day (23h ago — inside the 24h limit) so the unique
-    // child+tripDay+trip+direction does not clash with the earlier record.
+    // The earlier record of this child would clash (one per child, day, trip
+    // and direction). "23 hours ago" is the same day after 23:00, so it goes.
+    await db.transportHandoverSignature.deleteMany({ where: { studentId: "st1" } })
     const res = await call(signPOST, "/api/v1/transport/sign", {
       method: "POST",
       body: buildSignBody(driverKey, {
@@ -138,7 +139,6 @@ describe("L4.4 — the phone authorization is server-checked", () => {
         allowedByPhone: true,
         allowedByStaffId: staffAdminId,
         signedByName: "Somebody Else",
-        capturedAt: new Date(Date.now() - 23 * 60 * 60_000).toISOString(),
       }),
     })
     expect(res.status).toBe(201)

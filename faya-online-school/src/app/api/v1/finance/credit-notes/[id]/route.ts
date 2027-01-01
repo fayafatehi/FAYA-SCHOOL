@@ -10,15 +10,16 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { RolledBack, undoable } from "@/lib/seq"
-import { invoiceStatusOf } from "@/lib/invoice-money"
-import { sendInApp } from "@/lib/notify"
+import { invoiceStatusOf, unchanged } from "@/lib/invoice-money"
+import { round2 } from "@/lib/finance-extras"
+import { closeWaitingRequests, tellRequestsClosed } from "@/lib/payment-requests"
 
 const patchSchema = z.object({
   status: z.enum(["APPROVED", "REJECTED"]),
 })
 
 type DecisionOutcome =
-  | { ok: true; status: string; invoiceStatus: string; closedUserIds: string[] }
+  | { ok: true; status: string; invoiceStatus: string; closedRequests: number }
   | { ok: false; code: string; message: string; status: number }
 
 /** PATCH /api/v1/finance/credit-notes/[id] — decide a waiting credit note. */
@@ -41,11 +42,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
     const body = patchSchema.parse(await req.json())
 
-    let closedUserIds: string[] = []
     const result = await undoable(async (): Promise<DecisionOutcome> => {
       return db.$transaction(
         async (tx): Promise<DecisionOutcome> => {
-          closedUserIds = []
           const fresh = await tx.creditNote.findUnique({ where: { id } })
           if (!fresh) return { ok: false, code: "NOT_FOUND", message: "Credit note not found", status: 404 }
           if (fresh.status !== "PENDING") {
@@ -80,10 +79,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
             // The credited amount moves with the invoice's old value in the
             // where — a concurrent refund or payment loses cleanly.
-            const newCredited = invoice.credited + fresh.amount
+            const newCredited = round2(invoice.credited + fresh.amount)
             const nextStatus = invoiceStatusOf({ ...invoice, credited: newCredited })
             const movedInvoice = await tx.invoice.updateMany({
-              where: { id: invoice.id, credited: invoice.credited, paid: invoice.paid, status: invoice.status },
+              where: unchanged(invoice),
               data: { credited: newCredited, status: nextStatus },
             })
             if (movedInvoice.count === 0) {
@@ -93,20 +92,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
             // An invoice that just became CANCELLED or PAID closes its
             // family's waiting payment requests in the same transaction.
-            if (nextStatus === "CANCELLED" || nextStatus === "PAID") {
-              const waiting = await tx.paymentIntent.findMany({
-                where: { invoiceId: invoice.id, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
-                select: { id: true, createdById: true },
-              })
-              if (waiting.length > 0) {
-                await tx.paymentIntent.updateMany({
-                  where: { id: { in: waiting.map((w) => w.id) }, status: { in: ["PENDING", "AWAITING_CONFIRMATION"] } },
-                  data: { status: "CANCELLED" },
-                })
-                closedUserIds = waiting.map((w) => w.createdById).filter((v): v is string => !!v)
-              }
-            }
-            return { ok: true, status: "APPROVED", invoiceStatus: nextStatus, closedUserIds }
+            const closedRequests = nextStatus === "CANCELLED" || nextStatus === "PAID" ? await closeWaitingRequests(tx, invoice.id) : 0
+            return { ok: true, status: "APPROVED", invoiceStatus: nextStatus, closedRequests }
           }
 
           // REJECTED: only the note changes.
@@ -117,7 +104,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
           if (moved.count === 0) {
             return { ok: false, code: "CONCURRENT_UPDATE", message: "The credit note was decided at the same moment. Refresh and try again.", status: 409 }
           }
-          return { ok: true, status: "REJECTED", invoiceStatus: "UNCHANGED", closedUserIds: [] }
+          return { ok: true, status: "REJECTED", invoiceStatus: "UNCHANGED", closedRequests: 0 }
         },
         { maxWait: 10_000, timeout: 30_000 },
       )
@@ -125,26 +112,15 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
     if (!result.ok) return fail(result.code, result.message, result.status)
 
-    // The family hears it without staff notes (the reason stays inside the
-    // approval surfaces).
-    if (result.closedUserIds.length > 0) {
-      const student = await db.student.findUnique({ where: { id: note.invoice.studentId }, select: { userId: true } })
-      const guardianUsers = await db.guardian.findMany({
-        where: { students: { some: { studentId: note.invoice.studentId } }, userId: { not: null } },
-        select: { userId: true },
+    // The family hears it without staff notes (the reason stays with the
+    // school), and a guardian blocked from this child hears nothing.
+    if (result.closedRequests > 0) {
+      await tellRequestsClosed({
+        studentId: note.invoice.studentId,
+        invoiceNo: note.invoice.invoiceNo,
+        documentNo: note.creditNo,
+        cancelled: result.invoiceStatus === "CANCELLED",
       })
-      const userIds = [...new Set([student?.userId, ...guardianUsers.map((g) => g.userId!)].filter((v): v is string => !!v))]
-      if (userIds.length > 0) {
-        await sendInApp({
-          userIds,
-          title: result.invoiceStatus === "CANCELLED" ? "Invoice cancelled" : "Invoice settled",
-          titleAr: result.invoiceStatus === "CANCELLED" ? "أُلغيت الفاتورة" : "استُوفت الفاتورة",
-          body: `${note.invoice.invoiceNo} — ${note.creditNo}`,
-          bodyAr: `${note.invoice.invoiceNo} — ${note.creditNo}`,
-          type: "INFO",
-          link: "/portal",
-        })
-      }
     }
 
     await logAudit({

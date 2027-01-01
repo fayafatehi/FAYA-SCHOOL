@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **Review of M1 to M5 (branch `fix/m-review`, on `feat/m5-closing`, 2027-01-01):**
+  twenty open points repaired. Families: a blocked guardian is told nothing, the
+  family is told when its waiting payment request is closed, and staff reasons stay
+  with the staff. Daily closing: every channel that holds money has to be counted
+  (also "Office payment"), the screen has a field for the reason when sending back,
+  the last person who counted cannot confirm, a payment saved at the same second is
+  taken by the next closing, and a confirmed closing can be printed. Invoices: a
+  discount of the whole amount is settled and not billed again; "Cancel or reduce"
+  can take off a part; the outstanding sum adds up what each invoice owes; an
+  invoice without a plan is late after its own due date, and the overdue filter
+  finds it. Refunds: the screen says what the family really owes afterwards, and
+  paying out needs the channel. Instalments: own dates, no parts of 0, the reason is
+  kept. SCHEMA CHANGE: `Invoice.planReason` and `Closing.sentBackReason`, both in
+  the two 2027-01-01 files of M4 and M5 (a copy that already
+  ran those files on `feat/m5-closing` adds the two columns with `npx prisma db push`).
+
 - **M5 — the daily closing (branch `feat/m5-closing`, on `feat/m4-instalments`, 2027-01-01):**
   a new "Daily closing" tab in Finance (finance staff only — families and teachers never
   see it): the person counts the money first (cash, the bank, card, online and each

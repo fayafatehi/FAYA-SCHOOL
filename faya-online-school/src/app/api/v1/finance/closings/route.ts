@@ -1,37 +1,33 @@
 // M5: the daily closing. The person counts first — the screen sends the
 // counted amounts; the SERVER claims the money and works out the expected
 // sums and the differences inside ONE Serializable transaction: every
-// payment and every refund marked as paid that is in NO closing yet, up to
-// this moment. Nothing lands in two closings and nothing falls between two,
-// also when somebody pays at the same second. The very first closing starts
-// at the beginning of today in the school's time zone; older payments stay
-// without a closing. A difference needs a reason. Families and teachers
-// never see any of this.
-import { z } from "zod"
+// payment and every refund marked as paid that is in NO closing yet. Nothing
+// lands in two closings and nothing falls between two: a payment that was
+// saved in the same second, but after a closing read the money, still has no
+// closing, and the next one takes it, whatever its time says. The very first
+// closing starts at the beginning of today in the school's time zone; older
+// payments stay without a closing. Every way of payment that holds money has
+// to be counted, and a difference needs a reason. Families and teachers never
+// see any of this.
+import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { round2 } from "@/lib/finance-extras"
-import { MONEY_TOLERANCE } from "@/lib/invoice-money"
+import { channelsOf, countSchema, settle, type ClosingLineRow } from "@/lib/closings"
 import { schoolDayStart } from "@/lib/ai-limits"
 
-const countedSchema = z.object({
-  method: z.enum(["CASH", "BANK_TRANSFER", "CARD", "ONLINE", "WALLET"]),
-  walletName: z.string().trim().max(60).optional().or(z.literal("")),
-  amount: z.number().min(0),
-})
-
-const createSchema = z.object({
-  counted: z.array(countedSchema).max(20),
-  note: z.string().trim().max(500).optional().or(z.literal("")),
-})
-
-/** Groups claimed money by method + wallet (the refund's payout channel decides its line). */
-function keyOf(method: string | null, walletName: string | null): string {
-  return `${method ?? ""}|${walletName ?? ""}`
+/** Where the school's closings begin: the first one's start, or today. */
+async function closingsBegin(client: Prisma.TransactionClient, timezone: string): Promise<Date> {
+  const first = await client.closing.findFirst({ orderBy: { from: "asc" }, select: { from: true } })
+  return first?.from ?? schoolDayStart(new Date(), timezone)
 }
+
+/** Money in no closing yet. Nothing about it depends on the last closing. */
+const openPayments = (since: Date) => ({ closingId: null, paidAt: { gte: since } })
+const openRefunds = (since: Date) => ({ closingId: null, status: "PAID", paidAt: { gte: since } })
 
 /** GET /api/v1/finance/closings — the list for the tab, with the once-only note about older money. */
 export async function GET(req: Request) {
@@ -74,12 +70,14 @@ export async function GET(req: Request) {
 
     // The once-only note: money from BEFORE the very first closing stays
     // without a closing — say how many and what they add up to.
-    const first = closings.length > 0 ? closings[closings.length - 1] : null
     const schoolTz = (await db.school.findFirst({ select: { timezone: true } }))?.timezone ?? "Asia/Aden"
-    const firstFrom = first?.from ?? schoolDayStart(new Date(), schoolTz)
-    const [oldPayments, oldRefunds] = await Promise.all([
-      db.payment.aggregate({ where: { closingId: null, paidAt: { lt: firstFrom } }, _count: { _all: true }, _sum: { amount: true } }),
-      db.refund.aggregate({ where: { closingId: null, status: "PAID", paidAt: { lt: firstFrom } }, _count: { _all: true }, _sum: { amount: true } }),
+    const begin = await closingsBegin(db, schoolTz)
+    const channel = { method: true, walletName: true } as const
+    const [oldPayments, oldRefunds, waitingPayments, waitingRefunds] = await Promise.all([
+      db.payment.aggregate({ where: { closingId: null, paidAt: { lt: begin } }, _count: { _all: true }, _sum: { amount: true } }),
+      db.refund.aggregate({ where: { closingId: null, status: "PAID", paidAt: { lt: begin } }, _count: { _all: true }, _sum: { amount: true } }),
+      db.payment.findMany({ where: openPayments(begin), select: channel, distinct: ["method", "walletName"] }),
+      db.refund.findMany({ where: openRefunds(begin), select: channel, distinct: ["method", "walletName"] }),
     ])
 
     return ok({
@@ -90,6 +88,7 @@ export async function GET(req: Request) {
         to: c.to,
         status: c.status,
         note: c.note,
+        sentBackReason: c.sentBackReason,
         closedBy: c.closedBy?.fullName ?? null,
         confirmedBy: c.confirmedBy?.fullName ?? null,
         confirmedAt: c.confirmedAt,
@@ -105,6 +104,9 @@ export async function GET(req: Request) {
           difference: l.difference,
         })),
       })),
+      // What has to be counted now, by name only: the expected sums appear
+      // after the counts are in.
+      channels: channelsOf([...waitingPayments, ...waitingRefunds]),
       // Only payments/refunds BEFORE the first closing's start stay out.
       older: { payments: oldPayments._count._all, received: round2(oldPayments._sum.amount ?? 0), refunds: oldRefunds._count._all, givenBack: round2(oldRefunds._sum.amount ?? 0) },
     })
@@ -125,17 +127,11 @@ export async function POST(req: Request) {
     const g = await guard(req, "finance:manage")
     if (isGuardFailure(g)) return g.response
 
-    const body = createSchema.parse(await req.json())
-    for (const c of body.counted) {
-      if (c.amount > 0 && c.amount * 100 !== Math.round(c.amount * 100) && Math.abs(c.amount * 100 - Math.round(c.amount * 100)) > 1e-6) {
-        return fail("VALIDATION_ERROR", "Amounts carry at most two decimals", 422)
-      }
-    }
+    const body = countSchema.parse(await req.json())
 
-    type ClosingLine = { method: string | null; walletName: string | null; countPayments: number; received: number; givenBack: number; expected: number; counted: number | null; difference: number | null }
     type ClosingOutcome =
-      | { ok: true; id: string; closingNo: string; lines: ClosingLine[] }
-      | { ok: false; code: string; message: string; status: number }
+      | { ok: true; id: string; closingNo: string; lines: ClosingLineRow[] }
+      | { ok: false; code: string; message: string; status: number; details?: unknown }
 
     const school = await db.school.findFirst()
     if (!school) return fail("INTERNAL", "School not configured", 500)
@@ -143,88 +139,38 @@ export async function POST(req: Request) {
     const result = await undoable(() => nextReference(async (): Promise<ClosingOutcome> => {
       return db.$transaction(
         async (tx): Promise<ClosingOutcome> => {
-          // The very first closing starts at the beginning of today in the
-          // school's time zone; after that, at the previous closing's end.
-          const last = await tx.closing.findFirst({ orderBy: { createdAt: "desc" } })
-          const from = last ? last.to : schoolDayStart(new Date(), school?.timezone ?? "Asia/Aden")
-          const to = new Date()
+          // For the paper: from the end of the last closing to now. What is
+          // taken does not depend on these two.
+          const begin = await closingsBegin(tx, school.timezone ?? "Asia/Aden")
+          const last = await tx.closing.findFirst({ orderBy: { to: "desc" }, select: { to: true } })
 
-          // Claim EVERYTHING in no closing yet, up to this moment.
-          const paymentCandidates = await tx.payment.findMany({ where: { closingId: null, paidAt: { gt: from, lte: to } }, select: { id: true } })
-          const refundCandidates = await tx.refund.findMany({ where: { closingId: null, status: "PAID", paidAt: { gt: from, lte: to } }, select: { id: true } })
-          if (paymentCandidates.length === 0 && refundCandidates.length === 0) {
-            // Thrown: the closing row below must not survive either.
-            throw new RolledBack<ClosingOutcome>({ ok: false, code: "NOTHING_TO_CLOSE", message: "Nothing new to close — every payment and paid-back refund is already in a closing.", status: 409 })
+          const money = { id: true, method: true, walletName: true, amount: true } as const
+          const payments = await tx.payment.findMany({ where: openPayments(begin), select: money })
+          const refunds = await tx.refund.findMany({ where: openRefunds(begin), select: money })
+          if (payments.length === 0 && refunds.length === 0) {
+            return { ok: false, code: "NOTHING_TO_CLOSE", message: "Nothing new to close: every payment and paid-back refund is already in a closing.", status: 409 }
           }
+
+          // The server works out the differences, never the browser.
+          const settled = settle(payments, refunds, body)
+          if (!settled.ok) return { ...settled, status: 422 }
 
           const seq = await tx.closing.count()
           const closingNo = `CLS-${new Date().getFullYear()}-${String(seq + 1).padStart(4, "0")}`
           const closing = await tx.closing.create({
-            data: { schoolId: school!.id, closingNo, from, to, status: "OPEN", closedById: g.session.sub, note: body.note || null },
+            data: { schoolId: school.id, closingNo, from: last?.to ?? begin, to: new Date(), status: "OPEN", closedById: g.session.sub, note: body.note || null },
           })
 
-          // The claims are conditional: a payment that raced into another
-          // closing keeps that closing's id and is not claimed twice.
-          const claimedPayments = await tx.payment.updateMany({
-            where: { id: { in: paymentCandidates.map((p) => p.id) }, closingId: null },
-            data: { closingId: closing.id },
-          })
-          const claimedRefunds = await tx.refund.updateMany({
-            where: { id: { in: refundCandidates.map((r) => r.id) }, closingId: null },
-            data: { closingId: closing.id },
-          })
-          if (claimedPayments.count + claimedRefunds.count === 0) {
-            throw new RolledBack<ClosingOutcome>({ ok: false, code: "NOTHING_TO_CLOSE", message: "Nothing new to close — everything is already in a closing.", status: 409 })
+          // The claims are conditional: money that raced into another closing
+          // stays there, and this closing starts again from current data.
+          const tookPayments = await tx.payment.updateMany({ where: { id: { in: payments.map((p) => p.id) }, closingId: null }, data: { closingId: closing.id } })
+          const tookRefunds = await tx.refund.updateMany({ where: { id: { in: refunds.map((r) => r.id) }, closingId: null }, data: { closingId: closing.id } })
+          if (tookPayments.count !== payments.length || tookRefunds.count !== refunds.length) {
+            throw new RolledBack<ClosingOutcome>({ ok: false, code: "CONCURRENT_UPDATE", message: "Somebody closed the day at the same moment. Refresh and try again.", status: 409 })
           }
 
-          // Read exactly what this closing claimed.
-          const payments = await tx.payment.findMany({ where: { closingId: closing.id }, select: { method: true, walletName: true, amount: true } })
-          const refunds = await tx.refund.findMany({ where: { closingId: closing.id }, select: { method: true, walletName: true, amount: true } })
-
-          // Expected per method + wallet: received minus given back.
-          const expected = new Map<string, { method: string | null; walletName: string | null; countPayments: number; received: number; givenBack: number }>()
-          for (const p of payments) {
-            const k = keyOf(p.method, p.walletName)
-            const row = expected.get(k) ?? { method: p.method, walletName: p.walletName, countPayments: 0, received: 0, givenBack: 0 }
-            row.countPayments += 1
-            row.received = round2(row.received + p.amount)
-            expected.set(k, row)
-          }
-          for (const r of refunds) {
-            const k = keyOf(r.method, r.walletName)
-            const row = expected.get(k) ?? { method: r.method, walletName: r.walletName, countPayments: 0, received: 0, givenBack: 0 }
-            row.givenBack = round2(row.givenBack + r.amount)
-            expected.set(k, row)
-          }
-
-          // The counted numbers the person sent — the server works out the
-          // differences, never the browser.
-          const counted = new Map<string, number>()
-          for (const c of body.counted) counted.set(keyOf(c.method, c.walletName || null), round2(c.amount))
-
-          const keys = new Set([...expected.keys(), ...counted.keys()])
-          let hasDifference = false
-          const lines: { method: string | null; walletName: string | null; countPayments: number; received: number; givenBack: number; expected: number; counted: number | null; difference: number | null }[] = []
-          for (const k of keys) {
-            const e = expected.get(k)
-            const method = e?.method ?? k.split("|")[0]
-            const walletName = e?.walletName ?? (k.split("|")[1] || null)
-            const countedAmount = counted.has(k) ? counted.get(k)! : null
-            const exp = round2((e?.received ?? 0) - (e?.givenBack ?? 0))
-            const difference = countedAmount === null ? null : round2(countedAmount - exp)
-            if (difference !== null && Math.abs(difference) > MONEY_TOLERANCE) hasDifference = true
-            lines.push({ method, walletName, countPayments: e?.countPayments ?? 0, received: e?.received ?? 0, givenBack: e?.givenBack ?? 0, expected: exp, counted: countedAmount, difference })
-          }
-          // A difference needs a reason — on the closing itself.
-          if (hasDifference && !(body.note ?? "").trim()) {
-            throw new RolledBack<ClosingOutcome>({ ok: false, code: "VALIDATION_ERROR", message: "A difference needs a reason", status: 422 })
-          }
-
-          await tx.closingLine.createMany({
-            data: lines
-              .sort((a, b) => (a.method ?? "").localeCompare(b.method ?? ""))
-              .map((l) => ({ closingId: closing.id, method: l.method || "OTHER", walletName: l.walletName, countPayments: l.countPayments, received: l.received, givenBack: l.givenBack, expected: l.expected, counted: l.counted, difference: l.difference })),
-          })
+          const lines = settled.lines
+          await tx.closingLine.createMany({ data: lines.map((l) => ({ closingId: closing.id, ...l })) })
 
           return { ok: true, id: closing.id, closingNo, lines }
         },
@@ -232,7 +178,7 @@ export async function POST(req: Request) {
       )
     }))
 
-    if (!result.ok) return fail(result.code, result.message, result.status)
+    if (!result.ok) return fail(result.code, result.message, result.status, result.details)
 
     await logAudit({
       userId: g.session.sub,

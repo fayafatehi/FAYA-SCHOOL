@@ -35,7 +35,7 @@ export async function GET(req: Request) {
       // A family sees only APPROVED notes — one that waits or was refused is
       // staff business (S5's DRAFT rule, applied to credit notes).
       where: {
-        status: status || (access.all ? undefined : "APPROVED"),
+        status: access.all ? status || undefined : "APPROVED",
         invoice: { studentId: studentIdFilter(access) },
       },
       orderBy: { createdAt: "desc" },
@@ -57,12 +57,11 @@ export async function GET(req: Request) {
         studentNameAr: c.invoice.student.fullNameAr,
         studentNo: c.invoice.student.studentNo,
         amount: c.amount,
-        reason: c.reason,
+        // Why, and who: staff notes. A family never gets them.
+        ...(access.all ? { reason: c.reason, requestedBy: c.requested?.fullName ?? null, decidedBy: c.decided?.fullName ?? null } : {}),
         status: c.status,
         createdAt: c.createdAt,
         decidedAt: c.decidedAt,
-        requestedBy: c.requested?.fullName ?? null,
-        decidedBy: c.decided?.fullName ?? null,
         // What the invoice looks like under the rule today.
         owed: owedOf(c.invoice),
         toGiveBack: toGiveBackOf(c.invoice),

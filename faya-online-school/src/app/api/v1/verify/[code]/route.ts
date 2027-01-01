@@ -65,7 +65,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
           invoice: { select: { invoiceNo: true } },
         },
       })
-      if (!note) return NOT_VALID()
+      if (!note || note.status !== "APPROVED") return NOT_VALID()
       return ok({
         kind: "CREDIT_NOTE",
         doc: {
