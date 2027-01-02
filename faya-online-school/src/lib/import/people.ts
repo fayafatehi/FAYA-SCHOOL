@@ -530,6 +530,9 @@ export async function commitStudents(
     let created = 0
     await db.$transaction(
       async (tx) => {
+        // Guardians this commit itself created, by phone digits + folded
+        // two-word name — the siblings of one file share one person.
+        const createdGuardians = new Map<string, string>()
         for (const row of trial.rows) {
           if (row.status !== "new") continue
           const f = row.fields as ParsedStudent["fields"]
@@ -565,12 +568,25 @@ export async function commitStudents(
             }
             if (rowUndecided) break
             if (!guardianId) {
-              const names = searchNameOnly({ fullName: g.fullName, fullNameAr: g.fullNameAr })
-              const createdGuardian = await tx.guardian.create({
-                data: { ...names, relationship: gi === 0 ? "FATHER" : "OTHER", phone: g.phone, email: g.email },
-              })
-              guardianId = createdGuardian.id
-              createdGuardianIds.push(createdGuardian.id)
+              // The trial read the school's guardians once, before this file
+              // existed: two siblings in the SAME file share their guardian
+              // person here — same phone digits and the same folded two-word
+              // name among the guardians THIS commit created. Guardians who
+              // were in the school before are never touched here; the screen
+              // decides about those.
+              const commitKey = `${g.phoneDigits}|${nameColumnsOf({ fullName: g.fullName, fullNameAr: g.fullNameAr }).searchName.split(" ").slice(0, 2).join(" ")}`
+              const madeEarlier = g.phoneDigits ? createdGuardians.get(commitKey) : undefined
+              if (madeEarlier) {
+                guardianId = madeEarlier
+              } else {
+                const names = searchNameOnly({ fullName: g.fullName, fullNameAr: g.fullNameAr })
+                const createdGuardian = await tx.guardian.create({
+                  data: { ...names, relationship: gi === 0 ? "FATHER" : "OTHER", phone: g.phone, email: g.email },
+                })
+                guardianId = createdGuardian.id
+                createdGuardianIds.push(createdGuardian.id)
+                createdGuardians.set(commitKey, createdGuardian.id)
+              }
             }
             const link = await tx.studentGuardian.create({
               data: {

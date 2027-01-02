@@ -99,6 +99,28 @@ describe("T4 — students import", () => {
     expect(await db.enrollment.count({ where: { classRoomId: classId, status: "ACTIVE" } })).toBe(3)
   })
 
+  it("two siblings in ONE file with no guardian in the school share one guardian", async () => {
+    // Found in STEP 4: the trial reads the school's guardians once, so two
+    // rows of the same file were both "new" — the commit created a guardian
+    // per row. The commit must merge them itself (same phone digits + same
+    // folded two-word name among the guardians this commit made).
+    await db.classRoom.create({ data: { schoolId, academicYearId: yearId, gradeLevelId: gradeId, name: "Grade 5 - B", nameAr: "الصف 5 - B", section: "B", capacity: 30 } })
+    const csv = [
+      "Student number,Name,Gender,Date of birth,Class,Guardian 1 name,Guardian 1 phone",
+      ",Salem Watheq,FEMALE,05/04/2014,Grade 5 - B,Watheq Parent,07770000042",
+      ",Basel Watheq,MALE,06/05/2015,Grade 5 - B,Watheq Parent,07770000042",
+    ].join("\n")
+    const trial = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "trial" } })
+    expect(trial.status).toBe(200)
+    expect(trial.data.counts.new).toBe(2)
+    expect(trial.data.rows.every((r: { faults: unknown[] }) => r.faults.length === 0)).toBe(true)
+    const commit = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "commit", expected: trial.data.counts } })
+    expect(commit.status).toBe(201)
+    const guardians = await db.guardian.findMany({ where: { phone: { contains: "7770000042" } } })
+    expect(guardians).toHaveLength(1)
+    expect(await db.studentGuardian.count({ where: { guardianId: guardians[0].id } })).toBe(2)
+  })
+
   it("a maybe-same-child row waits for a decision; undecided = not imported", async () => {
     // The same folded name and date of birth as the existing Nour → the
     // trial marks it "exists" with the undecided note (not imported).

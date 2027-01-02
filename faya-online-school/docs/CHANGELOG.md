@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **STEP 4 — the whole story on an empty school found three live bugs (branch `feat/t5-undo`, 2027-01-02):**
+  a fees file carrying one code for several grades died with 409 DUPLICATE (the commit
+  created the fee type once per row) — it now looks up inside the transaction and
+  creates only what is missing. The take-back's dependent discovery read the schema
+  file, which the built server does not always carry — the preview then saw no
+  dependents at all; it now reads Prisma.dmmf first (always present in the real
+  runtime) and falls back to the schema file in tests. Two siblings inside one file
+  did not share a guardian (the trial reads the school's guardians once, before the
+  file existed) — the commit now merges guardians it created itself, by phone digits
+  and folded name; guardians already in the school are still never linked without the
+  screen's decision. The story itself: setup → 6 classes → 3 fees → 12 staff → 150-row
+  students file (trial 140/2/8 → corrected → 148 imported) → re-import all exists →
+  25 invoices → 28 attendance marks → the waiting list on the genuinely full class →
+  take-back (95 students go, 53 stay with their invoices and attendance) → a student
+  by hand gets FAYA-STU-149 → three Arabic-spelling searches hit.
+
 - **T5 — taking an import back (branch `feat/t5-undo`, on `feat/t4-people`, 2027-01-02):**
   every finished import can be taken back from the import screen's Past imports list.
   The preview first lists, per row, what would go and what has to stay and why: a child

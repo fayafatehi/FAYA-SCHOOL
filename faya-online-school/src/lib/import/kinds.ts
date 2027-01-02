@@ -365,6 +365,9 @@ export async function trialFees(client: Client, parsed: ParsedCsv, activeYearId:
       return
     }
 
+    // A code the file itself introduces counts as known for the rows after
+    // the first one — the commit creates it once.
+    if (!ft) feeTypeByCode.set(code, { id: "", code, isActive: true })
     const fields = { code, name, nameAr, frequency, gradeLevelId, amount, yearId, newFeeType: !ft }
     rows.push({ line, status: "new", faults: [], fields, hash: hashFields(fields) })
     counts.new++
@@ -395,7 +398,12 @@ export async function commitFees(
       for (const row of trial.rows) {
         if (row.status !== "new") continue
         const f = row.fields!
-        let feeTypeId: string | undefined = f.newFeeType ? undefined : (await tx.feeType.findFirstOrThrow({ where: { code: f.code as string }, select: { id: true } })).id
+        // The trial read the fee types once for the whole file: a code that
+        // appears in several grades is "new" on every row, and creating it
+        // per row dies on the unique code. Look up inside the transaction
+        // and create only what is really missing — the normal file has the
+        // same code for three grades.
+        let feeTypeId = (await tx.feeType.findFirst({ where: { code: f.code as string }, select: { id: true } }))?.id
         if (!feeTypeId) {
           const ft = await tx.feeType.create({
             data: { schoolId, code: f.code as string, name: f.name as string, nameAr: f.nameAr as string, amount: f.amount as number, frequency: f.frequency as "ONE_TIME" | "MONTHLY" | "TERM" | "ANNUAL" },

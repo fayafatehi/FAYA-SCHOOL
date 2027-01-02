@@ -62,45 +62,65 @@ const PARENT_MODEL_OF: Record<string, string> = {
   guardians: "Guardian",
 }
 
-/** Every model+fkField that points at targetModel: parsed from the schema
- *  file (Prisma.dmmf is not reliably populated in every runtime), plus the
- *  scalar FK columns that carry no Prisma relation field. */
+/** Every model+fkField that points at targetModel: Prisma.dmmf in the real
+ *  server runtime, the schema file in jest, plus the scalar FK columns that
+ *  carry no Prisma relation field. */
 let SCHEMA_DEPS: Map<string, { model: string; field: string }[]> | null = null
 
 function schemaDependents(): Map<string, { model: string; field: string }[]> {
   if (SCHEMA_DEPS) return SCHEMA_DEPS
   const map = new Map<string, { model: string; field: string }[]>()
-  // Walk up from this module's directory until prisma/schema.prisma shows up
-  // (jest's transformed __dirname can sit in a different tree).
-  let dir = __dirname
-  let text: string | null = null
-  for (let i = 0; i < 8 && !text; i++) {
-    const candidate = path.resolve(dir, "prisma", "schema.prisma")
-    try {
-      text = fs.readFileSync(candidate, "utf8")
-    } catch {
-      dir = path.resolve(dir, "..")
+  // 1) Prisma.dmmf — populated in the real server runtime (the built output
+  //    does not always carry prisma/schema.prisma next to the chunks).
+  type DmmfField = { kind: string; type: string; relationFromFields?: string[] }
+  type DmmfModel = { name: string; fields: DmmfField[] }
+  const models =
+    (Prisma as unknown as { dmmf?: { datamodel?: { models?: DmmfModel[] } } }).dmmf?.datamodel?.models ?? []
+  for (const m of models) {
+    for (const f of m.fields ?? []) {
+      if (f.kind === "object" && Array.isArray(f.relationFromFields) && f.relationFromFields.length === 1) {
+        const target = String(f.type)
+        const list = map.get(target) ?? []
+        list.push({ model: m.name, field: f.relationFromFields[0] })
+        map.set(target, list)
+      }
     }
   }
-  if (!text) return map
-  const modelRe = /model (\w+) \{([^}]*)\}/g
-  let m: RegExpExecArray | null
-  while ((m = modelRe.exec(text)) !== null) {
-    const modelName = m[1]
-    const body = m[2]
-    const fieldRe = /(\w+)\s+(\w+)\??\s+@relation\([^)]*fields:\s*\[(\w+)\]/g
-    let f: RegExpExecArray | null
-    while ((f = fieldRe.exec(body)) !== null) {
-      const target = f[2]
-      const fk = f[3]
-      const list = map.get(target) ?? []
-      list.push({ model: modelName, field: fk })
-      map.set(target, list)
+  // 2) The jest runtime leaves dmmf empty — parse prisma/schema.prisma
+  //    instead, walking up from this module's directory.
+  if (map.size === 0) {
+    let dir = __dirname
+    let text: string | null = null
+    for (let i = 0; i < 8 && !text; i++) {
+      const candidate = path.resolve(dir, "prisma", "schema.prisma")
+      try {
+        text = fs.readFileSync(candidate, "utf8")
+      } catch {
+        dir = path.resolve(dir, "..")
+      }
+    }
+    if (text) {
+      const modelRe = /model (\w+) \{([^}]*)\}/g
+      let m: RegExpExecArray | null
+      while ((m = modelRe.exec(text)) !== null) {
+        const modelName = m[1]
+        const body = m[2]
+        const fieldRe = /(\w+)\s+(\w+)\??\s+@relation\([^)]*fields:\s*\[(\w+)\]/g
+        let f: RegExpExecArray | null
+        while ((f = fieldRe.exec(body)) !== null) {
+          const target = f[2]
+          const fk = f[3]
+          const list = map.get(target) ?? []
+          list.push({ model: modelName, field: fk })
+          map.set(target, list)
+        }
+      }
     }
   }
   SCHEMA_DEPS = map
   return map
 }
+
 
 /** Every model+fkField that points at targetModel: from the schema plus the scalar list. */
 export function dependentsOf(targetModel: string): { model: string; field: string }[] {
