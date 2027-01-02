@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { History, LayoutTemplate, Megaphone } from "lucide-react"
 
@@ -46,12 +46,16 @@ interface DeliveryItem {
   id: string
   channel: string
   provider: string
-  recipient: string | null
+  // U2: masked — a phone's last three digits, an e-mail's first letter and domain.
+  recipientMasked: string | null
+  kind: string
   templateCode: string | null
   subject: string | null
   status: string
+  reason: string | null
   error: string | null
   attempts: number
+  sentAt: string | null
   createdAt: string
   userName: string | null
 }
@@ -93,18 +97,28 @@ function refName(locale: string, item: { name: string; nameAr: string | null } |
   return locale === "ar" && item.nameAr ? item.nameAr : item.name
 }
 
-function statusVariant(status: string): "success" | "secondary" | "warning" | "destructive" {
-  if (status === "SENT") return "success"
+function statusVariant(status: string): "success" | "secondary" | "warning" | "destructive" | "outline" {
+  if (status === "SENT" || status === "DELIVERED" || status === "READ") return "success"
   if (status === "SIMULATED") return "secondary"
-  if (status === "QUEUED") return "warning"
+  if (status === "QUEUED" || status === "SENDING") return "warning"
+  if (status === "UNKNOWN" || status === "EXPIRED" || status === "CANCELLED") return "outline"
   return "destructive"
 }
 
 function statusLabel(nc: ReturnType<typeof useT>["notifyCenter"], status: string): string {
-  if (status === "SENT") return nc.statusSent
-  if (status === "SIMULATED") return nc.statusSimulated
-  if (status === "QUEUED") return nc.statusQueued
-  return nc.statusFailed
+  switch (status) {
+    case "QUEUED": return nc.statusQueued
+    case "SENDING": return nc.statusSending
+    case "SENT": return nc.statusSent
+    case "DELIVERED": return nc.statusDelivered
+    case "READ": return nc.statusRead
+    case "SIMULATED": return nc.statusSimulated
+    case "FAILED": return nc.statusFailed
+    case "UNKNOWN": return nc.statusUnknown
+    case "EXPIRED": return nc.statusExpired
+    case "CANCELLED": return nc.statusCancelled
+    default: return status
+  }
 }
 
 function channelLabel(nc: ReturnType<typeof useT>["notifyCenter"], channel: string): string {
@@ -163,6 +177,10 @@ function BroadcastTab({
   const t = useT()
   const nc = t.notifyCenter
   const { locale } = useLocale()
+  // U2: one id per broadcast message — made when the composer opens a new
+  // message, reused across preview and send.
+  const messageIdRef = useRef<string>(crypto.randomUUID())
+  const [messageId, setMessageId] = useState<string | null>(null)
   const [form, setForm] = useState({
     audience: "ALL_STAFF" as Audience,
     classRoomId: "",
@@ -188,7 +206,10 @@ function BroadcastTab({
     form.channels.length > 0 &&
     (form.audience !== "CLASS" || !!form.classRoomId)
 
+  // U2: one id per message, made here once — the outbox dedupes on it, so a
+  // double press of Send cannot send anything twice.
   const payload = () => ({
+    messageId: messageId ?? (messageIdRef.current = crypto.randomUUID()),
     audience: form.audience,
     classRoomId: form.audience === "CLASS" ? form.classRoomId : undefined,
     subject: form.subject || undefined,
@@ -227,6 +248,8 @@ function BroadcastTab({
           toast.success(nc.broadcastSent)
           toast(nc.recipientsCount.replace("{count}", String(data.total)))
           setPreview(null)
+          setMessageId(null)
+          messageIdRef.current = crypto.randomUUID()
         } catch (e) {
           toast.error((e as Error).message)
         } finally {
@@ -601,6 +624,7 @@ function TemplatesTab({ canSend, confirm }: { canSend: boolean; confirm: ReturnT
 // ---------------------------------------------------------------------------
 
 function HistoryTab() {
+  const confirm = useConfirm()
   const t = useT()
   const nc = t.notifyCenter
   const { locale } = useLocale()
@@ -702,7 +726,7 @@ function HistoryTab() {
                   <Badge variant="info">{channelLabel(nc, d.channel)}</Badge>
                 </TableCell>
                 <TableCell className="max-w-48 truncate" dir="ltr">
-                  {d.recipient ?? d.userName ?? "—"}
+                  {d.recipientMasked ?? d.userName ?? "—"}
                 </TableCell>
                 <TableCell className="text-xs" dir="ltr">{d.templateCode ?? "—"}</TableCell>
                 <TableCell className="max-w-48 truncate">{d.subject ?? "—"}</TableCell>
@@ -711,9 +735,49 @@ function HistoryTab() {
                     <Badge variant={statusVariant(d.status)}>{statusLabel(nc, d.status)}</Badge>
                     <span className="text-muted-foreground text-xs" dir="ltr">×{d.attempts}</span>
                   </div>
+                  {(d.status === "CANCELLED" || d.status === "EXPIRED" || d.status === "UNKNOWN") && d.reason && (
+                    <span className="text-muted-foreground block max-w-48 truncate text-xs" title={d.reason}>{d.reason}</span>
+                  )}
                 </TableCell>
                 <TableCell className="max-w-48 truncate text-xs text-destructive" dir="ltr" title={d.error ?? undefined}>
                   {d.error ?? "—"}
+                </TableCell>
+                <TableCell>
+                  {(d.status === "FAILED" || d.status === "UNKNOWN") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="retry-delivery"
+                      onClick={async () => {
+                        const doRetry = async (confirmUnknown: boolean) => {
+                          try {
+                            await apiRequest("/api/v1/notify/retry", {
+                              method: "POST",
+                              body: JSON.stringify({ id: d.id, confirmUnknown }),
+                            })
+                            toast.success(nc.statusQueued)
+                          } catch (e) {
+                            toast.error((e as Error).message)
+                          } finally {
+                            load()
+                          }
+                        }
+                        if (d.status === "UNKNOWN") {
+                          // The family may have got it already — the screen
+                          // says so before anything is sent again.
+                          confirm.confirm({
+                            title: nc.statusUnknown,
+                            description: nc.unknownRetryWarning,
+                            onConfirm: () => doRetry(true),
+                          })
+                        } else {
+                          void doRetry(false)
+                        }
+                      }}
+                    >
+                      {nc.tryAgain}
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

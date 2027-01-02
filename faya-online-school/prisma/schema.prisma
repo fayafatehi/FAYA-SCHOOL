@@ -1459,16 +1459,31 @@ model NotificationDelivery {
   schoolId   String
   userId     String?   // in-app recipient (Notification row), null for external
   channel    String    // EMAIL | SMS | WHATSAPP | PUSH
-  provider   String    // console | http | smtp...
+  provider   String    // console | http | resend | meta | smtp...
   recipient  String?   // email address or phone number
   templateCode String?
   subject    String?
   body       String
-  status     String    @default("QUEUED") // QUEUED | SENT | SIMULATED | FAILED
-  error      String?
+  // U2: the outbox. Nothing sends inside the request that writes the row.
+  status     String    @default("QUEUED") // QUEUED | SENDING | SENT | DELIVERED | READ | SIMULATED | FAILED | UNKNOWN | EXPIRED | CANCELLED
+  error      String?   // a provider code only — never the message, the name, the number
+  reason     String?   // why a row was CANCELLED or EXPIRED (U2 point 7/8)
   attempts   Int       @default(0)
   sentAt     DateTime?
   createdAt  DateTime  @default(now())
+  // U2: nothing goes out twice. Reminders: kind, source, guardian, channel,
+  // school day. Broadcasts: the screen's message id, guardian, channel.
+  dedupeKey  String    @unique
+  // U2: what the row is for — the expiry and the priority come from it.
+  kind       String    @default("BROADCAST") // BROADCAST | REMINDER | TEST | ABSENCE | EMERGENCY
+  sourceId   String?   // the invoice / exam / event / notice the row belongs to
+  // U2: after this the row makes no sense; later it becomes EXPIRED.
+  expireAt   DateTime?
+  // U2: the sender's bookkeeping — the claim, the growing pauses.
+  lastAttemptAt DateTime?
+  nextTryAt  DateTime?
+  // U3: the provider's own message id, for the results that come back later.
+  providerId String?
 
   school School @relation(fields: [schoolId], references: [id])
   user   User?  @relation(fields: [userId], references: [id])
@@ -2259,10 +2274,11 @@ model AbsenceNotice {
   date           DateTime
   kind           String // "NOTICE" | "CORRECTION"
   channel        String // "IN_APP" | "WHATSAPP"
-  status         String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | NOT_CONNECTED | CANCELLED (no longer true)
+  status         String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | NOT_CONNECTED | CANCELLED (no longer true) | UNKNOWN (U2: the company never answered)
   error          String?
   sentAt         DateTime?
   claimedAt      DateTime? // when a sender picked the row up (L2.5: stale claims are reclaimed)
+  deliveryId     String?   // U2: the outbox row that carries the message
   createdAt      DateTime  @default(now())
 
   student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)

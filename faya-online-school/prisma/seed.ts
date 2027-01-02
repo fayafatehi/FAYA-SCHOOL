@@ -1693,6 +1693,7 @@ async function main() {
     data: [
       {
         schoolId: school.id,
+        dedupeKey: "LEGACY:seed-fee-reminder-email",
         channel: "EMAIL",
         provider: "console",
         recipient: "accountant@faya.school",
@@ -1705,6 +1706,7 @@ async function main() {
       },
       {
         schoolId: school.id,
+        dedupeKey: "LEGACY:seed-fee-reminder-sms",
         channel: "SMS",
         provider: "console",
         recipient: "+967771234598",

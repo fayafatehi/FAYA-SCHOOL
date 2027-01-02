@@ -116,43 +116,6 @@ export type SendOutcome = {
   attempts: number
 }
 
-type Attempt = { ok: boolean; retryable?: boolean; error?: string }
-
-/** Retry with exponential backoff; only re-attempts when the attempt is marked retryable. */
-export async function withRetry<T extends Attempt>(fn: () => Promise<T>, attempts = 3, baseDelayMs = 150): Promise<{ result: T; attempts: number }> {
-  let last: T
-  let tried = 0
-  for (let i = 0; i < attempts; i++) {
-    tried = i + 1
-    last = await fn()
-    if (last.ok) return { result: last, attempts: tried }
-    if (!last.retryable || i === attempts - 1) break
-    await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, i)))
-  }
-  return { result: last!, attempts: tried }
-}
-
-/** POST the message to a configured HTTP gateway (generic JSON contract). */
-async function dispatchHttp(cfg: ChannelConfig, payload: Record<string, unknown>): Promise<Attempt> {
-  if (!cfg.url) return { ok: false, retryable: false, error: "Gateway URL not configured" }
-  try {
-    const res = await fetch(cfg.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}),
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000),
-    })
-    if (res.status >= 500) return { ok: false, retryable: true, error: `Gateway ${res.status}` }
-    if (res.status >= 400) return { ok: false, retryable: false, error: `Gateway rejected: ${res.status}` }
-    return { ok: true }
-  } catch (e) {
-    return { ok: false, retryable: true, error: e instanceof Error ? e.message : "Gateway unreachable" }
-  }
-}
-
 export type ChannelSend = {
   schoolId: string
   channel: Channel
@@ -165,55 +128,33 @@ export type ChannelSend = {
 }
 
 /**
- * Send one message through its channel and record the delivery.
- * Console provider => SIMULATED (no external call). HTTP provider => retried with backoff.
+ * U2: one message into the outbox. NOTHING sends here — the row is QUEUED
+ * and the one sender sends it afterwards, with all the rules (retry, expiry,
+ * dedupe, the pre-send gate) in one place. The dedupeKey is required: the
+ * caller says what makes this message the same message.
  */
-export async function sendChannelMessage(send: ChannelSend): Promise<SendOutcome & { deliveryId: string }> {
-  const config = await getChannelsConfig()
-  const cfg = config[send.channel]
-  let outcome: SendOutcome
-
-  if (cfg.provider === "http") {
-    const { result, attempts } = await withRetry(() =>
-      dispatchHttp(cfg, {
-        channel: send.channel,
-        to: send.recipient,
-        from: cfg.from ?? cfg.senderId,
-        subject: send.subject,
-        body: send.body,
-        vars: send.vars ?? {},
-      })
-    )
-    outcome = {
-      status: result.ok ? "SENT" : "FAILED",
-      provider: "http",
-      error: result.error,
-      attempts,
-    }
-  } else {
-    // console provider: simulate, log to server output only
-    console.log(`[notify:${send.channel}] -> ${send.recipient ?? send.userId ?? "?"} :: ${send.subject ?? ""} ${send.body.slice(0, 80)}`)
-    outcome = { status: "SIMULATED", provider: "console", attempts: 1 }
+export async function sendChannelMessage(send: ChannelSend & { dedupeKey: string; kind?: "BROADCAST" | "REMINDER" | "TEST" | "ABSENCE" | "EMERGENCY"; sourceId?: string | null }): Promise<{ queued: true; status: "QUEUED" }> {
+  const { enqueueOutbox, DuplicateOutboxError } = await import("@/lib/outbox")
+  const row = {
+    schoolId: send.schoolId,
+    kind: send.kind ?? "BROADCAST",
+    channel: send.channel,
+    dedupeKey: send.dedupeKey,
+    userId: send.userId ?? null,
+    recipient: send.recipient ?? null,
+    templateCode: send.templateCode ?? null,
+    subject: send.subject ?? null,
+    body: send.body,
+    sourceId: send.sourceId ?? null,
+    vars: send.vars,
   }
-
-  const delivery = await db.notificationDelivery.create({
-    data: {
-      schoolId: send.schoolId,
-      userId: send.userId ?? null,
-      channel: send.channel,
-      provider: outcome.provider,
-      recipient: send.recipient ?? null,
-      templateCode: send.templateCode ?? null,
-      subject: send.subject ?? null,
-      body: send.body,
-      status: outcome.status,
-      error: outcome.error ?? null,
-      attempts: outcome.attempts,
-      sentAt: outcome.status === "FAILED" ? null : new Date(),
-    },
-  })
-
-  return { ...outcome, deliveryId: delivery.id }
+  try {
+    await enqueueOutbox([row])
+  } catch (e) {
+    if (e instanceof DuplicateOutboxError) return { queued: true, status: "QUEUED" }
+    throw e
+  }
+  return { queued: true, status: "QUEUED" }
 }
 
 /** Create in-app notifications (the topbar bell feed). */

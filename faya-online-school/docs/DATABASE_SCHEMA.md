@@ -120,6 +120,15 @@ Config:   Setting (school-scoped key/value JSON)
 - `Refund`: M3 adds `paidById?`, `paidAt?`, `method?`, `walletName?`, `reference?` — recorded when the refund is marked as paid; the amount then joins invoice.refunded. Refunds paid before M3 keep refunded = 0 (no backfill).
 - `CreditNote` (M3): `creditNo (CRN-YYYY-NNNN, unique)`, invoice, amount, reason, `status (PENDING|APPROVED|REJECTED)`, who asked, who decided, when. finance:manage asks, another person with finance:approve decides; all APPROVED notes never pass the invoice's total (checked in the decision transaction).
 - `Instalment` (M4): invoice, `number (1..12, unique per invoice)`, dueDate, amount — a plan of 2–12 parts summing exactly to the invoice's total. What is paid of a part is never stored: worked out in src/lib/instalments.ts (net paid fills the oldest part first, credit notes take from the last backwards). `Invoice.planReason?` keeps why the plan was made; only staff read it.
+- `NotificationDelivery` (U2): the outbox. `dedupeKey` (unique — nothing goes out
+  twice; old rows carry LEGACY:<id>), `kind` (BROADCAST | REMINDER | TEST | ABSENCE |
+  EMERGENCY — the expiry and the priority come from it), `sourceId` (the invoice /
+  exam / event / guardian the row belongs to), `expireAt` (later: EXPIRED),
+  `lastAttemptAt` / `nextTryAt` (the sender's claim and the growing pauses),
+  `providerId` (the provider's own message id), `reason` (why CANCELLED or EXPIRED).
+  Statuses: QUEUED, SENDING, SENT, DELIVERED, READ, SIMULATED, FAILED, UNKNOWN,
+  EXPIRED, CANCELLED. `AbsenceNotice.deliveryId` links a notice to its outbox row.
+
 - `User` (U1): `mfaPendingSecret` (the key waits here until the first code confirms it),
   `lastTotpStep` (the last used 30-second step — a code counts once), `sessionVersion`
   (raised on every password change, two-step change, reset and "sign out everywhere" —

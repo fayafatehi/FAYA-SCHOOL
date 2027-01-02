@@ -542,3 +542,16 @@ It asks for the e-mail address twice (to guard against typing mistakes),
 switches two-step sign-in off for that account, deletes its recovery codes
 and raises its session version (all their sessions end). It writes an audit
 row and a console line — no code, key or secret is ever printed.
+
+### 2027-01-02 — U2: the outbox
+
+If the database already exists, run the change file once:
+   `npx prisma db execute --file prisma/changes/2027-01-02-u2-outbox.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma/changes/2027-01-02-u2-outbox.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   The backfill gives every old delivery row a LEGACY dedupe key; old rows stay
+   in the history exactly as they were. No other backfill is needed.
+
+No new environment variables. The outbox sender runs inside the server
+(`src/instrumentation-node.ts`, once a minute) — two servers at the same time
+are fine; each row is claimed by exactly one of them.

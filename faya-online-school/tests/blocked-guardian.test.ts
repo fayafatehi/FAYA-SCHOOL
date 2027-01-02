@@ -150,7 +150,7 @@ describe("S2c — nothing about the blocked child reaches the blocked guardian",
     const send = () =>
       call(broadcastPOST, "/x", {
         method: "POST",
-        body: { audience: "ALL_PARENTS", channels: ["IN_APP"], messageEn: "A message for every parent", messageAr: "رسالة لكل أولياء الأمور" },
+        body: { messageId: "blocked-broadcast-1", audience: "ALL_PARENTS", channels: ["IN_APP"], messageEn: "A message for every parent", messageAr: "رسالة لكل أولياء الأمور" },
       })
     expect(["broadcast to all parents", (await send()).status]).toEqual(["broadcast to all parents", 201])
     expect(["blocked-only guardian received the all-parents mail", (await guardianUserNotifications()) - before]).toEqual(["blocked-only guardian received the all-parents mail", 0])

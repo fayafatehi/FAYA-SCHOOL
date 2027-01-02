@@ -341,6 +341,16 @@ The platform is multi-school from day one (per the plan recommendation).
   - A take-back compares every column of a record, not two words of its name, and refuses
     to run when the tables of the schema cannot be read.
 
+- U2 (2027-01-02, branch `feat/u2-outbox`): the outbox. Error texts on delivery rows
+  carry CODES ONLY — never the message, the name, the phone number or the address
+  (a provider echo of the payload is never stored). The history shows the recipient
+  masked: a phone's last three digits, an e-mail's first letter and its domain, and
+  the full number never leaves the server (a test asserts it). The pre-send gate
+  re-checks the WhatsApp consent, blocked guardians, closed accounts and paid
+  invoices just before sending, with the same functions the rest of the app uses.
+  The claim is a guarded updateMany — two servers cannot send one row twice, and
+  the dedupe key makes a double press write nothing.
+
 - U1 (2027-01-02, branch `feat/u1-sign-in`): two-step sign-in and sessions that end.
   Wrong codes lock the ACCOUNT — 5 tries, 15 minutes — no matter which address the
   request claims (the old code trusted X-Forwarded-For), a right password does not

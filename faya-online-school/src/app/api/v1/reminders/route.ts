@@ -5,7 +5,8 @@ import { invoiceOutstanding } from "@/lib/finance-extras"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { eventsForAudiences } from "@/lib/events"
-import { renderTemplate, pickTemplateLocale, sendChannelMessage, sendInApp, type Channel } from "@/lib/notify"
+import { renderTemplate, pickTemplateLocale, sendInApp, type Channel } from "@/lib/notify"
+import { enqueueOutbox, DuplicateOutboxError, schoolDayOf, type OutboxRow } from "@/lib/outbox"
 import { dueWindow, formatMoney, reminderTargets, isoDate, type ReminderTargetRow } from "@/lib/reminders"
 import { invoiceInstalmentView } from "@/lib/instalments"
 
@@ -19,6 +20,9 @@ type TargetRow = ReminderTargetRow & {
   name: string
   studentName: string | null
   payload: Record<string, string | number>
+  // U2: what this reminder is ABOUT — the invoice / exam / assignment / event
+  // id, for the dedupe key (nothing goes out twice).
+  sourceId?: string | null
 }
 
 type InlineTemplate = {
@@ -118,6 +122,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
       // S5: a DRAFT waits for approval — no reminder goes out for one.
       where: { schoolId, status: { notIn: ["PAID", "CANCELLED", "DRAFT"] } },
       select: {
+        id: true,
         studentId: true,
         total: true,
         paid: true,
@@ -136,7 +141,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
     const { schoolDayStart } = await import("@/lib/ai-limits")
     const dayStart = schoolDayStart(new Date(), schoolTz)
 
-    type FeeRow = { studentId: string; studentName: string; amount: string; dueDate: string }
+    type FeeRow = { studentId: string; studentName: string; amount: string; dueDate: string; invoiceId: string }
     const feeRows: FeeRow[] = []
     for (const inv of invoices) {
       const view = invoiceInstalmentView(inv, inv.instalments, dayStart)
@@ -148,7 +153,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
             ? st.dueDate.getTime() < dayStart.getTime()
             : st.dueDate >= win.start && st.dueDate <= win.end
           if (inWindow) {
-            feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(st.openAmount), dueDate: isoDate(st.dueDate) })
+            feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(st.openAmount), dueDate: isoDate(st.dueDate), invoiceId: inv.id })
           }
         }
       } else {
@@ -156,7 +161,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
         if (owed <= 0.001) continue
         const inWindow = overdueMode ? !!inv.dueDate && inv.dueDate.getTime() < dayStart.getTime() : !!inv.dueDate && inv.dueDate >= win.start && inv.dueDate <= win.end
         if (inWindow) {
-          feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(owed), dueDate: inv.dueDate ? isoDate(inv.dueDate) : "" })
+          feeRows.push({ studentId: inv.studentId, studentName, amount: formatMoney(owed), dueDate: inv.dueDate ? isoDate(inv.dueDate) : "", invoiceId: inv.id })
         }
       }
     }
@@ -169,6 +174,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
         contact: link.guardian.phone || null,
         name: link.guardian.fullName,
         studentName: row.studentName,
+        sourceId: row.invoiceId,
         payload: {
           studentName: row.studentName,
           amount: row.amount,
@@ -196,6 +202,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
             contact: link.guardian.email || null,
             name: link.guardian.fullName,
             studentName: student.fullNameAr ?? student.fullName,
+            sourceId: exam.id,
             payload: {
               studentName: student.fullNameAr ?? student.fullName,
               examTitle: exam.titleAr ?? exam.title,
@@ -231,6 +238,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
             contact: link.guardian.phone || null,
             name: link.guardian.fullName,
             studentName: student.fullNameAr ?? student.fullName,
+            sourceId: assignment.id,
             payload: {
               title: assignment.title,
               titleAr: assignment.titleAr ?? assignment.title,
@@ -265,6 +273,7 @@ async function collectRows(kind: ReminderKind, schoolId: string, win: { start: D
       contact: guardian.email || null,
       name: guardian.fullName,
       studentName: null,
+      sourceId: event.id,
       payload: {
         title: event.title,
         titleAr: event.titleAr ?? event.title,
@@ -367,8 +376,14 @@ export async function POST(req: Request) {
     ])
     const resolved = resolveTemplate(body.kind, feeTpl, examTpl)
     const channel = CHANNEL_BY_KIND[body.kind]
-    const counts = { sent: 0, simulated: 0, failed: 0, skipped: 0, inApp: 0 }
+    const counts = { queued: 0, skipped: 0, inApp: 0 }
 
+    // U2: the rows go into the outbox QUEUED — nothing sends in this request.
+    // dedupeKey = kind, the source (invoice/exam/assignment/event), the
+    // guardian, the channel and the school day: the second press of the same
+    // button writes nothing and answers how many went out already.
+    const day = schoolDayOf()
+    const outRows: OutboxRow[] = []
     for (const row of rows) {
       const hasInApp = body.kind === "EVENTS" && !!row.parentUserId
       if (!row.contact && !hasInApp) {
@@ -380,17 +395,31 @@ export async function POST(req: Request) {
       const loc = pickTemplateLocale(resolved, "ar")
       const rendered = renderTemplate(loc.body, row.payload)
       const subject = loc.subject ? renderTemplate(loc.subject, row.payload).text : null
-      const outcome = await sendChannelMessage({
+      outRows.push({
         schoolId: school.id,
+        kind: "REMINDER",
         channel,
+        dedupeKey: `REMINDER:${body.kind}:${row.sourceId ?? "bulk"}:${row.parentId}:${channel}:${day}`,
         recipient: row.contact,
+        userId: row.parentUserId,
         subject,
         body: rendered.text,
         templateCode: resolved.code,
+        sourceId: row.sourceId ?? null,
       })
-      if (outcome.status === "SENT") counts.sent++
-      else if (outcome.status === "SIMULATED") counts.simulated++
-      else counts.failed++
+      counts.queued++
+    }
+
+    let alreadySent = 0
+    try {
+      await enqueueOutbox(outRows)
+    } catch (e) {
+      if (e instanceof DuplicateOutboxError) {
+        alreadySent = e.existing
+        counts.queued = 0
+      } else {
+        throw e
+      }
     }
 
     // EVENTS additionally reach all parents in-app (guardians with a portal account).
@@ -425,6 +454,6 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ kind: body.kind, targets: rows.length, ...totals, counts, sample: sampleOf(rows) })
+    return ok({ kind: body.kind, targets: rows.length, alreadySent, ...totals, counts, sample: sampleOf(rows) })
   })
 }

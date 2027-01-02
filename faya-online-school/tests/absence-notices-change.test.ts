@@ -45,6 +45,8 @@ it("the SQLite file adds the table and keeps the family linked", async () => {
 
 it("the PostgreSQL file says what Prisma would do", () => {
   const before = schemaWithout(ADDED, "postgresql")
-  const asOfK4 = schemaWithout([], "postgresql")
+  // The as-of-K4 schema: today's schema WITHOUT the later changes (U2 added
+  // AbsenceNotice.deliveryId — strip it, so this diff spans exactly K4).
+  const asOfK4 = schemaWithout([/ {2}deliveryId\s+String\?\s+\/\/ U2: the outbox row that carries the message\n/], "postgresql")
   expect(changeStatements("2026-12-31-absence-notices.postgresql.sql")).toEqual(postgresStatementsBetween(before, asOfK4))
 })

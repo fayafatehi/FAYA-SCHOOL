@@ -4,11 +4,10 @@ import { Prisma } from "@prisma/client"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { sendInApp, sendChannelMessage } from "@/lib/notify"
-import { sendPushToUser, vapidConfigured } from "@/lib/push"
+import { sendInApp } from "@/lib/notify"
+import { enqueueOutbox, DuplicateOutboxError, type OutboxRow } from "@/lib/outbox"
 import {
   audienceLocaleFallback,
-  broadcastVars,
   contactForChannel,
   pickRecipientLocale,
   type Audience,
@@ -18,6 +17,9 @@ import { gateWhatsappRecipients } from "@/lib/consents"
 
 const broadcastSchema = z
   .object({
+    // U2: the screen makes this ONCE per message — the dedupe key rides on
+    // it, so a double press cannot send anything twice.
+    messageId: z.string().trim().min(6).max(64),
     audience: z.enum(["ALL_STAFF", "ALL_PARENTS", "ALL_STUDENTS", "CLASS"]),
     classRoomId: z.string().min(1).optional(),
     subject: z.string().trim().max(150).optional(),
@@ -103,6 +105,7 @@ export async function POST(req: Request) {
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
 
     const recipients = await resolveRecipients(body.audience, body.classRoomId)
+    const rows: OutboxRow[] = []
 
     // In-app: one localized notification per linked user (the topbar bell feed).
     let inApp = 0
@@ -122,59 +125,32 @@ export async function POST(req: Request) {
     // Body locale per recipient: linked User.locale wins, else Arabic for
     // parents / English for staff and students (see pickRecipientLocale).
     // Recipients without a usable contact for the channel are skipped, not fatal.
-    let deliveries = 0
     let skipped = 0
     const whatsappLeftOut = { NO_CONSENT: 0, NO_PHONE: 0 }
     for (const channel of channels) {
       if (channel === "IN_APP") continue
 
-      // PUSH goes through the Web Push API (P8-04) instead of sendChannelMessage:
-      // one real browser notification per linked user plus a delivery row
-      // recording the outcome (SIMULATED/disabled when VAPID is not configured).
+      // PUSH goes through the Web Push API (P8-04): one real browser
+      // notification per linked user plus a QUEUED row the sender records.
       if (channel === "PUSH") {
-        const pushEnabled = vapidConfigured()
+        const pushRows: OutboxRow[] = []
         for (const recipient of recipients) {
           if (!recipient.userId) {
             skipped++
             continue
           }
-          const pushBody = recipient.locale === "ar" ? body.messageAr : body.messageEn
-          const pushResult = await sendPushToUser(recipient.userId, {
-            title: body.subject?.trim() || pushBody.slice(0, 60),
-            body: pushBody,
-            url: "/portal",
-            tag: "broadcast",
+          pushRows.push({
+            schoolId: school.id,
+            kind: body.emergency ? "EMERGENCY" : "BROADCAST",
+            channel: "PUSH",
+            dedupeKey: `BROADCAST:${body.messageId}:${recipient.userId}:PUSH`,
+            userId: recipient.userId,
+            subject: body.subject?.trim() || null,
+            body: recipient.locale === "ar" ? body.messageAr : body.messageEn,
+            emergency: body.emergency,
           })
-          const pushStatus = !pushEnabled
-            ? "SIMULATED"
-            : pushResult.sent > 0
-              ? "SENT"
-              : pushResult.failed > 0
-                ? "FAILED"
-                : "SIMULATED"
-          const deliveryError = !pushEnabled
-            ? null
-            : pushResult.failed > 0
-              ? `${pushResult.failed} device(s) failed`
-              : pushResult.sent === 0
-                ? "no subscribed devices"
-                : null
-          await db.notificationDelivery.create({
-            data: {
-              schoolId: school.id,
-              userId: recipient.userId,
-              channel: "PUSH",
-              provider: pushEnabled ? "web-push" : "disabled",
-              subject: body.subject?.trim() || null,
-              body: pushBody,
-              status: pushStatus,
-              error: deliveryError,
-              attempts: 1,
-              sentAt: pushStatus === "SENT" ? new Date() : null,
-            },
-          })
-          deliveries++
         }
+        rows.push(...pushRows)
         continue
       }
 
@@ -194,16 +170,36 @@ export async function POST(req: Request) {
           skipped++
           continue
         }
-        await sendChannelMessage({
+        rows.push({
           schoolId: school.id,
+          kind: body.emergency ? "EMERGENCY" : "BROADCAST",
           channel,
+          dedupeKey: `BROADCAST:${body.messageId}:${recipient.userId ?? contact}:${channel}`,
           recipient: contact,
           userId: recipient.userId,
+          // U2: the guardian behind the recipient — the pre-send gate
+          // re-checks their WhatsApp consent just before sending.
+          sourceId: (recipient as { guardianId?: string }).guardianId ?? null,
           subject: body.subject?.trim() || null,
           body: recipient.locale === "ar" ? body.messageAr : body.messageEn,
-          vars: broadcastVars({ fullName: recipient.name, fullNameAr: recipient.nameAr, locale: recipient.locale }),
+          emergency: body.emergency,
         })
-        deliveries++
+      }
+    }
+
+    // U2: one transaction of QUEUED rows, answered at once. A second press
+    // of the same message is refused by the dedupe keys — nothing twice.
+    let queued = 0
+    let already = 0
+    try {
+      const enq = await enqueueOutbox(rows)
+      queued = enq.queued
+    } catch (e) {
+      if (e instanceof DuplicateOutboxError) {
+        already = e.existing
+        queued = 0
+      } else {
+        throw e
       }
     }
 
@@ -221,6 +217,6 @@ export async function POST(req: Request) {
       ip: getClientIp(req),
     })
 
-    return ok({ inApp, deliveries, skipped, total: recipients.length, whatsappLeftOut }, 201)
+    return ok({ inApp, deliveries: queued, alreadySent: already, skipped, total: recipients.length, whatsappLeftOut }, 201)
   })
 }

@@ -20,6 +20,19 @@
 
 ## [Unreleased] — Fix list
 
+- **U2 — one queue for everything that leaves the school (branch `feat/u2-outbox`, on `feat/u1-sign-in`, 2027-01-02):**
+  broadcasts, reminders and test messages land in the outbox as QUEUED inside one
+  transaction and the request answers at once — the school administrator no longer
+  waits inside a slow provider. One sender claims rows with a guarded update, sends
+  outside any transaction and retries only what certainly never arrived: no
+  connection, or 429 with its Retry-After; a timeout or a broken answer becomes
+  UNKNOWN (the family may have it — the screen says so before anybody sends again),
+  4xx fails with a code. Every row carries a unique dedupe key, so the same reminder
+  pressed twice sends once and the second press answers how many went out already.
+  Phones leave as +967… or not at all. Rows expire when the day ends. Absence
+  messages keep their own rules and send through the same queue, and a family counts
+  as told only when a message really left.
+
 - **U1 — two-step sign-in and one's own password (branch `feat/u1-sign-in`, on `main`, 2027-01-02):**
   /portal/security now carries the own password, the two-step set-up (a QR made on the
   server plus the key as text — only the right code switches it on), ten one-time

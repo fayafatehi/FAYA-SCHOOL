@@ -845,6 +845,33 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   create, students create, or guardians manage — for the kind they run, and the same
   permission to take an import back.
 
+### 4.40 Messages That Leave the School (الرسائل الصادرة)
+
+- Purpose: **Notifications (الإشعارات) → Delivery history (سجل التسليم)** shows every
+  message the school sent or is about to send, with the counts on top.
+- What the statuses mean: **Queued (في الانتظار)** = written and waiting; **Sending
+  (جارٍ الإرسال)** = the sender has it; **Sent (أُرسلت)** = the company took it;
+  **Delivered / Read** = the company reported it arrived and was read; **Simulated
+  (محاكاة)** = the channel is not connected — nothing left the school; **Failed
+  (فشلت)** = the company refused it; **Unknown (غير معلوم)** = the company never
+  answered — the family may have got it already; **Expired (انتهت)** = too late to
+  matter; **Cancelled (أُلغيت)** = the school called it off (a consent taken back, a
+  blocked guardian, an invoice paid since).
+- Nothing sends inside the button press: the rows are written and the sender does
+  the rest, right after and then once a minute. A message that certainly never left
+  (no connection, or the company said "slow down") is tried again by itself, at most
+  five times with growing pauses.
+- Nothing goes out twice: pressing "Send reminders" twice sends once — the second
+  press answers how many went out already.
+- Recipients are shown with the last three digits of a phone number, or the first
+  letter and the domain of an e-mail — never the whole contact.
+- **Try again (حاول مرة أخرى)** appears on failed messages. On an unknown one the
+  screen first says that the family may have got it already and asks to confirm.
+- Phones leave the school in the international form (+967…); a number the school
+  cannot read fails with a code instead of being guessed.
+- Absence messages keep their own rules; a family counts as "told" only when a
+  message really left the school.
+
 ---
 
 ## 5. Daily Workflows (Quick Recipes)

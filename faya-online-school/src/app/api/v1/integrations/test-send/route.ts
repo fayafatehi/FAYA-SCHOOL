@@ -4,6 +4,7 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { sendChannelMessage } from "@/lib/notify"
+import { schoolDayOf } from "@/lib/outbox"
 import { gateWhatsappRecipients } from "@/lib/consents"
 
 const postSchema = z.object({
@@ -23,8 +24,10 @@ export async function POST(req: Request) {
 
     // K2: a WhatsApp test send to a guardian goes only to a guardian who
     // said yes. The recipient is a phone number — find the guardian behind it.
+    let whatsappGuardianId: string | null = null
     if (body.channel === "WHATSAPP") {
       const guardian = await db.guardian.findFirst({ where: { phone: body.recipient.trim() }, select: { id: true, userId: true } })
+      whatsappGuardianId = guardian?.id ?? null
       if (!guardian) {
         return fail("FORBIDDEN", "That WhatsApp recipient is not the phone number of a guardian — the channel test cannot include them", 403)
       }
@@ -34,24 +37,30 @@ export async function POST(req: Request) {
       }
     }
 
-    // Bilingual test body without a template; console provider SIMULATES.
+    // U2: a test message is a QUEUED row like any other (kind TEST); the
+    // sender does the rest. The dedupe key carries the day, so pressing the
+    // test button twice sends twice only on two days.
+    const dedupeKey = `TEST:${g.session.sub}:${body.channel}:${body.recipient}:${schoolDayOf()}`
     const outcome = await sendChannelMessage({
       schoolId: school.id,
       channel: body.channel,
       recipient: body.recipient,
       subject: "FAYA test message — رسالة تجريبية",
       body: "This is a test message from FAYA Online School. If you received it, the channel works. — هذه رسالة تجريبية من مدرسة فايا، إذا وصلتك فالقناة تعمل.",
+      dedupeKey,
+      kind: "TEST",
+      sourceId: whatsappGuardianId,
     })
 
     await logAudit({
       userId: g.session.sub,
       action: "UPDATE",
       entity: "NotificationDelivery",
-      entityId: outcome.deliveryId,
+      entityId: null,
       meta: { channel: body.channel, status: outcome.status },
       ip: getClientIp(req),
     })
 
-    return ok(outcome)
+    return ok({ ...outcome, note: "queued — the sender sends it right after" })
   })
 }

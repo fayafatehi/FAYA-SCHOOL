@@ -22,6 +22,7 @@ import { db } from "@/lib/prisma"
 import { getChannelsConfig } from "@/lib/notify"
 import { effectiveGuardianConsent } from "@/lib/consents"
 import { K4_SETTINGS } from "@/lib/absence-settings"
+import { toInternationalPhone } from "@/lib/phone"
 
 export type AbsenceKind = "NOTICE" | "CORRECTION"
 
@@ -286,9 +287,9 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
           continue
         }
         const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
-        const outcome = await sendWhatsapp(school.id, guardian?.phone ?? "", text)
-        await finish(notice.id, { status: outcome, sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome })
-        if (outcome === "SENT") summary.sent += 1
+        const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", text)
+        // U2: QUEUED — the outbox sender finishes it and FOLLOWS the notice.
+        if (outcome === "QUEUED") summary.sent += 1
         else summary.failed += 1
         continue
       }
@@ -319,9 +320,8 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
             continue
           }
           const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
-          const outcome = await sendWhatsapp(school.id, guardian?.phone ?? "", correctionText)
-          await finish(notice.id, { status: outcome === "SENT" ? "SENT" : "FAILED", sentAt: outcome === "SENT" ? now : null, error: outcome === "SENT" ? null : outcome })
-          if (outcome === "SENT") summary.sent += 1
+          const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", correctionText)
+          if (outcome === "QUEUED") summary.sent += 1
           else summary.failed += 1
           continue
         }
@@ -372,14 +372,34 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
   return summary
 }
 
-async function sendWhatsapp(schoolId: string, phone: string, body: string): Promise<"SENT" | "FAILED"> {
+/**
+ * U2: the WhatsApp absence message goes into the SAME outbox as everything
+ * else (kind ABSENCE), so timeouts, the international phone shape, the
+ * retry rules and the expiry behave the same. The notice row keeps its own
+ * rules and carries deliveryId — the outbox sender FOLLOWS it: the notice's
+ * status tracks the delivery (UNKNOWN when nobody knows; "told" on the
+ * attendance screen counts only SENT, DELIVERED or READ).
+ */
+async function sendWhatsapp(schoolId: string, noticeId: string, guardianId: string, phone: string, body: string): Promise<"QUEUED" | "FAILED"> {
   if (!phone) return "FAILED"
+  const international = toInternationalPhone(phone)
+  if (!international) return "FAILED" // never guessed — a bad number fails
   const { sendChannelMessage } = await import("@/lib/notify")
-  const outcome = await sendChannelMessage({ schoolId, channel: "WHATSAPP", recipient: phone, body })
-  // Only a real SENT counts — the console provider never reaches this
-  // function (the caller marks NOT_CONNECTED first), so anything else is a
-  // failure, never a fake "sent".
-  return outcome.status === "SENT" ? "SENT" : "FAILED"
+  const outcome = await sendChannelMessage({
+    schoolId,
+    channel: "WHATSAPP",
+    recipient: international,
+    body,
+    kind: "ABSENCE",
+    sourceId: guardianId,
+    dedupeKey: `ABSENCE:${noticeId}:${guardianId}`,
+  })
+  await db.absenceNotice.update({ where: { id: noticeId }, data: { deliveryId: null } }).catch(() => {})
+  // The delivery row's id: find it by the dedupe key and link it.
+  const delivery = await db.notificationDelivery.findUnique({ where: { dedupeKey: `ABSENCE:${noticeId}:${guardianId}` }, select: { id: true } })
+  if (delivery) await db.absenceNotice.update({ where: { id: noticeId }, data: { deliveryId: delivery.id, status: "SENDING" } })
+  void outcome
+  return "QUEUED"
 }
 
 /** The school's absence templates: the built-in bilingual defaults, or the
@@ -414,8 +434,12 @@ export async function noticeOutcomeCounts(schoolId: string, date: Date, onlyStud
   }
   let told = 0
   let notReached = 0
+  // U2: a family counts as told only when a message of theirs is SENT,
+  // DELIVERED or READ. UNKNOWN (nobody knows) and SIMULATED (nothing left
+  // the school) do NOT count as told.
+  const TOLD_STATUSES = new Set(["SENT", "DELIVERED", "READ"])
   for (const statuses of byGuardian.values()) {
-    if (statuses.includes("SENT")) told += 1
+    if (statuses.some((s) => TOLD_STATUSES.has(s))) told += 1
     else notReached += 1
   }
   const failed = rows.filter((r) => r.status === "FAILED").length

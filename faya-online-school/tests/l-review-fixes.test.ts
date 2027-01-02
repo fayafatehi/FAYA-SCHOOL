@@ -96,6 +96,10 @@ async function mark(studentId: string, status: string, room = classRoomId) {
   const res = await call(listPOST, "/api/v1/attendance/sessions", { method: "POST", body: { classRoomId: room, date: today(), records: [{ studentId, status }] } })
   expect(res.status).toBe(200)
   await settle()
+  // U2: the WhatsApp messages go through the outbox — the small company
+  // server above sees them only when the sender runs (forced in tests).
+  const { kickOutbox } = await import("@/lib/outbox")
+  await kickOutbox({ force: true })
 }
 
 const rowsOf = async (studentId: string) =>
@@ -249,11 +253,14 @@ describe("consents, settings and WhatsApp", () => {
 
   test("the preview counts as many WhatsApp messages as the broadcast sends", async () => {
     await child({ account: false, whatsapp: true })
-    const body = { audience: "ALL_PARENTS", messageEn: "Hello all", messageAr: "مرحبا جميعا", channels: ["WHATSAPP"] }
+    const body = { messageId: "preview-broadcast-1", audience: "ALL_PARENTS", messageEn: "Hello all", messageAr: "مرحبا جميعا", channels: ["WHATSAPP"] }
     const preview = await call(previewPOST, "/api/v1/notify/broadcast/preview", { method: "POST", body })
     sent = []
     const real = await call(broadcastPOST, "/api/v1/notify/broadcast", { method: "POST", body })
     expect(real.status).toBe(201)
+    // U2: the rows are QUEUED — the sender (forced here) does the sending.
+    const { kickOutbox } = await import("@/lib/outbox")
+    await kickOutbox({ force: true })
     expect(sent.length).toBeGreaterThan(1)
     expect(preview.data.perChannel.WHATSAPP).toBe(sent.length)
   })
