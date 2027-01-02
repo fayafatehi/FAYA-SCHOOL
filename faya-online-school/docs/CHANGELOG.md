@@ -2,6 +2,22 @@
 
 ## [Unreleased] — Fix list
 
+- **T5 — taking an import back (branch `feat/t5-undo`, on `feat/t4-people`, 2027-01-02):**
+  every finished import can be taken back from the import screen's Past imports list.
+  The preview first lists, per row, what would go and what has to stay and why: a child
+  with attendance, an invoice, a document or a corrected name stays, and a guardian a
+  staying child still uses stays with it (children → links → guardians decided in that
+  order). Rows the same import made go together; children who were in the school before
+  the import are never touched. The confirmation carries the plan its preview showed;
+  one Serializable transaction rebuilds the plan and answers 409 CHANGED with the fresh
+  plan when anything moved between the two presses — nothing is deleted then. Two
+  take-backs at the same moment: one wins, the other answers 409. The reason is stored
+  on the import; the same permission as the kind's import; the same file imports again
+  after a take-back (numbers still grow from what exists). The dependents of every
+  model are discovered from the schema itself, plus the scalar FK columns that carry no
+  relation. Fixes found on the way: the fees and guardians-kind commits recorded
+  synthetic row ids in the import log — both now record the real row's id.
+
 - **T4 — staff, students and guardians import (branch `feat/t4-people`, on `feat/t3-import`, 2027-01-02):**
   the import screen's three remaining kinds: staff (names, position, teacher yes/no,
   start date, department — an unknown department is a fault; no login is made), students

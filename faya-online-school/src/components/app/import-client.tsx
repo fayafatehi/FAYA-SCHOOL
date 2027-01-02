@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
 import { apiRequest, ApiError } from "@/components/app/api-client"
@@ -52,6 +53,19 @@ interface PastJob {
   createdAt: string
 }
 
+interface UndoRow {
+  model: string
+  recordId: string
+  canGo: boolean
+  reason: string
+}
+interface UndoPreviewData {
+  jobId: string
+  importNo: string
+  go: UndoRow[]
+  stay: UndoRow[]
+}
+
 export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
   const t = useT()
   const im = t.import
@@ -65,6 +79,10 @@ export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
   const [busy, setBusy] = useState(false)
   const [onlyGood, setOnlyGood] = useState(false)
   const [past, setPast] = useState<PastJob[]>([])
+  // T5: the take-back — preview first, then the confirmed take with a reason.
+  const [undoPreview, setUndoPreview] = useState<UndoPreviewData | null>(null)
+  const [undoBusy, setUndoBusy] = useState(false)
+  const [undoReason, setUndoReason] = useState("")
 
   const loadPast = useCallback(async () => {
     try {
@@ -177,6 +195,54 @@ export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
 
   const statusBadge = (st: string) =>
     st === "DONE" ? "success" : st.includes("TAKEN_BACK") ? "warning" : "secondary"
+
+  async function startUndo(job: PastJob) {
+    setUndoBusy(true)
+    try {
+      const preview = await apiRequest<UndoPreviewData>("/api/v1/import/undo", {
+        method: "POST",
+        body: JSON.stringify({ jobId: job.id, mode: "preview" }),
+      })
+      setUndoPreview(preview)
+      setUndoReason("")
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t.common.errorGeneric)
+    } finally {
+      setUndoBusy(false)
+    }
+  }
+
+  async function confirmUndo() {
+    if (!undoPreview) return
+    if (undoReason.trim().length < 3) {
+      toast.error(im.undoNeedsReason)
+      return
+    }
+    setUndoBusy(true)
+    try {
+      const res = await apiRequest<{ importNo: string; status: string; go: number; stay: number }>("/api/v1/import/undo", {
+        method: "POST",
+        body: JSON.stringify({
+          jobId: undoPreview.jobId,
+          mode: "confirm",
+          reason: undoReason.trim(),
+          // The plan this dialog showed: the take-back answers 409 CHANGED
+          // when the records no longer agree with it.
+          expected: {
+            go: undoPreview.go.map((r) => ({ model: r.model, recordId: r.recordId })),
+            stay: undoPreview.stay.map((r) => ({ model: r.model, recordId: r.recordId })),
+          },
+        }),
+      })
+      toast.success(`${im.undoDone}: ${res.importNo} (${res.status})`)
+      setUndoPreview(null)
+      loadPast()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t.common.errorGeneric)
+    } finally {
+      setUndoBusy(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -318,6 +384,7 @@ export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
                   <th className="p-2 text-start font-medium">{t.common.date}</th>
                   <th className="p-2 text-start font-medium">{t.common.status}</th>
                   <th className="p-2 text-start font-medium">{im.countsCol}</th>
+                  <th className="p-2 text-start font-medium">{t.common.actions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -331,6 +398,13 @@ export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
                       {j.reason && <span className="text-muted-foreground ms-2 text-xs">{j.reason}</span>}
                     </td>
                     <td className="p-2 text-xs" dir="ltr">{j.counts}</td>
+                    <td className="p-2">
+                      {j.status === "DONE" && can[j.kind as Kind] && (
+                        <Button size="sm" variant="outline" className="text-destructive" onClick={() => startUndo(j)}>
+                          {im.takeBack}
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -338,6 +412,41 @@ export function ImportClient({ can }: { can: Record<Kind, boolean> }) {
           )}
         </CardContent>
       </Card>
+
+      {/* T5: the take-back — what goes, what stays, and the reason. */}
+      <Dialog open={!!undoPreview} onOpenChange={(o) => !o && setUndoPreview(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{im.takeBack}: {undoPreview?.importNo}</DialogTitle>
+          </DialogHeader>
+          {undoPreview && (
+            <div className="space-y-2 text-sm">
+              <p className="text-muted-foreground text-xs">{im.undoHint}</p>
+              <div>
+                <p className="text-xs font-medium">{im.undoGoes}: {undoPreview.go.length}</p>
+                <div className="max-h-32 overflow-y-auto space-y-0.5">
+                  {undoPreview.go.map((r, i) => (
+                    <p key={i} className="text-xs">{r.model}</p>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-medium">{im.undoStays}: {undoPreview.stay.length}</p>
+                <div className="max-h-32 overflow-y-auto space-y-0.5">
+                  {undoPreview.stay.map((r, i) => (
+                    <p key={i} className="text-xs text-muted-foreground">{r.model}: {r.reason}</p>
+                  ))}
+                </div>
+              </div>
+              <Input value={undoReason} onChange={(e) => setUndoReason(e.target.value)} placeholder={im.undoReason} />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUndoPreview(null)}>{t.common.cancel}</Button>
+            <Button variant="destructive" disabled={undoBusy} onClick={confirmUndo}>{im.undoConfirm}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

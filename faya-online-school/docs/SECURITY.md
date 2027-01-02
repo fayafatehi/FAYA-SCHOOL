@@ -328,6 +328,16 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- T5 (2027-01-02, branch `feat/t5-undo`): taking an import back. The take-back runs in
+  one Serializable transaction that rebuilds the plan and agrees with the preview the
+  user confirmed — a record used or changed in between answers 409 CHANGED and nothing
+  is deleted. A row can go only when nothing outside the same import points at it and
+  its name-hash still matches (a corrected name stays); a guardian a staying child
+  still uses stays with it; children who were in the school before the import are never
+  candidates. The preview and the log carry reasons and numbers only — never names or
+  file content. The reason of a take-back is stored on the import, and the same
+  permission as the kind's import is checked again on every press.
+
 - T4 (2027-01-02, branch `feat/t4-people`): people import. A blocked guardian cannot
   come back through an import: a row bringing the same phone or the same folded name as
   a blocked guardian of that child is refused, and no choice on the screen lifts it

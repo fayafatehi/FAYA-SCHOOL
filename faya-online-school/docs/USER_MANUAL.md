@@ -799,6 +799,47 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   overview.
 - Roles: every signed-in user sees only their own notifications.
 
+### 4.39 Bringing in the School's Data (استيراد بيانات المدرسة)
+
+- Purpose: one screen — **Import (الاستيراد)** — that brings the school's own lists into
+  the system from CSV files or pasted cells: classes, fees, staff, students (with their
+  guardians), and guardians for existing children. Every kind has its own downloadable
+  template under **Download template (تنزيل القالب)**; each template holds one invented
+  EXAMPLE-ROW that the import refuses, so a template can never be imported by mistake.
+- Preparing the file: the first row must be the column titles (Arabic or English, any
+  order); save as CSV from Excel ("CSV UTF-8") or copy the cells and paste them into the
+  paste box. An `.xlsx` file cannot be read — copy the cells instead. Windows-1256
+  (Arabic Windows) files, semicolon or tab separators, quoted cells and Arabic digits
+  are all handled. A file carries at most 2000 rows and 2 MB.
+- The trial run always comes first: **Run trial (تجربة)** reads the file, checks every
+  value and shows, per row, what is new, what is already there, and every fault with its
+  line and column — dates must be real (30 February is a fault), a destroyed phone like
+  `9.67E+11` is a fault, a 9-digit phone that lost its leading zero is fixed with a note,
+  amounts take at most two decimals. Faults download as a CSV to correct the source.
+  Nothing is written during a trial.
+- The commit: press **Import (استيراد)** with the counts the trial showed. When the
+  school data moved in between, the commit answers *changed* and nothing is written —
+  run the trial again. **Only the good rows (الصفوف السليمة فقط)** imports the rows
+  without faults and leaves the rest for the next file.
+- What an import never does: it never creates a login, never sends a message, never
+  stores the file itself, and never imports blood type, medical notes, custody, salary
+  or a password. The log keeps only the kind, the counts and the import number.
+- Guardians: the first guardian of a child becomes main and emergency contact; guardians
+  with the same phone and the same name are one person (siblings share them); a blocked
+  guardian refuses the row under any phone or name. An existing guardian is linked only
+  when the screen asks and staff decide — the import never decides alone.
+- Taking an import back: every finished import appears under **Past imports (الاستيرادات
+  السابقة)** with **Take back (التراجع)**. The preview first lists, per row, what would
+  go and what has to stay and why — a child with attendance, an invoice, a document or a
+  corrected name stays. Confirm with a short reason; the reason is stored on the import.
+  Everything the import made and nobody used goes; anything moved between the preview
+  and the confirmation answers *changed* with the fresh list. Children who were in the
+  school before the import are never deleted, and the same file can be imported again
+  after a take-back.
+- Roles: staff need the matching permission — classes manage, finance manage, staff
+  create, students create, or guardians manage — for the kind they run, and the same
+  permission to take an import back.
+
 ---
 
 ## 5. Daily Workflows (Quick Recipes)

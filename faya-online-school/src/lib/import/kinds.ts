@@ -402,10 +402,12 @@ export async function commitFees(
           })
           feeTypeId = ft.id
         }
-        await tx.feeStructure.create({
+        const createdFee = await tx.feeStructure.create({
           data: { schoolId, academicYearId: f.yearId as string, gradeLevelId: f.gradeLevelId as string, feeTypeId: feeTypeId!, amount: f.amount as number, isActive: true },
         })
-        await tx.importItem.create({ data: { jobId: job.id, model: "FeeStructure", recordId: `${feeTypeId}:${f.gradeLevelId as string}`, hash: row.hash! } })
+        // T5: the item carries the real row id — the take-back finds the
+        // structure by it.
+        await tx.importItem.create({ data: { jobId: job.id, model: "FeeStructure", recordId: createdFee.id, hash: row.hash! } })
         created++
       }
       if (created !== expected.new) {

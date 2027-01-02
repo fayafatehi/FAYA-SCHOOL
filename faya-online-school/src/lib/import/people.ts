@@ -101,7 +101,7 @@ export async function trialStaff(client: Client, headers: string[], rows: string
       continue
     }
     const fields = { fullName, fullNameAr, position, hireDate: hireDate!.toISOString(), departmentId }
-    out.push({ line, status: "new", faults: [], fields, hash: hashFields(fields) })
+    out.push({ line, status: "new", faults: [], fields, hash: `${hashFields(fields)}|${searchNameOnly({ fullName, fullNameAr: fullNameAr || null }).searchName.split(" ").slice(0, 2).join(" ")}` })
     counts.new++
   }
   return { counts, rows: out, unknownColumns: unknown, preview: rows.slice(0, 3), notes: [], variants: STAFF_VARIANTS }
@@ -389,7 +389,9 @@ export async function trialStudents(
       previousSchool: cellOf(row, map, "previousSchool") || null,
       classRoomId, guardians: guardians.map(({ fullName, fullNameAr, phone, email, phoneDigits, existingId }) => ({ fullName, fullNameAr, phone, email, phoneDigits, existingId })),
     }
-    out.push({ line, status: "new", faults: [], fields, hash: hashFields({ ...fields, names: { ...fields.names, searchName: fields.names.searchName } }) })
+    // The item hash carries the folded name snapshot after the field hash —
+    // the take-back (T5) refuses a record renamed since the import.
+    out.push({ line, status: "new", faults: [], fields, hash: `${hashFields({ ...fields, names: { ...fields.names, searchName: fields.names.searchName } })}|${fields.names.searchName.split(" ").slice(0, 2).join(" ")}` })
     counts.new++
   }
   void seatShort
@@ -496,10 +498,12 @@ export async function commitGuardiansForChildren(
           const existingLink = await tx.studentGuardian.findFirst({ where: { studentId: f.studentId, guardianId } })
           if (existingLink) continue
           const mainCount = await tx.studentGuardian.count({ where: { studentId: f.studentId, isPrimary: true } })
-          await tx.studentGuardian.create({
+          const createdLink = await tx.studentGuardian.create({
             data: { studentId: f.studentId, guardianId, isPrimary: mainCount === 0, isEmergency: mainCount === 0, custody: "NONE" },
           })
-          await tx.importItem.create({ data: { jobId: job.id, model: "StudentGuardian", recordId: `${f.studentId}:${guardianId}`, hash: row.hash! } })
+          // T5: the item carries the real link row id — the take-back finds
+          // and deletes it by it.
+          await tx.importItem.create({ data: { jobId: job.id, model: "StudentGuardian", recordId: createdLink.id, hash: row.hash! } })
           created++
         }
         if (created !== expected.new) throw new ChangedError(trial)
@@ -550,6 +554,7 @@ export async function commitStudents(
           // counts then differ from the trial, the transaction rolls back and
           // nothing is written — the screen shows the undecided rows again.
           let rowUndecided = false
+          const createdGuardianIds: string[] = []
           for (const [gi, g] of f.guardians.entries()) {
             let guardianId: string | undefined = undefined
             if (g.existingId && g.phoneDigits) {
@@ -565,13 +570,23 @@ export async function commitStudents(
                 data: { ...names, relationship: gi === 0 ? "FATHER" : "OTHER", phone: g.phone, email: g.email },
               })
               guardianId = createdGuardian.id
+              createdGuardianIds.push(createdGuardian.id)
             }
-            await tx.studentGuardian.create({
+            const link = await tx.studentGuardian.create({
               data: {
                 studentId: st.id, guardianId, isPrimary: gi === 0, isEmergency: gi === 0,
                 custody: "NONE",
               },
             })
+            // T5: the link row is recorded too — the take-back proves it was
+            // made by this import.
+            await tx.importItem.create({ data: { jobId: job.id, model: "StudentGuardian", recordId: link.id, hash: row.hash! } })
+          }
+          // The guardians the import made are recorded too — the take-back
+          // (T5) can then prove they belong to this job.
+          for (const [gidx, gid] of createdGuardianIds.entries()) {
+            const gNames = f.guardians[gidx]
+            await tx.importItem.create({ data: { jobId: job.id, model: "Guardian", recordId: gid, hash: `${(row.hash ?? "").split("|")[0]}|${nameColumnsOf({ fullName: gNames.fullName, fullNameAr: gNames.fullNameAr }).searchName.split(" ").slice(0, 2).join(" ")}` } })
           }
           if (rowUndecided) continue
           created++
