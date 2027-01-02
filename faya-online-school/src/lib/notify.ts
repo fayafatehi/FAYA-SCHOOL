@@ -48,7 +48,12 @@ export async function getChannelsConfig(): Promise<ChannelsConfig> {
       ...over,
       provider: over.provider || base.provider,
     }
-    if (merged[channel].provider !== "console" && merged[channel].provider !== "http") {
+    // U3: "resend" (EMAIL) and "meta" (WHATSAPP) are real providers next to
+    // "console" and "http". The readiness of their environment variables is
+    // checked when the provider is CHOSEN (integrations/channels PUT) — and
+    // the sender refuses with a code when a key went away since.
+    const KNOWN = ["console", "http", "resend", "meta"]
+    if (!KNOWN.includes(merged[channel].provider)) {
       merged[channel].provider = "console"
     }
   }
@@ -133,7 +138,7 @@ export type ChannelSend = {
  * dedupe, the pre-send gate) in one place. The dedupeKey is required: the
  * caller says what makes this message the same message.
  */
-export async function sendChannelMessage(send: ChannelSend & { dedupeKey: string; kind?: "BROADCAST" | "REMINDER" | "TEST" | "ABSENCE" | "EMERGENCY"; sourceId?: string | null }): Promise<{ queued: true; status: "QUEUED" }> {
+export async function sendChannelMessage(send: ChannelSend & { dedupeKey: string; kind?: "BROADCAST" | "REMINDER" | "TEST" | "ABSENCE" | "EMERGENCY"; sourceId?: string | null; payload?: Record<string, unknown> }): Promise<{ queued: true; status: "QUEUED" }> {
   const { enqueueOutbox, DuplicateOutboxError } = await import("@/lib/outbox")
   const row = {
     schoolId: send.schoolId,
@@ -147,6 +152,7 @@ export async function sendChannelMessage(send: ChannelSend & { dedupeKey: string
     body: send.body,
     sourceId: send.sourceId ?? null,
     vars: send.vars,
+    payload: send.payload,
   }
   try {
     await enqueueOutbox([row])

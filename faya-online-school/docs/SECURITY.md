@@ -341,6 +341,17 @@ The platform is multi-school from day one (per the plan recommendation).
   - A take-back compares every column of a record, not two words of its name, and refuses
     to run when the tables of the schema cannot be read.
 
+- U3 (2027-01-02, branch `feat/u3-providers`): the real providers. Keys live in the
+  environment only and are never saved, printed or answered — a provider can be
+  chosen only when its variables exist, and the refusal names what is missing. Both
+  result routes check the signature over the RAW body with timingSafeEqual before
+  anything is parsed and store no names, numbers or message texts — only codes and
+  statuses. WhatsApp carries no free text (an approved template with a fixed value
+  order; no class, no amounts, no absence reasons, no health), and the child is
+  named as short as it is safe. A parent answering STOP ends the WhatsApp consent
+  for every guardian with that phone, matched the way the blocked-guardian check
+  matches phones.
+
 - U2 (2027-01-02, branch `feat/u2-outbox`): the outbox. Error texts on delivery rows
   carry CODES ONLY — never the message, the name, the phone number or the address
   (a provider echo of the payload is never stored). The history shows the recipient

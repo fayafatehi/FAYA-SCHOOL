@@ -9,7 +9,7 @@
 import { NextResponse } from "next/server"
 
 import { db } from "@/lib/prisma"
-import { ok, fail, handle } from "@/lib/api"
+import { fail, handle } from "@/lib/api"
 import { deriveRp, verifyChallengeToken, fromBase64, WEBAUTHN_COOKIE } from "@/lib/webauthn"
 import { verifyAuthenticationResponse } from "@simplewebauthn/server"
 import { signSessionForUser, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/session"

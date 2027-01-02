@@ -1957,6 +1957,13 @@ const en = {
   integrations: {
     title: "Integrations",
     description: "Email, SMS and WhatsApp channel configuration plus automated reminders",
+    varsSet: "environment variables are set",
+    varsMissing: "missing environment variables: {vars}",
+    whatsappTemplates: "WhatsApp templates (for Meta's approval form)",
+    whatsappTemplatesHint: "Copy the exact text into Meta's template form ({{1}}, {{2}} in this order), then enter the approved name for each language. Without a name, that message fails with TEMPLATE_MISSING. Nothing else ever goes out over WhatsApp — no free text.",
+    approvedNameEn: "Approved name (English)",
+    approvedNameAr: "Approved name (Arabic)",
+    saveTemplateNames: "Save the approved names",
     channelsHint: "The console provider simulates delivery and records it in the delivery history. The HTTP provider POSTs the message to your gateway URL.",
     provider: "Provider",
     providerConsole: "Console (simulate)",

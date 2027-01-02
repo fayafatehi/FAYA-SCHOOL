@@ -6,6 +6,7 @@ import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { sendInApp } from "@/lib/notify"
 import { enqueueOutbox, DuplicateOutboxError, type OutboxRow } from "@/lib/outbox"
+import { cleanTemplateValue } from "@/lib/whatsapp-templates"
 import {
   audienceLocaleFallback,
   contactForChannel,
@@ -103,6 +104,7 @@ export async function POST(req: Request) {
 
     const school = await db.school.findFirst()
     if (!school) return fail("NOT_FOUND", "School not configured", 500)
+    void school
 
     const recipients = await resolveRecipients(body.audience, body.classRoomId)
     const rows: OutboxRow[] = []
@@ -183,6 +185,19 @@ export async function POST(req: Request) {
           subject: body.subject?.trim() || null,
           body: recipient.locale === "ar" ? body.messageAr : body.messageEn,
           emergency: body.emergency,
+          // U3: over Meta the broadcast goes as the GENERAL template — the
+          // preview shows exactly what arrives (the recipient's name and the
+          // school phone; no class, no amounts, no reasons).
+          payload: channel === "WHATSAPP"
+            ? {
+                templateKind: "GENERAL",
+                lang: recipient.locale,
+                values: [
+                  cleanTemplateValue(recipient.name),
+                  cleanTemplateValue(school.phone ?? ""),
+                ],
+              }
+            : undefined,
         })
       }
     }

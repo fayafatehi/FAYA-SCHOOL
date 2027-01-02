@@ -555,3 +555,18 @@ If the database already exists, run the change file once:
 No new environment variables. The outbox sender runs inside the server
 (`src/instrumentation-node.ts`, once a minute) — two servers at the same time
 are fine; each row is claimed by exactly one of them.
+
+### 2027-01-02 — U3: Resend (e-mail) and Meta (WhatsApp)
+
+If the database already exists, run the change file once:
+   `npx prisma db execute --file prisma/changes/2027-01-02-u3-providers.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma/changes/2027-01-02-u3-providers.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+
+New environment variables (see docs/MESSAGES.md for where each value comes
+from and how to enter the two result addresses):
+   RESEND_API_KEY, RESEND_WEBHOOK_SECRET,
+   WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET,
+   WHATSAPP_VERIFY_TOKEN, WHATSAPP_API_VERSION
+A provider can be chosen on the integrations screen only when its variables
+are set. The keys live in the environment only.

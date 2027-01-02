@@ -20,6 +20,17 @@
 
 ## [Unreleased] — Fix list
 
+- **U3 — e-mail through Resend, WhatsApp through Meta (branch `feat/u3-providers`, on `feat/u2-outbox`, 2027-01-02):**
+  two real providers next to the simulation, each switchable only when its environment
+  variables are set. E-mail carries an Idempotency-Key (a repeat within 24 hours sends
+  nothing twice) and one HTML renderer that escapes everything. WhatsApp goes ONLY as
+  an approved template — six of them in Arabic and English with the exact text to copy
+  into Meta's form and the approved name per language; without it the message fails
+  with TEMPLATE_MISSING and the screen says which one. The results come back to two
+  signature-checked public routes (Meta HMAC, Resend svix) that store codes only:
+  statuses move forward, an unknown row is settled by its callback data, a parent
+  answering STOP ends their WhatsApp consent for every guardian on that phone.
+
 - **U2 — one queue for everything that leaves the school (branch `feat/u2-outbox`, on `feat/u1-sign-in`, 2027-01-02):**
   broadcasts, reminders and test messages land in the outbox as QUEUED inside one
   transaction and the request answers at once — the school administrator no longer

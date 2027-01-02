@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { guard, isGuardFailure, ok, handle } from "@/lib/api"
+import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import {
   getChannelsConfig,
@@ -12,9 +12,10 @@ import {
   type ChannelConfig,
   type ChannelsConfig,
 } from "@/lib/notify"
+import { PROVIDER_ENV, providerReady } from "@/lib/providers/config"
 
 const channelSchema = z.object({
-  provider: z.enum(["console", "http"]).default("console"),
+  provider: z.enum(["console", "http", "resend", "meta"]).default("console"),
   from: z.string().trim().max(200).optional(),
   senderId: z.string().trim().max(50).optional(),
   url: z
@@ -54,11 +55,21 @@ export async function GET(req: Request) {
       PUSH: null,
     }
 
-    return ok({ channels: maskChannels(config), contacts })
+    return ok({ channels: maskChannels(config), contacts, providers: providerStatus() })
   })
 }
 
 /** PUT /api/v1/integrations/channels — save provider config (integrations:manage). */
+/** U3: the providers the environment can actually run, with what is missing. */
+function providerStatus() {
+  return Object.fromEntries(
+    Object.entries(PROVIDER_ENV).map(([name, def]) => {
+      const { ready, missing } = providerReady(name as never)
+      return [name, { channel: def.channel, ready, missing }]
+    })
+  )
+}
+
 export async function PUT(req: Request) {
   return handle(async () => {
     const g = await guard(req, "integrations:manage")
@@ -66,6 +77,23 @@ export async function PUT(req: Request) {
 
     const body = putSchema.parse(await req.json())
     const current = await getChannelsConfig()
+
+    // U3: a real provider can be CHOSEN only when its environment variables
+    // are set — the refusal names the missing ones.
+    for (const channel of CHANNELS) {
+      const over = body[channel]
+      // Only the channels THIS request touches are checked — another
+      // channel's stored provider is not re-validated here.
+      if (!over) continue
+      const provider = over.provider ?? current[channel].provider
+      if (provider === "resend" || provider === "meta") {
+        const { providerReady } = await import("@/lib/providers/config")
+        const { ready, missing } = providerReady(provider)
+        if (!ready) {
+          return fail("PROVIDER_NOT_CONFIGURED", `Missing environment variables: ${missing.join(", ")}`, 422, { missing })
+        }
+      }
+    }
 
     const next = { ...current } as ChannelsConfig
     for (const channel of CHANNELS) {

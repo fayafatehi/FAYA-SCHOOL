@@ -23,6 +23,7 @@ import { getChannelsConfig } from "@/lib/notify"
 import { effectiveGuardianConsent } from "@/lib/consents"
 import { K4_SETTINGS } from "@/lib/absence-settings"
 import { toInternationalPhone } from "@/lib/phone"
+import { cleanTemplateValue } from "@/lib/whatsapp-templates"
 
 export type AbsenceKind = "NOTICE" | "CORRECTION"
 
@@ -287,7 +288,7 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
           continue
         }
         const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
-        const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", text)
+        const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", text, "ABSENCE", ar ? "ar" : "en", [childName, school?.phone ?? ""])
         // U2: QUEUED — the outbox sender finishes it and FOLLOWS the notice.
         if (outcome === "QUEUED") summary.sent += 1
         else summary.failed += 1
@@ -320,7 +321,7 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
             continue
           }
           const guardian = await db.guardian.findFirst({ where: { id: notice.guardianId }, select: { phone: true } })
-          const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", correctionText)
+          const outcome = await sendWhatsapp(school.id, notice.id, notice.guardianId, guardian?.phone ?? "", correctionText, notice.status.includes("LATE") || correctionText.includes("متأخرًا") ? "CORRECTION_LATE" : "CORRECTION_PRESENT", ar ? "ar" : "en", [childName, school?.phone ?? ""])
           if (outcome === "QUEUED") summary.sent += 1
           else summary.failed += 1
           continue
@@ -380,7 +381,7 @@ export async function sendPendingAbsenceNotices(schoolId: string, date: Date, no
  * status tracks the delivery (UNKNOWN when nobody knows; "told" on the
  * attendance screen counts only SENT, DELIVERED or READ).
  */
-async function sendWhatsapp(schoolId: string, noticeId: string, guardianId: string, phone: string, body: string): Promise<"QUEUED" | "FAILED"> {
+async function sendWhatsapp(schoolId: string, noticeId: string, guardianId: string, phone: string, body: string, templateKind: "ABSENCE" | "CORRECTION_PRESENT" | "CORRECTION_LATE", lang: "en" | "ar", values: string[]): Promise<"QUEUED" | "FAILED"> {
   if (!phone) return "FAILED"
   const international = toInternationalPhone(phone)
   if (!international) return "FAILED" // never guessed — a bad number fails
@@ -393,6 +394,7 @@ async function sendWhatsapp(schoolId: string, noticeId: string, guardianId: stri
     kind: "ABSENCE",
     sourceId: guardianId,
     dedupeKey: `ABSENCE:${noticeId}:${guardianId}`,
+    payload: { templateKind, lang, values: values.map(cleanTemplateValue) },
   })
   await db.absenceNotice.update({ where: { id: noticeId }, data: { deliveryId: null } }).catch(() => {})
   // The delivery row's id: find it by the dedupe key and link it.

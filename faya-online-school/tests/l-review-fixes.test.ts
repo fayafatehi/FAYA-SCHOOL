@@ -265,10 +265,13 @@ describe("consents, settings and WhatsApp", () => {
     expect(preview.data.perChannel.WHATSAPP).toBe(sent.length)
   })
 
-  test("the WhatsApp test message reaches a guardian without an account who agreed on paper, and nobody else", async () => {
+  test("U3: a WhatsApp test message goes only to the signed-in person's own phone — a guardian's phone is refused even when they agreed", async () => {
+    // U3 point 10 tightened the old rule: the test button never targets a
+    // typed contact, so the consent gate below is exercised by the real
+    // sends (the broadcast gate and the outbox pre-send gate) instead.
     const yes = await child({ account: false, whatsapp: true }), no = await child({ account: false })
     const send = (recipient: string) => call(testSendPOST, "/api/v1/integrations/test-send", { method: "POST", body: { channel: "WHATSAPP", recipient } })
-    expect((await send(yes.guardian.phone)).status).toBe(200)
+    expect((await send(yes.guardian.phone)).status).toBe(403)
     expect((await send(no.guardian.phone)).status).toBe(403)
     expect((await send("+967700999999")).status).toBe(403)
   })

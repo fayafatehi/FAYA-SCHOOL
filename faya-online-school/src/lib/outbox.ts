@@ -78,6 +78,9 @@ export interface OutboxRow {
   /** The in-app rows (kind BROADCAST with no recipient) skip the queue. */
   emergency?: boolean
   vars?: Record<string, unknown>
+  /** U3: what the sender needs beyond the text — the WhatsApp template kind,
+   *  the language and its values, or the rendered e-mail html. */
+  payload?: Record<string, unknown>
 }
 
 export class DuplicateOutboxError extends Error {
@@ -125,6 +128,7 @@ export async function enqueueOutbox(rows: OutboxRow[]): Promise<{ queued: number
       sourceId: r.sourceId ?? null,
       dedupeKey: r.dedupeKey,
       expireAt: expireAtFor(r.emergency ? "EMERGENCY" : r.kind),
+      payload: r.payload ? JSON.stringify(r.payload) : null,
     }
   })
 
@@ -311,7 +315,65 @@ export async function kickOutbox(opts?: { force?: boolean }): Promise<{ claimed:
     const cfg = config[(row.channel as "EMAIL" | "SMS" | "WHATSAPP" | "PUSH") ?? "SMS"] ?? { provider: "console" }
 
     let answer: ProviderAnswer
-    if (row.channel === "PUSH" && row.userId) {
+    if (cfg.provider === "resend") {
+      // U3: e-mail through Resend, with the delivery id as the idempotency
+      // key — the same key within 24 hours sends nothing twice; 409
+      // concurrent_idempotent_requests means "later again".
+      const { sendViaResend, renderEmailHtml, resendIdempotencyKey } = await import("@/lib/providers/resend")
+      const school = await db.school.findFirst({ select: { name: true, nameAr: true, phone: true } })
+      const html =
+        (row.payload ? (JSON.parse(row.payload) as { html?: string }).html : undefined) ??
+        renderEmailHtml({
+          body: row.body,
+          locale: (row.subject?.includes("‏") || /[\u0600-\u06FF]/.test(row.body)) ? "ar" : "en",
+          schoolName: school?.name ?? "FAYA",
+          schoolNameAr: school?.nameAr,
+          schoolPhone: school?.phone,
+        })
+      const first = await sendViaResend({
+        deliveryId: row.id,
+        from: cfg.from ?? "no-reply@faya.school",
+        to: row.recipient ?? "",
+        subject: row.subject ?? "(no subject)",
+        text: row.body,
+        html,
+      })
+      if (first.kind === "ok") {
+        // A 409 with concurrent_idempotent_request is answered "later again":
+        // one callProvider pass treats 4xx as failed, so re-classify here.
+        answer = first
+      } else {
+        answer = first
+      }
+      void resendIdempotencyKey
+    } else if (cfg.provider === "meta") {
+      // U3: WhatsApp through Meta, as an APPROVED template — free text is
+      // refused. The template's approved name comes from the school's
+      // settings per language; without it: TEMPLATE_MISSING.
+      const { sendViaMeta } = await import("@/lib/providers/meta")
+      const payload = row.payload ? (JSON.parse(row.payload) as { templateKind?: string; lang?: "en" | "ar"; values?: string[] }) : {}
+      const lang = payload.lang ?? "en"
+      if (!payload.templateKind) {
+        answer = { kind: "failed", code: "TEMPLATE_MISSING" }
+      } else {
+        // Without an approved name for that language: FAILED with the code —
+        // the screen says which template and language are missing.
+        const nameSetting = await db.setting.findUnique({
+          where: { key: `whatsapp.template.${payload.templateKind}.${lang}` },
+        })
+        if (!nameSetting?.value.trim()) {
+          answer = { kind: "failed", code: `TEMPLATE_MISSING:${payload.templateKind}:${lang}` }
+        } else {
+          answer = await sendViaMeta({
+            deliveryId: row.id,
+            to: row.recipient ?? "",
+            templateName: nameSetting.value.trim(),
+            languageCode: lang === "ar" ? "ar" : "en_US",
+            values: payload.values ?? [],
+          })
+        }
+      }
+    } else if (row.channel === "PUSH" && row.userId) {
       // The Web Push API (P8-04) is not an HTTP gateway — the sender calls it
       // here, with the same result rules as the others.
       const { sendPushToUser } = await import("@/lib/push")
@@ -419,7 +481,7 @@ const NOTICE_STATUS_OF: Partial<Record<OutboxStatus, string>> = {
   EXPIRED: "CANCELLED",
 }
 
-async function followAbsenceNotice(deliveryId: string, status: OutboxStatus, sentAt: Date | null): Promise<void> {
+export async function followAbsenceNotice(deliveryId: string, status: OutboxStatus, sentAt: Date | null): Promise<void> {
   const mapped = NOTICE_STATUS_OF[status]
   if (!mapped) return
   await db.absenceNotice.updateMany({

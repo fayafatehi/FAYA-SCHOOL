@@ -1484,6 +1484,9 @@ model NotificationDelivery {
   nextTryAt  DateTime?
   // U3: the provider's own message id, for the results that come back later.
   providerId String?
+  // U3: what the sender needs beyond the text — the WhatsApp template kind,
+  // the language and its values, or the rendered e-mail html. JSON.
+  payload    String?
 
   school School @relation(fields: [schoolId], references: [id])
   user   User?  @relation(fields: [userId], references: [id])
