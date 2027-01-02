@@ -17,7 +17,7 @@ import { PrismaClient, type Prisma } from "@prisma/client"
 import { randomBytes, createHash } from "crypto"
 import { deflateSync } from "zlib"
 import bcrypt from "bcryptjs"
-import { demoPassword } from "../src/lib/demo"
+import { DEMO_SCHOOL_CODE, demoPassword } from "../src/lib/demo"
 import { newJitsiRoomUrl } from "../src/lib/live"
 import { createGradeLevels, createRoles, seedProblem } from "../src/lib/setup"
 
@@ -208,7 +208,7 @@ async function main() {
     data: {
       name: "FAYA Online School",
       nameAr: "مدرسة فايا الإلكترونية",
-      code: "FAYA-HQ",
+      code: DEMO_SCHOOL_CODE,
       timezone: "Asia/Aden",
       defaultLocale: "en",
       email: "info@faya.school",

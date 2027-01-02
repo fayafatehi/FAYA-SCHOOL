@@ -537,7 +537,8 @@ repository, branch `main`.
   school of `prisma/seed.ts` at the first start, all of it or nothing. Every demo user has the
   password in `FAYA_DEMO_PASSWORD`, which Render makes and shows on the site's Environment
   page. The password in this public repository is refused there, and the sign-in page doesn't
-  show the demo logins. Changing the variable later doesn't change the saved passwords.
+  show the demo logins. To choose one yourself, change the variable (12 to 72 characters): the
+  next start gives it to the 15 demo users and unlocks them. Sessions that are open stay open.
 - **A school that is there** is never filled, changed or deleted by this. To get the demo
   school in its place, the database has to be a new one.
 - **Without the demo school:** set `FAYA_DEMO_SCHOOL` to 0 before the first start, then open

@@ -21,6 +21,12 @@ export const DEMO_EMAILS = [
   "itsupport@faya.school",
 ]
 
+/** Every account that prisma/seed.ts makes. */
+export const DEMO_ACCOUNTS = [...DEMO_EMAILS, "welfare@faya.school", "welfare2@faya.school"]
+
+/** The code of the school that prisma/seed.ts makes. /setup uses another one. */
+export const DEMO_SCHOOL_CODE = "FAYA-HQ"
+
 export interface DemoLogins {
   password: string
   emails: string[]
@@ -33,10 +39,13 @@ export function demoLogins(): DemoLogins | null {
   return process.env.FAYA_DEMO_LOGINS === "1" ? { password: DEMO_PASSWORD, emails: DEMO_EMAILS } : null
 }
 
+/** A space or a line end that came along with a paste is not part of it. */
+const ownPassword = () => (process.env.FAYA_DEMO_PASSWORD ?? "").trim()
+
 /** The password the demo data gets: the public one, or the private one from
  *  FAYA_DEMO_PASSWORD. */
 export function demoPassword(): string {
-  return process.env.FAYA_DEMO_PASSWORD || DEMO_PASSWORD
+  return ownPassword() || DEMO_PASSWORD
 }
 
 const MIN_PRIVATE = 12
@@ -46,7 +55,7 @@ const MIN_PRIVATE = 12
  *  there the password has to be private. */
 export function publicDemoProblem(): string | null {
   if (process.env.FAYA_DEMO_SCHOOL !== "1") return "The demo data is not for production, so nothing was changed. Open /setup to start a real school."
-  const own = process.env.FAYA_DEMO_PASSWORD ?? ""
+  const own = ownPassword()
   if (own === DEMO_PASSWORD) return "FAYA_DEMO_PASSWORD is the public demo password, so nothing was changed. Choose a private one."
   // bcrypt reads the first 72 bytes only.
   if (own.length < MIN_PRIVATE || Buffer.byteLength(own) > 72) return `FAYA_DEMO_PASSWORD needs ${MIN_PRIVATE} to 72 characters, so nothing was changed.`

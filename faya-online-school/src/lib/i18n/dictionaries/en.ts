@@ -67,6 +67,7 @@ const en = {
     verifying: "Verifying...",
     errInvalid: "Invalid email or password",
     errLocked: "Account temporarily locked. Try again later.",
+    errTooMany: "Too many attempts. Wait a minute, then try again.",
     errDisabled: "This account is disabled",
     errMfa: "Invalid authentication code",
     demoTitle: "Demo accounts",

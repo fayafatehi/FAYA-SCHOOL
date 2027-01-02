@@ -1,5 +1,15 @@
 # Changelog
 
+## Demo password on Render (2027-01-02, branch `fix/demo-password`)
+
+- Changing FAYA_DEMO_PASSWORD now reaches the demo users at the next start and unlocks them.
+  Before, only the value at the very first start counted, so the password on Render's
+  Environment page could be one that nobody could sign in with. A school from /setup is left
+  alone, and a password that a tester changed on the site stays until the variable changes.
+- A space or line end pasted around the value is ignored.
+- The sign-in page no longer says "Invalid email or password" when there were too many attempts
+  or when the server failed.
+
 ## Render runs main, with the demo school (2027-01-02, branch `fix/render-demo`)
 
 - `render.yaml` is in main and builds main. A new, empty database gets the invented demo school

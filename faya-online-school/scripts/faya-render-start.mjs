@@ -11,11 +11,12 @@
  * lose data. Nothing here ever accepts that.
  *
  * With FAYA_DEMO_SCHOOL=1 an EMPTY database gets the invented demo school, with
- * the private password in FAYA_DEMO_PASSWORD. As soon as a school or a user is
- * there, nothing of it is touched, whatever the settings say.
+ * the private password in FAYA_DEMO_PASSWORD. When that variable is changed
+ * later, the next start gives the demo users the new one. Nothing else of a
+ * school that is there is touched, whatever the settings say.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { createHash } from "node:crypto"
+import { createHash, createHmac } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { PrismaClient } from "@prisma/client"
@@ -63,6 +64,18 @@ function run(file) {
   return spawnSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", file], { stdio: "inherit", env: { ...process.env, NODE_ENV: "production" } }).status === 0
 }
 
+/** Brings the demo users' password in line with FAYA_DEMO_PASSWORD, once for
+ *  each new value, so a password changed on the site itself stays. What is kept
+ *  to compare can't be turned back into the password without AUTH_SECRET. */
+async function demoPasswordInStep(seededNow) {
+  const key = "deploy.demo.password"
+  const value = createHmac("sha256", process.env.AUTH_SECRET ?? "").update((process.env.FAYA_DEMO_PASSWORD ?? "").trim()).digest("hex")
+  if ((await withDb((db) => db.setting.findUnique({ where: { key } })))?.value === value) return
+  // A refused password doesn't stop the site: the one from before still works.
+  if (!seededNow && !run("prisma/demo-password.ts")) return console.error("The demo users keep the password they had.")
+  await withDb((db) => db.setting.upsert({ where: { key }, create: { key, value }, update: { value } }))
+}
+
 const isEmpty = await withDb(async (db) => (await db.school.count()) === 0 && (await db.user.count()) === 0)
 if (!isEmpty) {
   for (const file of FILL) {
@@ -72,13 +85,15 @@ if (!isEmpty) {
     if (run(file)) await withDb((db) => db.setting.upsert({ where: { key }, create: { key, value: "done" }, update: {} }))
     else console.error(`${file} did not finish. It runs again at the next start.`)
   }
-  if (DEMO) console.log("This database has a school already, so the demo school is not added and nothing is changed.")
+  if (DEMO) console.log("This database has a school already, so the demo school is not added.")
+  if (DEMO) await demoPasswordInStep(false)
 } else if (DEMO) {
   console.log("The database is empty: adding the invented demo school.")
   if (!run("prisma/seed.ts")) {
     console.error("The demo school could not be added, so the site doesn't start. Nothing of it was saved.")
     process.exit(1)
   }
+  await demoPasswordInStep(true)
 }
 
 // The QR codes on receipts and report cards lead to this address.

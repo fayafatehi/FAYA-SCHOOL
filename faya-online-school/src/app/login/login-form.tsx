@@ -82,6 +82,9 @@ export function LoginForm({ demo, notSetUp }: { demo: DemoLogins | null; notSetU
         setError(
           code === "LOCKED" ? t.auth.errLocked
           : code === "DISABLED" ? t.auth.errDisabled
+          : code === "RATE_LIMITED" ? t.auth.errTooMany
+          // A fault of the server is not a wrong password.
+          : res.status >= 500 ? t.common.errorGeneric
           : t.auth.errInvalid
         )
         return
