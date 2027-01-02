@@ -962,6 +962,16 @@ const en = {
     agreementDate: "Agreement date",
     consentNote: "Even with the switch on, each child also needs the family's \"AI study helper\" consent (K2) before anything is sent.",
   },
+  areas: {
+    title: "Areas the school does not use",
+    hint: "Hidden areas are closed on the server too — for every role. Nothing is deleted: switch one back on and everything is as it was.",
+    smallStart: "Small start (library, payroll, AI helper, webhooks, badges, lesson plans)",
+    secondPressNote: "Open payments and a payroll run that wait stop the hide; the rest warns and needs a second press of Save.",
+    "children on a bus today": "children on a bus today",
+    "open book loans": "open book loans",
+    "payroll runs that wait": "payroll runs that wait",
+    "online payments that wait for confirmation": "online payments waiting for confirmation",
+  },
   absenceMessages: {
     settingsTitle: "Absence messages",
     switchEnabled: "Send absence messages to families the same day",

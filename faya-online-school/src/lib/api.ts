@@ -4,7 +4,9 @@
 import { NextResponse } from "next/server"
 import { ZodError } from "zod"
 import { getFreshSession } from "@/lib/auth/fresh-session"
+import { db } from "@/lib/prisma"
 import { mfaSetupAllowedPath } from "@/lib/auth/mfa-gate"
+import { hiddenAreas, isAreaOff, ALWAYS_OPEN_API } from "@/lib/areas"
 import { type SessionPayload } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/rbac"
 
@@ -33,6 +35,15 @@ export async function guard(req: Request, permission?: string): Promise<GuardRes
   // set-up, the sign-out). The gate lives here, not in single routes.
   if (session.mfaSetupRequired && !mfaSetupAllowedPath(new URL(req.url).pathname)) {
     return { ok: false, response: fail("MFA_SETUP_REQUIRED", "Set up two-step sign-in first", 403) }
+  }
+  // U4: a hidden area is closed on the server — 404 AREA_OFF, for
+  // SUPER_ADMIN too. The always-open paths (the wallets with the payments
+  // hidden, the pickup people with the bus hidden) win. One read per
+  // request; measured in the areas test.
+  const pathname = new URL(req.url).pathname
+  if (!ALWAYS_OPEN_API.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    const off = isAreaOff(pathname, "api", await hiddenAreas(db))
+    if (off) return { ok: false, response: fail("AREA_OFF", "The school does not use this area", 404) }
   }
   if (permission && !hasPermission(session.perms, permission)) {
     return { ok: false, response: fail("FORBIDDEN", "Insufficient permissions", 403) }

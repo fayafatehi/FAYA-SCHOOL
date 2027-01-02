@@ -8,6 +8,29 @@ const PUBLIC_PATHS = ["/", "/login"]
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
+
+  // U4: a hidden area's page redirects to /area-off before anything renders.
+  // The area read is a tiny DB query, only for pages inside /admin or
+  // /portal; the API paths are closed by guard() itself.
+  if ((pathname.startsWith("/admin") || pathname.startsWith("/portal")) && !pathname.startsWith("/area-off")) {
+    try {
+      const { hiddenAreas, isAreaOff } = await import("@/lib/areas")
+      const { PrismaClient } = await import("@prisma/client")
+      const db = new PrismaClient()
+      try {
+        if (isAreaOff(pathname, "page", await hiddenAreas(db))) {
+          const url = req.nextUrl.clone()
+          url.pathname = "/area-off"
+          return NextResponse.redirect(url)
+        }
+      } finally {
+        await db.$disconnect()
+      }
+    } catch {
+      // The area read failing never blocks a page.
+    }
+  }
+
   const token = req.cookies.get(SESSION_COOKIE)?.value
 
   let authed = false

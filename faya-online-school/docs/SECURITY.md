@@ -341,6 +341,13 @@ The platform is multi-school from day one (per the plan recommendation).
   - A take-back compares every column of a record, not two words of its name, and refuses
     to run when the tables of the schema cannot be read.
 
+- U4 (2027-01-02, branch `feat/u4-areas`): hidden areas are closed on the SERVER —
+  the guard answers 404 AREA_OFF before any data is touched, for SUPER_ADMIN too,
+  and the three device-facing transport routes (track, sign, manifest) check the
+  area inline. What stays open when a neighbour hides (the wallets, the pickup
+  people, the staff pages) is named in the areas file, so an exemption is a
+  decision, not an oversight.
+
 - U3 (2027-01-02, branch `feat/u3-providers`): the real providers. Keys live in the
   environment only and are never saved, printed or answered — a provider can be
   chosen only when its variables exist, and the refusal names what is missing. Both

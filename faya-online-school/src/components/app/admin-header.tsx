@@ -17,12 +17,13 @@ import { useLocale, useT } from "@/components/app/locale-provider"
 interface AdminHeaderProps {
   user: SessionUser
   perms: string[]
+  hidden?: string[]
   schoolName: string
   schoolNameAr: string
   notifications: React.ComponentProps<typeof NotificationsBell>["initial"]
 }
 
-export function AdminHeader({ user, perms, schoolName, schoolNameAr, notifications }: AdminHeaderProps) {
+export function AdminHeader({ user, perms, hidden, schoolName, schoolNameAr, notifications }: AdminHeaderProps) {
   const [open, setOpen] = useState(false)
   const { locale } = useLocale()
   const t = useT()
@@ -43,7 +44,7 @@ export function AdminHeader({ user, perms, schoolName, schoolNameAr, notificatio
               {locale === "ar" ? schoolNameAr : schoolName}
             </SheetTitle>
           </SheetHeader>
-          <MobileSidebar perms={perms} />
+          <MobileSidebar perms={perms} hidden={hidden} />
         </SheetContent>
       </Sheet>
 

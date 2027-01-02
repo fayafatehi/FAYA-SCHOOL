@@ -47,6 +47,11 @@ const BLOCKED_TEXT = "Do not hand over. Call the school."
 /** POST /api/v1/transport/sign */
 export async function POST(req: Request) {
   return handle(async () => {
+    // U4: the bus hidden — the device endpoints close with the area.
+    const { hiddenAreas, isAreaOff } = await import("@/lib/areas")
+    if (isAreaOff("/api/v1/transport", "api", await hiddenAreas(db))) {
+      return fail("AREA_OFF", "The school does not use this area", 404)
+    }
     const parsed = signSchema.safeParse(await req.json())
     if (!parsed.success) {
       return fail("VALIDATION_ERROR", "Invalid request data", 422, parsed.error.issues)

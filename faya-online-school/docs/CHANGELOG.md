@@ -20,6 +20,14 @@
 
 ## [Unreleased] — Fix list
 
+- **U4 — hide the areas a school does not use (branch `feat/u4-areas`, on `feat/u3-providers`, 2027-01-02):**
+  one file lists the nine hideable areas and names everything that cannot be hidden;
+  a hidden area is closed on the server (404 AREA_OFF, for every role), its pages
+  say the school does not use it, and it disappears from the menu — while the
+  wallets, the pickup people and the staff pages stay open, and nothing is deleted.
+  Settings gains the Small start preset and refuses a hide that open payments or a
+  waiting payroll run would interrupt.
+
 - **U3 — e-mail through Resend, WhatsApp through Meta (branch `feat/u3-providers`, on `feat/u2-outbox`, 2027-01-02):**
   two real providers next to the simulation, each switchable only when its environment
   variables are set. E-mail carries an Idempotency-Key (a repeat within 24 hours sends

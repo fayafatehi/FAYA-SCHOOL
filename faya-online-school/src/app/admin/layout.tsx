@@ -3,6 +3,7 @@ import Link from "next/link"
 
 import { getFreshSession } from "@/lib/auth/fresh-session"
 import { db } from "@/lib/prisma"
+import { hiddenAreas } from "@/lib/areas"
 import { hasAnyPermission } from "@/lib/rbac"
 import { BrandMark } from "@/components/brand/logo"
 import { AdminHeader } from "@/components/app/admin-header"
@@ -25,14 +26,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/portal")
   }
 
-  const [school, notifications] = await Promise.all([
+  // U4: the hidden areas are read once per request; the menu, the dashboard
+  // cards and the pages all share this one read.
+  const [school, notifications, hidden] = await Promise.all([
     db.school.findFirst(),
     db.notification.findMany({
       where: { userId: session.sub },
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
+    hiddenAreas(db),
   ])
+  const hiddenList = [...hidden]
 
   // Roles with no platform permission at all -> access denied screen
   const meaningfulPerms = ["dashboard:read", "students:read", "staff:read", "finance:read", "users:read"]
@@ -54,7 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
         </Link>
         <div className="flex-1 overflow-y-auto">
-          <SidebarContent perms={session.perms} />
+          <SidebarContent perms={session.perms} hidden={hiddenList} />
         </div>
         <div className="border-t border-white/10 px-5 py-3">
           <div className="text-white/50 text-xs">FAYA-Online-School v0.1.0</div>
@@ -65,6 +70,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <AdminHeader
           user={{ name: session.name, nameAr: session.nameAr, email: session.email, roles: session.roles }}
           perms={session.perms}
+          hidden={hiddenList}
           schoolName={school?.name ?? "FAYA"}
           schoolNameAr={school?.nameAr ?? "فايا"}
           notifications={notifications.map((n) => ({

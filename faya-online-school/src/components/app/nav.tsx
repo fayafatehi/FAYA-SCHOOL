@@ -109,7 +109,7 @@ export const NAV: NavGroup[] = [
   },
 ]
 
-function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => void }) {
+function NavLinks({ perms, onNavigate, hidden }: { perms: string[]; onNavigate?: () => void; hidden?: string[] }) {
   const t = useT()
   const pathname = usePathname()
 
@@ -118,6 +118,8 @@ function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => v
       {NAV.map((group) => {
         const items = group.items.filter((i) => {
           if (!i.permission) return true
+          // U4: a hidden area's menu item disappears (for SUPER_ADMIN too).
+          if (hidden && hidden.length > 0 && isNavHidden(i.href, hidden)) return false
           return Array.isArray(i.permission) ? hasAnyPermission(perms, i.permission) : hasPermission(perms, i.permission)
         })
         if (items.length === 0) return null
@@ -158,10 +160,27 @@ function NavLinks({ perms, onNavigate }: { perms: string[]; onNavigate?: () => v
   )
 }
 
-export function SidebarContent({ perms }: { perms: string[] }) {
-  return <NavLinks perms={perms} />
+export /** U4: which nav hrefs a hidden area owns (prefix match, same rule as the
+ *  server's areaOfPath — keep in step with src/lib/areas.ts). */
+function isNavHidden(href: string, hidden: string[]): boolean {
+  const PAIRS: Record<string, string[]> = {
+    library: ["/admin/library"],
+    bus: ["/admin/transport"],
+    payroll: ["/admin/hr/payroll", "/admin/payroll", "/admin/hr/salaries"],
+    "ai-helper": ["/admin/ai", "/admin/study"],
+    "badges-portfolio": ["/admin/achievements", "/admin/portfolio", "/admin/badges"],
+    "lesson-plans": ["/admin/lesson-plans"],
+    "live-classes": ["/admin/live", "/admin/live-classes"],
+    "online-payments": ["/admin/online-payments"],
+    webhooks: ["/admin/webhooks", "/admin/integrations"],
+  }
+  return hidden.some((h) => (PAIRS[h] ?? []).some((p) => href === p || href.startsWith(`${p}/`)))
 }
 
-export function MobileSidebar({ perms }: { perms: string[] }) {
-  return <NavLinks perms={perms} />
+export function SidebarContent({ perms, hidden }: { perms: string[]; hidden?: string[] }) {
+  return <NavLinks perms={perms} hidden={hidden} />
+}
+
+export function MobileSidebar({ perms, hidden }: { perms: string[]; hidden?: string[] }) {
+  return <NavLinks perms={perms} hidden={hidden} />
 }

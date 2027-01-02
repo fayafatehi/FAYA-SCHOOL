@@ -23,6 +23,7 @@ import { db } from "@/lib/prisma"
 import { resolveRolePerms } from "@/lib/rbac"
 import { mfaSetupRequiredFor } from "./mfa-gate"
 import { SESSION_COOKIE, verifySessionToken, type SessionPayload } from "./session"
+import { hiddenAreas, isAreaOff } from "@/lib/areas"
 
 export async function getFreshSession(): Promise<SessionPayload | null> {
   const jar = await cookies()
@@ -64,5 +65,8 @@ export async function requireFreshSession(next: string): Promise<SessionPayload>
   const session = await getFreshSession()
   if (!session) redirect(`/login?next=${encodeURIComponent(next)}`)
   if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
+  // U4: a hidden area's page says the school does not use it — for
+  // SUPER_ADMIN too. One read per request.
+  if (isAreaOff(next, "page", await hiddenAreas(db))) redirect("/area-off")
   return session
 }

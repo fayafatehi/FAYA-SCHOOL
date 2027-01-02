@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect} from "react"
 import { toast } from "sonner"
 import { HeartHandshake, School } from "lucide-react"
 
@@ -92,6 +92,29 @@ export function SettingsClient({
   })
   const [saving, setSaving] = useState(false)
   const [savingWelfare, setSavingWelfare] = useState(false)
+  // U4: the hidden areas — loaded once, edited here, saved with a second
+  // press when something is in use (the server refuses first).
+  const [areasList, setAreasList] = useState<{ key: string; name: string; nameAr: string }[]>([])
+  const [usage, setUsage] = useState<Record<string, { label: string; count: number; blocks: boolean }> | null>(null)
+  const [smallStart, setSmallStart] = useState<string[]>([])
+  const [hiddenDraft, setHiddenDraft] = useState<string[]>([])
+  const [savingAreas, setSavingAreas] = useState(false)
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await apiRequest<{ hidden: string[]; areas: { key: string; name: string; nameAr: string }[]; usage: Record<string, { label: string; count: number; blocks: boolean }>; smallStart: string[] }>(
+          "/api/v1/settings/areas"
+        )
+        setAreasList(data.areas)
+        setUsage(data.usage)
+        setSmallStart(data.smallStart)
+        setHiddenDraft(data.hidden)
+      } catch {
+        /* the areas card stays empty when the school cannot read it */
+      }
+    })()
+  }, [])
   const [absenceForm, setAbsenceForm] = useState({
     absenceEnabled: absence.enabled ? "1" : "0",
     absenceWhatsapp: absence.whatsapp ? "1" : "0",
@@ -379,6 +402,71 @@ export function SettingsClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* U4: the areas the school does not use — hidden on the server too. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t.areas.title}</CardTitle>
+          <p className="text-muted-foreground text-xs">{t.areas.hint}</p>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2" data-testid="areas-usage">
+            {usage &&
+              Object.entries(usage).map(([key, u]) => (
+                <span key={key} className={u.count > 0 ? "text-xs text-amber-600" : "text-xs text-muted-foreground"}>
+                  {t.areas[u.label as keyof typeof t.areas] ?? u.label}: {u.count}
+                </span>
+              ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2" data-testid="areas-checkboxes">
+            {areasList.map((a) => (
+              <label key={a.key} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={hiddenDraft.includes(a.key)}
+                  disabled={!canManage}
+                  data-testid={`area-${a.key}`}
+                  onChange={(e) =>
+                    setHiddenDraft(e.target.checked ? [...hiddenDraft, a.key] : hiddenDraft.filter((x) => x !== a.key))
+                  }
+                />
+                {locale === "ar" ? a.nameAr : a.name}
+              </label>
+            ))}
+          </div>
+          {canManage && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setHiddenDraft((prev) => [...new Set([...prev, ...smallStart])])}
+                data-testid="small-start"
+              >
+                {t.areas.smallStart}
+              </Button>
+              <Button
+                size="sm"
+                disabled={savingAreas}
+                data-testid="areas-save"
+                onClick={async () => {
+                  setSavingAreas(true)
+                  try {
+                    await apiRequest("/api/v1/settings/areas", { method: "PUT", body: JSON.stringify({ areas: hiddenDraft }) })
+                    toast.success(t.common.saved)
+                  } catch (e) {
+                    toast.error((e as Error).message)
+                  } finally {
+                    setSavingAreas(false)
+                  }
+                }}
+              >
+                {savingAreas ? t.common.saving : t.common.save}
+              </Button>
+            </div>
+          )}
+          <p className="text-muted-foreground text-xs">{t.areas.secondPressNote}</p>
+        </CardContent>
+      </Card>
     </div>
   )
 }

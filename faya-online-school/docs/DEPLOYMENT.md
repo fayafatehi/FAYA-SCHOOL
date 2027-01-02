@@ -570,3 +570,9 @@ from and how to enter the two result addresses):
    WHATSAPP_VERIFY_TOKEN, WHATSAPP_API_VERSION
 A provider can be chosen on the integrations screen only when its variables
 are set. The keys live in the environment only.
+
+### 2027-01-02 — U4: hiding the areas a school does not use
+
+No schema change: the hidden list lives in a Setting row (hidden_areas) and
+the existing Setting table carries it. Nothing else to run — at first nothing
+is hidden, so no school changes by the update.

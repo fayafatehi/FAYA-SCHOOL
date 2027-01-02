@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
 import { getFreshSession } from "@/lib/auth/fresh-session"
+import { db } from "@/lib/prisma"
 import { getDictionary, getLocale } from "@/lib/i18n"
 import { BrandLogo } from "@/components/brand/logo"
 import { LanguageSwitcher } from "@/components/app/language-switcher"
@@ -31,6 +32,8 @@ const ADMIN_FAMILY = [
 export default async function PortalLivePage() {
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/live")
+  // U4: the school may hide this area — the page says so.
+  if ((await import("@/lib/areas")).isAreaOff("/portal/live", "page", await (await import("@/lib/areas")).hiddenAreas(db))) redirect("/area-off")
   // U1: a role that must set up two-step sign-in lands on the set-up page.
   if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
 
