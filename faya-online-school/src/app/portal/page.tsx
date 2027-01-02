@@ -35,6 +35,8 @@ const ADMIN_FAMILY = [
 export default async function PortalPage() {
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal")
+  // U1: a role that must set up two-step sign-in lands on the set-up page.
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
 
   const locale = await getLocale()
   const t = getDictionary(locale)

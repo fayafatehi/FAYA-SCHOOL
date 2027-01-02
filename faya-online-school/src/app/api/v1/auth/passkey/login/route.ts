@@ -12,10 +12,9 @@ import { db } from "@/lib/prisma"
 import { ok, fail, handle } from "@/lib/api"
 import { deriveRp, verifyChallengeToken, fromBase64, WEBAUTHN_COOKIE } from "@/lib/webauthn"
 import { verifyAuthenticationResponse } from "@simplewebauthn/server"
-import { signSession, SESSION_COOKIE } from "@/lib/auth/session"
+import { signSessionForUser, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/session"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { rateLimit } from "@/lib/rate-limit"
-import { resolveRolePerms } from "@/lib/rbac"
 import { z } from "zod"
 
 const loginSchema = z
@@ -103,24 +102,13 @@ export async function POST(req: Request) {
     await db.loginAttempt.create({ data: { email: credential.user.email, userId: credential.user.id, success: true, ip, userAgent: req.headers.get("user-agent") ?? undefined } })
     await logAudit({ userId: credential.user.id, action: "LOGIN", entity: "User", entityId: credential.user.id, ip })
 
-    const session = await signSession({
-      sub: credential.user.id,
-      email: credential.user.email,
-      name: credential.user.fullName,
-      nameAr: credential.user.fullNameAr ?? undefined,
-      locale: credential.user.locale,
-      roles: roleKeys,
-      perms: resolveRolePerms(roleKeys),
-    })
+    // U1: one function builds the session from the database — the passkey
+    // stays a full sign-in and does not count as two-step set up.
+    const session = await signSessionForUser(db, credential.user.id)
+    if (!session) return fail("DISABLED", "This account is disabled", 403)
 
     const res = NextResponse.json({ ok: true, data: { mfaRequired: false, roles: roleKeys } })
-    res.cookies.set(SESSION_COOKIE, session, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 8 * 60 * 60,
-    })
+    res.cookies.set(SESSION_COOKIE, session, SESSION_COOKIE_OPTIONS)
     res.cookies.set(WEBAUTHN_COOKIE, "", { path: "/", maxAge: 0 })
     return res
   })

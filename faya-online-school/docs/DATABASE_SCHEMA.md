@@ -120,6 +120,13 @@ Config:   Setting (school-scoped key/value JSON)
 - `Refund`: M3 adds `paidById?`, `paidAt?`, `method?`, `walletName?`, `reference?` — recorded when the refund is marked as paid; the amount then joins invoice.refunded. Refunds paid before M3 keep refunded = 0 (no backfill).
 - `CreditNote` (M3): `creditNo (CRN-YYYY-NNNN, unique)`, invoice, amount, reason, `status (PENDING|APPROVED|REJECTED)`, who asked, who decided, when. finance:manage asks, another person with finance:approve decides; all APPROVED notes never pass the invoice's total (checked in the decision transaction).
 - `Instalment` (M4): invoice, `number (1..12, unique per invoice)`, dueDate, amount — a plan of 2–12 parts summing exactly to the invoice's total. What is paid of a part is never stored: worked out in src/lib/instalments.ts (net paid fills the oldest part first, credit notes take from the last backwards). `Invoice.planReason?` keeps why the plan was made; only staff read it.
+- `User` (U1): `mfaPendingSecret` (the key waits here until the first code confirms it),
+  `lastTotpStep` (the last used 30-second step — a code counts once), `sessionVersion`
+  (raised on every password change, two-step change, reset and "sign out everywhere" —
+  sessions signed before it stop working). `LoginAttempt.stage` records which step the
+  attempt belonged to (PASSWORD | MFA). `RecoveryCode` holds the one-time recovery
+  codes — only bcrypt hashes, never the codes themselves.
+
 - `ImportJob` / `ImportItem` (T3): `importNo (IMP-YYYY-NNNN, unique)`, kind (classes|fees|staff|students|guardians), counts (JSON), status (DONE|TAKEN_BACK|PARTLY_TAKEN_BACK), reason (set by a T5 take-back). Items carry model + recordId (the real row id) + a hash of every stored column at the end of the import (recordHash in src/lib/import/core.ts; the take-back compares it). No names, no file content.
 - `Closing` + `ClosingLine` (M5): `closingNo (CLS-YYYY-NNNN, unique)`, from, to, `status (OPEN|SENT_BACK|CONFIRMED)`, who closed, who confirmed, when, note (the counter's reason for a difference), `sentBackReason?` (why it was sent back). Lines per method + wallet: countPayments, received, givenBack, expected, counted, difference (the server works them out). Payment and Refund carry closingId (null on money made before the first closing).
 - `InvoiceItem(feeTypeId?, description, quantity, unitAmount, amount)`; `total = Σitems − discount` (validated in the create handler).

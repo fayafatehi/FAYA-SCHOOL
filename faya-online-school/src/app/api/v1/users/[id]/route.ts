@@ -4,16 +4,17 @@ import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { searchNameOnly } from "@/lib/name-search"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { hashPassword } from "@/lib/auth/password"
+import { hashPassword, newPasswordSchema } from "@/lib/auth/password"
 import { ROLE_PERMISSIONS } from "@/lib/rbac"
-import { accountEditProblem, roleChangeProblem } from "@/lib/role-rules"
+import { accountEditProblem, roleChangeProblem, accountAdminProblem } from "@/lib/role-rules"
 
 const updateSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
   locale: z.enum(["en", "ar"]).optional(),
   isActive: z.boolean().optional(),
-  password: z.string().min(8).max(72).optional().or(z.literal("")),
+  // U1: a password staff set follows the same rule as one a person chooses.
+  password: newPasswordSchema.optional().or(z.literal("")),
   roleKeys: z.array(z.string()).optional(),
 })
 
@@ -31,6 +32,19 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const accountProblem = accountEditProblem(g.session, currentRoles)
     if (accountProblem) return fail("FORBIDDEN", accountProblem, 403)
 
+    // U1: setting another person's password and switching their account
+    // follow ONE rule — see accountAdminProblem. Nobody sets their own
+    // password here (the security page does that), and the protected admin
+    // roles answer only to a SUPER_ADMIN or a SCHOOL_ADMIN.
+    if (body.password) {
+      const problem = accountAdminProblem(g.session, currentRoles, id === g.session.sub)
+      if (problem) return fail("FORBIDDEN", problem, 403)
+    }
+    if (body.isActive !== undefined) {
+      const problem = accountAdminProblem(g.session, currentRoles, false)
+      if (problem) return fail("FORBIDDEN", problem, 403)
+    }
+
     // Super admin cannot deactivate themselves (avoid lockout)
     if (body.isActive === false && user.roles.some((r) => r.role.key === "SUPER_ADMIN") && g.session.roles.includes("SUPER_ADMIN") && id === g.session.sub) {
       return fail("SELF_LOCKOUT", "You cannot deactivate your own account", 409)
@@ -42,7 +56,12 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     }
     if (body.locale) data.locale = body.locale
     if (body.isActive !== undefined) data.isActive = body.isActive
-    if (body.password) data.passwordHash = await hashPassword(body.password)
+    // U1: a password staff set ends the person's sessions and the person
+    // gets a notification that says so and tells them to choose their own.
+    if (body.password) {
+      data.passwordHash = await hashPassword(body.password)
+      data.sessionVersion = { increment: 1 }
+    }
 
     let roleIds: string[] | null = null
     if (body.roleKeys) {
@@ -71,6 +90,22 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       meta: { fields: Object.keys(data), roles: body.roleKeys ?? undefined, passwordReset: !!body.password },
       ip: getClientIp(req),
     })
+
+    // U1: the person learns that staff set a password — and that they should
+    // choose their own. The password itself never goes into the message.
+    if (body.password) {
+      await db.notification.create({
+        data: {
+          userId: id,
+          title: "Your password was set by staff",
+          titleAr: "تم تعيين كلمة المرور الخاصة بك من الإدارة",
+          body: "A staff member set a new password for your account. Please sign in and choose your own on the security page.",
+          bodyAr: "قام أحد أعضاء الإدارة بتعيين كلمة مرور جديدة لحسابك. يُرجى تسجيل الدخول واختيار كلمة مرورك الخاصة من صفحة الأمان.",
+          type: "INFO",
+          link: "/portal/security",
+        },
+      })
+    }
 
     return ok({ id })
   })

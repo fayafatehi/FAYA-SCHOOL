@@ -149,7 +149,7 @@ describe("S1a — terminating an employee closes the account in the same transac
 
     // The 8-hour token, however, kept working on the pages on e3f76dc.
     const token = await signSession({ sub: user.id, email: user.email, name: user.fullName, locale: "en", roles: ["TEACHER"], perms: [] })
-    const me = await withSession(token, () => meGET())
+    const me = await withSession(token, () => meGET(new Request("http://localhost:3000/api/v1/auth/me")))
     expect(["auth/me for a closed account", me.status]).toEqual(["auth/me for a closed account", 401])
   })
 })

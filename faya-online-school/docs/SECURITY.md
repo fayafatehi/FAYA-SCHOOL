@@ -341,6 +341,20 @@ The platform is multi-school from day one (per the plan recommendation).
   - A take-back compares every column of a record, not two words of its name, and refuses
     to run when the tables of the schema cannot be read.
 
+- U1 (2027-01-02, branch `feat/u1-sign-in`): two-step sign-in and sessions that end.
+  Wrong codes lock the ACCOUNT — 5 tries, 15 minutes — no matter which address the
+  request claims (the old code trusted X-Forwarded-For), a right password does not
+  reset the counter, and a code is good for exactly one sign-in (the last used
+  30-second step is claimed with a guarded update). Recovery codes are stored only as
+  bcrypt hashes and each works once. The school can require two-step sign-in for
+  staff roles; the gate lives in the session check and the API guard, not in single
+  routes. Setting another person's password, resetting their two-step sign-in or
+  switching their account follows one rule that an IT-support account cannot get
+  round for the admin family. mfaSecret and the recovery hashes appear in no answer —
+  a test that finds every user-returning route itself checks that. Passwords set by
+  staff follow the same strength rule as self-chosen ones and are never in the
+  notification.
+
 - T5 (2027-01-02, branch `feat/t5-undo`): taking an import back. The take-back runs in
   one Serializable transaction that rebuilds the plan and agrees with the preview the
   user confirmed — a record used or changed in between answers 409 CHANGED and nothing

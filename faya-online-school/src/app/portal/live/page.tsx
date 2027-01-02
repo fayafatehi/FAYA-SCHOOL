@@ -31,6 +31,8 @@ const ADMIN_FAMILY = [
 export default async function PortalLivePage() {
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/live")
+  // U1: a role that must set up two-step sign-in lands on the set-up page.
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
 
   const isTeacher = session.roles.includes("TEACHER")
   const isStudent = session.roles.includes("STUDENT")

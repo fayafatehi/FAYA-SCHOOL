@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import { LogIn, GraduationCap, ShieldAlert } from "lucide-react"
 
 import { getFreshSession } from "@/lib/auth/fresh-session"
@@ -18,6 +19,8 @@ export default async function CheckinPage({
 }) {
   const { token } = await searchParams
   const session = await getFreshSession()
+  // U1: a person whose role must set up two-step sign-in lands on the set-up.
+  if (session?.mfaSetupRequired) redirect("/portal/security?setup=1")
   const locale = await getLocale()
   const dict = getDictionary(locale)
   const c = dict.checkin

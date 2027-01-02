@@ -8,10 +8,20 @@
 // kept opening /admin/students/<id> and every other screen for hours. Every
 // page and layout now calls getFreshSession(); the sign-out route is the only
 // place that may keep reading the bare token (it must work for anyone).
+//
+// U1: the token carries the session version it was signed with (sv). When the
+// account's version is higher, every session signed before is over — a token
+// WITHOUT a version counts as 0, so nobody is signed out by the update. The
+// same read decides the two-step gate: a person whose staff role must set up
+// two-step sign-in carries mfaSetupRequired on the session, and every page
+// leads to the set-up page while every API route answers 403
+// MFA_SETUP_REQUIRED (see mfa-gate.ts and guard()).
 import { cookies } from "next/headers"
+import { redirect } from "next/navigation"
 
 import { db } from "@/lib/prisma"
 import { resolveRolePerms } from "@/lib/rbac"
+import { mfaSetupRequiredFor } from "./mfa-gate"
 import { SESSION_COOKIE, verifySessionToken, type SessionPayload } from "./session"
 
 export async function getFreshSession(): Promise<SessionPayload | null> {
@@ -23,10 +33,36 @@ export async function getFreshSession(): Promise<SessionPayload | null> {
 
   const user = await db.user.findUnique({
     where: { id: session.sub },
-    select: { isActive: true, roles: { select: { role: { select: { key: true } } } } },
+    select: {
+      isActive: true,
+      sessionVersion: true,
+      mfaEnabled: true,
+      roles: { select: { role: { select: { key: true } } } },
+    },
   })
   if (!user || !user.isActive) return null
 
+  // U1: a token from before a version raise is over.
+  if ((session.sv ?? 0) !== user.sessionVersion) return null
+
   const roles = user.roles.map((r) => r.role.key)
-  return { ...session, roles, perms: resolveRolePerms(roles) }
+  return {
+    ...session,
+    roles,
+    perms: resolveRolePerms(roles),
+    sv: user.sessionVersion,
+    mfaSetupRequired: await mfaSetupRequiredFor(db, roles, user.mfaEnabled),
+  }
+}
+
+/**
+ * The one helper pages and layouts use: no session → the sign-in page; a
+ * person whose role must set up two-step sign-in → the set-up page. Never a
+ * per-page check.
+ */
+export async function requireFreshSession(next: string): Promise<SessionPayload> {
+  const session = await getFreshSession()
+  if (!session) redirect(`/login?next=${encodeURIComponent(next)}`)
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
+  return session
 }

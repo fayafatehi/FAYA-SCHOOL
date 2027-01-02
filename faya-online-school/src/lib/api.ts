@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server"
 import { ZodError } from "zod"
 import { getFreshSession } from "@/lib/auth/fresh-session"
+import { mfaSetupAllowedPath } from "@/lib/auth/mfa-gate"
 import { type SessionPayload } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/rbac"
 
@@ -26,6 +27,12 @@ export async function guard(req: Request, permission?: string): Promise<GuardRes
   const session = await getFreshSession()
   if (!session) {
     return { ok: false, response: fail("UNAUTHENTICATED", "Authentication required", 401) }
+  }
+  // U1: a person whose staff role must set up two-step sign-in gets 403
+  // MFA_SETUP_REQUIRED on every route except the few in the allowlist (the
+  // set-up, the sign-out). The gate lives here, not in single routes.
+  if (session.mfaSetupRequired && !mfaSetupAllowedPath(new URL(req.url).pathname)) {
+    return { ok: false, response: fail("MFA_SETUP_REQUIRED", "Set up two-step sign-in first", 403) }
   }
   if (permission && !hasPermission(session.perms, permission)) {
     return { ok: false, response: fail("FORBIDDEN", "Insufficient permissions", 403) }

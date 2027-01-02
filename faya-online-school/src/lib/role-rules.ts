@@ -3,10 +3,28 @@
 //  - Nobody changes their own roles.
 //  - Nobody hands out a role that can do more than they can themselves.
 import { hasPermission, resolveRolePerms } from "@/lib/rbac"
+import { staffHasPermission } from "@/lib/student-access"
 
 type Actor = { sub: string; roles: string[] }
 
 export const SUPER_ADMIN = "SUPER_ADMIN"
+
+/**
+ * U1: the accounts one step under the super administrator. Setting another
+ * person's password, resetting their two-step sign-in or switching their
+ * account on/off follows the same family of rules — see accountAdminProblem.
+ * U5 puts VICE_PRINCIPAL and COUNSELOR here too.
+ */
+export const PROTECTED_ADMIN_ROLES = [
+  "SCHOOL_ADMIN",
+  "PRINCIPAL",
+  "VICE_PRINCIPAL",
+  "ACCOUNTANT",
+  "HR_MANAGER",
+  "HEALTH_OFFICER",
+  "WELFARE_OFFICER",
+  "COUNSELOR",
+] as const
 
 /**
  * S3: a school administrator must be able to hand the health role to someone
@@ -56,6 +74,33 @@ export function terminationProblem(actor: Actor, targetRoles: string[], targetUs
   if (targetUserId === actor.sub) return "You cannot end your own employment here"
   if (targetRoles.includes(SUPER_ADMIN) && !actor.roles.includes(SUPER_ADMIN)) {
     return "Only a super administrator can end a super administrator's employment"
+  }
+  return null
+}
+
+/**
+ * U1: ONE function for who may set another person's password, reset their
+ * two-step sign-in, or switch their account active/inactive.
+ *  - A SUPER_ADMIN account: only a SUPER_ADMIN, as today.
+ *  - An account with one of the protected admin roles: only SUPER_ADMIN or
+ *    SCHOOL_ADMIN.
+ *  - Everybody else: whoever holds users:update.
+ *  - Nobody does it for themselves here — the own password and the own
+ *    two-step sign-in live on /portal/security (U1 point 10).
+ * Returns the reason, or null when it may go ahead.
+ */
+export function accountAdminProblem(actor: Actor, targetRoles: string[], self: boolean): string | null {
+  if (self) return "Use the security page for your own password and two-step sign-in"
+  if (targetRoles.includes(SUPER_ADMIN) && !actor.roles.includes(SUPER_ADMIN)) {
+    return "Only a super administrator can change a super administrator's account"
+  }
+  const protectedTarget = targetRoles.some((r) => (PROTECTED_ADMIN_ROLES as readonly string[]).includes(r))
+  if (protectedTarget) {
+    if (actor.roles.includes(SUPER_ADMIN) || actor.roles.includes("SCHOOL_ADMIN")) return null
+    return "Only a super administrator or a school administrator can change this account"
+  }
+  if (!staffHasPermission(actor.roles, "users:update")) {
+    return "You need the users:update permission for this account"
   }
   return null
 }

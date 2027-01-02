@@ -526,3 +526,19 @@ retention; logs must never contain secrets or personal data fields (enforced by 
 ## 12. Document Control
 
 Owner: FAYA-Online-School engineering; reviewed at each release and before environment changes. Tracked via repository history and CHANGELOG.md.
+
+### 2027-01-02 — U1: two-step sign-in and sessions that end
+
+If the database already exists, run the change file once:
+   `npx prisma db execute --file prisma/changes/2027-01-02-u1-sign-in.sqlite.sql --schema prisma/schema.prisma`
+   (SQLite) or `npx prisma/changes/2027-01-02-u1-sign-in.postgresql.sql --schema prisma/schema.prisma`
+   (PostgreSQL) — or `npx prisma db push` on a fresh one — then `npx prisma generate`.
+   No backfill: nobody has two-step sign-in yet, and existing sessions keep
+   working (a token without a version counts as 0).
+
+Lost phone with no recovery code left: run on the server
+   `npx tsx scripts/reset-mfa.ts`
+It asks for the e-mail address twice (to guard against typing mistakes),
+switches two-step sign-in off for that account, deletes its recovery codes
+and raises its session version (all their sessions end). It writes an audit
+row and a console line — no code, key or secret is ever printed.

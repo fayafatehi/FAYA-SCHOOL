@@ -3,11 +3,10 @@ import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { verifyPassword } from "@/lib/auth/password"
-import { signSession, signMfaToken, SESSION_COOKIE, MFA_COOKIE } from "@/lib/auth/session"
+import { signSessionForUser, signMfaToken, SESSION_COOKIE, SESSION_COOKIE_OPTIONS, MFA_COOKIE } from "@/lib/auth/session"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { rateLimit } from "@/lib/rate-limit"
 import { fail, ok, handle } from "@/lib/api"
-import { resolveRolePerms } from "@/lib/rbac"
 
 const MAX_FAILED = 5
 const LOCK_MINUTES = 15
@@ -16,10 +15,6 @@ const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
 })
-
-function resolvePerms(roleKeys: string[]): string[] {
-  return resolveRolePerms(roleKeys)
-}
 
 export async function POST(req: Request) {
   return handle(async () => {
@@ -80,7 +75,9 @@ export async function POST(req: Request) {
       return res
     }
 
-    // Success: reset counters, update login info, issue session
+    // Success: reset counters, update login info, issue session.
+    // U1: the reset happens HERE — a completed sign-in — never at the
+    // password step of a two-step account, so wrong codes stay counted.
     const roleKeys = user.roles.map((r) => r.role.key)
     await db.user.update({
       where: { id: user.id },
@@ -89,24 +86,13 @@ export async function POST(req: Request) {
     await db.loginAttempt.create({ data: { email: body.email, userId: user.id, success: true, ...baseMeta } })
     await logAudit({ userId: user.id, action: "LOGIN", entity: "User", entityId: user.id, ip: baseMeta.ip })
 
-    const session = await signSession({
-      sub: user.id,
-      email: user.email,
-      name: user.fullName,
-      nameAr: user.fullNameAr ?? undefined,
-      locale: user.locale,
-      roles: roleKeys,
-      perms: resolvePerms(roleKeys),
-    })
+    // U1: one function builds the session from the database — the token
+    // carries the account's session version.
+    const session = await signSessionForUser(db, user.id)
+    if (!session) return fail("DISABLED", "This account is disabled", 403)
 
     const res = NextResponse.json({ ok: true, data: { mfaRequired: false, roles: roleKeys } })
-    res.cookies.set(SESSION_COOKIE, session, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 8 * 60 * 60,
-    })
+    res.cookies.set(SESSION_COOKIE, session, SESSION_COOKIE_OPTIONS)
     return res
   })
 }

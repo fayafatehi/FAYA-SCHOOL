@@ -16,6 +16,8 @@ import { ConcernForm } from "@/components/app/concern-form"
 export default async function ConcernReportPage() {
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/safety/report")
+  // U1: the set-up page for a role that must have two-step sign-in.
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
 
   return (
     <div className="min-h-screen bg-background">

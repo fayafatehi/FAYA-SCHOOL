@@ -16,6 +16,8 @@ import { PortalPayClient } from "@/components/app/portal-pay-client"
 export default async function PortalPayPage() {
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/portal/pay")
+  // U1: a role that must set up two-step sign-in lands on the set-up page.
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
 
   const isStudent = session.roles.includes("STUDENT")
   const isParent = session.roles.includes("PARENT")

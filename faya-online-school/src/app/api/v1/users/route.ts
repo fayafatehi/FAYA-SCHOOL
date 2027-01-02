@@ -4,13 +4,14 @@ import { db } from "@/lib/prisma"
 import { searchNameFilter, searchNameOnly } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { hashPassword } from "@/lib/auth/password"
+import { hashPassword, newPasswordSchema } from "@/lib/auth/password"
 import { ROLE_PERMISSIONS } from "@/lib/rbac"
 import { roleChangeProblem } from "@/lib/role-rules"
 
 const createSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(8).max(72),
+  // U1: a password staff set follows the same rule as one a person chooses.
+  password: newPasswordSchema,
   fullName: z.string().trim().min(2).max(120),
   fullNameAr: z.string().trim().max(120).optional().or(z.literal("")),
   locale: z.enum(["en", "ar"]).default("en"),

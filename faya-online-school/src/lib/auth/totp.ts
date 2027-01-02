@@ -59,13 +59,23 @@ export function totpCode(secretB32: string, at: number = Date.now()): string {
 }
 
 export function verifyTotp(secretB32: string, code: string, window = 1): boolean {
+  return verifyTotpStep(secretB32, code, window) !== null
+}
+
+/**
+ * U1: the same, but returns WHICH 30-second step matched, so the caller can
+ * claim it with a guarded update and the same code counts once.
+ */
+export function verifyTotpStep(secretB32: string, code: string, window = 1, skipStep?: number): number | null {
   const clean = code.replace(/\s/g, "")
-  if (!/^\d{6}$/.test(clean)) return false
+  if (!/^\d{6}$/.test(clean)) return null
   const now = Math.floor(Date.now() / 30000)
   for (let i = -window; i <= window; i++) {
-    if (hotp(secretB32, now + i) === clean) return true
+    const step = now + i
+    if (skipStep !== undefined && step === skipStep) continue
+    if (hotp(secretB32, step) === clean) return step
   }
-  return false
+  return null
 }
 
 export function otpauthUrl(email: string, secret: string, issuer = "FAYA-Online-School"): string {

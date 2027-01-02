@@ -20,6 +20,26 @@
 
 ## [Unreleased] — Fix list
 
+- **U1 — two-step sign-in and one's own password (branch `feat/u1-sign-in`, on `main`, 2027-01-02):**
+  /portal/security now carries the own password, the two-step set-up (a QR made on the
+  server plus the key as text — only the right code switches it on), ten one-time
+  recovery codes shown once and stored as hashes, switching off, and "sign out
+  everywhere". A code counts once; wrong codes — app or recovery — count for the
+  account from any claimed address: 5, then a 15-minute lock that even the right
+  password does not lift early. The sign-in page answers "I don't have my phone" with
+  a recovery code, on the same body and error codes the phone apps use. The school can
+  require two-step sign-in for staff roles (empty at first; only somebody who has it
+  themselves may switch the requirement on); people with a required role can sign in
+  but land on the set-up page, and the APIs answer 403 MFA_SETUP_REQUIRED. Sessions
+  end: a session version rides in the token, goes up on every password change,
+  two-step change, reset and "sign out everywhere", and the own browser gets the new
+  session at once. Staff set passwords and reset two-step sign-in under one rule
+  (SUPER_ADMIN targets for SUPER_ADMINs, the admin family for SUPER_ADMIN or
+  SCHOOL_ADMIN, everybody else for holders of users:update) — IT_SUPPORT can no
+  longer set a school administrator's password. A lost phone is reset on the users
+  page with a reason, with a notification to the person; the last administrator with
+  no phone is covered by scripts/reset-mfa.ts.
+
 - **STEP 4 — the whole story on an empty school found three live bugs (branch `feat/t5-undo`, 2027-01-02):**
   a fees file carrying one code for several grades died with 409 DUPLICATE (the commit
   created the fee type once per row) — it now looks up inside the transaction and

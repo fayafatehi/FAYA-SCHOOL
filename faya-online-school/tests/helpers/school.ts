@@ -141,5 +141,13 @@ export function getRoutes(): { route: string; GET: Handler }[] {
 export async function call(handler: Handler, url: string, opts: { method?: string; body?: unknown; params?: Record<string, string> } = {}) {
   const res = await handler(jsonRequest(url, opts.method, opts.body), { params: Promise.resolve(opts.params ?? {}) as Promise<never> })
   const text = await res.text()
-  return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : undefined, error: text.startsWith("{") ? JSON.parse(text).error : undefined }
+  // U1: the sign-in routes answer with cookies (faya_mfa, a new session) —
+  // the tests that play the sign-in flow need them.
+  const cookies: Record<string, string> = {}
+  for (const raw of res.headers.getSetCookie()) {
+    const [pair] = raw.split(";")
+    const eq = pair.indexOf("=")
+    if (eq > 0) cookies[pair.slice(0, eq)] = pair.slice(eq + 1)
+  }
+  return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : undefined, error: text.startsWith("{") ? JSON.parse(text).error : undefined, cookies }
 }

@@ -6,6 +6,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { K1_SETTINGS, welfareSetting } from "@/lib/concern-settings"
 import { K4_SETTINGS, absenceSettings } from "@/lib/absence-settings"
 import { K6_SETTINGS, aiHelperSettings } from "@/lib/ai-settings"
+import { mfaRequiredRoles } from "@/lib/auth/mfa-gate"
 
 /** GET /api/v1/settings */
 export async function GET(req: Request) {
@@ -31,6 +32,7 @@ export async function GET(req: Request) {
     })
 
     return ok({
+      mfaRequiredRoles: await mfaRequiredRoles(db),
       school,
       activeYear,
       activeTerm,

@@ -135,6 +135,16 @@ model User {
   theme          String    @default("system")
   mfaSecret      String?
   mfaEnabled     Boolean   @default(false)
+  // U1: the key waits here until the first code confirms it — an earlier
+  // two-step sign-in stays as it is until then.
+  mfaPendingSecret String?
+  // U1: the last used 30-second step. A code counts once: a guarded update
+  // claims the step, so the same code at the same moment gives one session.
+  // 0 is never a real step (real steps are ~58,000,000+).
+  lastTotpStep   Int       @default(0)
+  // U1: raised on every password change, two-step change and "sign out
+  // everywhere" — sessions signed before it stop working.
+  sessionVersion Int       @default(0)
   isActive       Boolean   @default(true)
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
@@ -145,6 +155,8 @@ model User {
   roles         UserRole[]
   auditLogs     AuditLog[]
   loginAttempts LoginAttempt[]
+  // U1: one-time sign-in codes, stored only as hashes.
+  recoveryCodes RecoveryCode[]
   notifications Notification[]
   sentMessages  Message[]      @relation("MessageSender")
   recvMessages  Message[]      @relation("MessageRecipient")
@@ -251,6 +263,8 @@ model LoginAttempt {
   email     String
   userId    String?
   success   Boolean
+  // U1: which step the attempt belonged to — the password or the code.
+  stage     String   @default("PASSWORD")
   ip        String?
   userAgent String?
   createdAt DateTime @default(now())
@@ -259,6 +273,20 @@ model LoginAttempt {
 
   @@index([email])
   @@index([createdAt])
+}
+
+// U1: one-time recovery codes ("I don't have my phone"). Ten per generation,
+// shown once in plain text, stored only as a hash, each good for one sign-in.
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  hash      String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model AuditLog {

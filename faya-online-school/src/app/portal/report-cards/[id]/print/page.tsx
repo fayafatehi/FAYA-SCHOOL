@@ -20,6 +20,7 @@ import { PrintButton } from "@/components/app/print-button"
 export default async function ReportCardPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getFreshSession()
   if (!session) redirect("/login")
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
   const { id } = await params
   const locale = await getLocale()
   const rtl = locale === "ar"

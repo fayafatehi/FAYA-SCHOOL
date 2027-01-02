@@ -27,6 +27,9 @@ export function LoginForm({ demo, notSetUp }: { demo: DemoLogins | null; notSetU
   const [password, setPassword] = useState("")
   const [mfaRequired, setMfaRequired] = useState(false)
   const [mfaCode, setMfaCode] = useState("")
+  // U1: "I don't have my phone" — the same body { code }, a recovery code
+  // instead of the app's 6 digits.
+  const [useRecovery, setUseRecovery] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [passkeySupported, setPasskeySupported] = useState(false)
@@ -202,17 +205,20 @@ export function LoginForm({ demo, notSetUp }: { demo: DemoLogins | null; notSetU
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="mfa">{t.auth.mfaCodeLabel}</Label>
+                    <Label htmlFor="mfa">{useRecovery ? t.auth.recoveryCodeLabel : t.auth.mfaCodeLabel}</Label>
                     <Input
                       id="mfa"
                       dir="ltr"
-                      inputMode="numeric"
-                      maxLength={6}
+                      inputMode={useRecovery ? "text" : "numeric"}
+                      maxLength={useRecovery ? 39 : 6}
                       required
                       className="text-center font-mono text-lg tracking-[0.4em]"
                       value={mfaCode}
-                      onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => setMfaCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, ""))}
                     />
+                    <button type="button" className="text-muted-foreground hover:text-foreground text-xs underline" onClick={() => { setUseRecovery(!useRecovery); setMfaCode("") }}>
+                      {useRecovery ? t.auth.useAppCode : t.auth.noPhone}
+                    </button>
                   </div>
                   {error && (
                     <div className="bg-destructive/10 text-destructive rounded-md px-3 py-2 text-xs font-medium">{error}</div>

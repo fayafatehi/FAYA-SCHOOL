@@ -13,6 +13,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const session = await getFreshSession()
   if (!session) redirect("/login?next=/admin")
 
+  // U1: a person whose staff role must set up two-step sign-in lands on the
+  // set-up page — every page does (see mfa-gate.ts).
+  if (session.mfaSetupRequired) redirect("/portal/security?setup=1")
+
   // Phase 9 security remediation (F-5): the admin area is staff-only. Portal-only
   // roles (student/parent/teacher) are bounced to their portal — previously any
   // authenticated session could browse the admin shell.
