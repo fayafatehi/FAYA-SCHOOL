@@ -328,6 +328,11 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- Demo school on a public server (2027-01-02, branch `fix/render-demo`): prisma/seed.ts runs with
+  NODE_ENV production only when FAYA_DEMO_SCHOOL=1 and FAYA_DEMO_PASSWORD is private (12 to 72
+  characters, not the published one), only into a database without a school and a user, and in
+  one transaction. The demo addresses are public, so this password is what protects the site.
+
 - Review of T1 to T5 (2027-01-02, branch `fix/t-review`). What was not so before:
   - A blocked guardian is compared with the handover check's own function
     (src/lib/pickup-block.ts), so +967, another spelling, a title or a shorter name no

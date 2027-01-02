@@ -16,6 +16,7 @@ import type { Prisma } from "@prisma/client"
 import { z } from "zod"
 
 import { hashPassword, newPasswordSchema } from "@/lib/auth/password"
+import { publicDemoProblem } from "@/lib/demo"
 import { PERMISSIONS, ROLES, ROLE_PERMISSIONS } from "@/lib/rbac"
 
 type Client = Pick<Prisma.TransactionClient, "user" | "school" | "role" | "permission" | "rolePermission" | "gradeLevel">
@@ -153,7 +154,8 @@ export async function runSetup(db: Connection, input: SetupInput): Promise<{ sch
 /** Why the demo data may not be added to this database, or null when it may. */
 export async function seedProblem(db: Client): Promise<string | null> {
   if (process.env.NODE_ENV === "production") {
-    return "The demo data is not for production, so nothing was changed. Open /setup to start a real school."
+    const problem = publicDemoProblem()
+    if (problem) return problem
   }
   if (!(await isEmpty(db))) {
     return "This database already has a school or users, so nothing was changed. Point DATABASE_URL at a new empty database to get the demo data."

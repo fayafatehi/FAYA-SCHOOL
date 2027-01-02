@@ -526,3 +526,26 @@ retention; logs must never contain secrets or personal data fields (enforced by 
 ## 12. Document Control
 
 Owner: FAYA-Online-School engineering; reviewed at each release and before environment changes. Tracked via repository history and CHANGELOG.md.
+
+## Trying it out on Render (invented data only)
+
+`render.yaml` in the root of the repository describes a site and a PostgreSQL database on
+Render's free plans. The site is built from `main`. In Render: New, Blueprint, this
+repository, branch `main`.
+
+- **Demo school.** With `FAYA_DEMO_SCHOOL=1` (set by the file) a new, empty database gets the
+  school of `prisma/seed.ts` at the first start, all of it or nothing. Every demo user has the
+  password in `FAYA_DEMO_PASSWORD`, which Render makes and shows on the site's Environment
+  page. The password in this public repository is refused there, and the sign-in page doesn't
+  show the demo logins. Changing the variable later doesn't change the saved passwords.
+- **A school that is there** is never filled, changed or deleted by this. To get the demo
+  school in its place, the database has to be a new one.
+- **Without the demo school:** set `FAYA_DEMO_SCHOOL` to 0 before the first start, then open
+  `/setup` with the `SETUP_KEY` from the Environment page.
+- **Tables.** `scripts/faya-render-start.mjs` makes them at the first start and updates them when
+  `prisma/schema.prisma` changed. It stops when a change would lose data. Afterwards it runs,
+  once, the scripts in its list `FILL` that fill new columns for old rows. A new script of that
+  kind in `prisma/changes` has to be added to that list.
+
+This is no place for a real school: the free site sleeps, loses uploaded files at every
+restart, and its database expires after 30 days without a backup.

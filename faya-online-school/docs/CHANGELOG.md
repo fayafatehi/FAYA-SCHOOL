@@ -1,5 +1,14 @@
 # Changelog
 
+## Render runs main, with the demo school (2027-01-02, branch `fix/render-demo`)
+
+- `render.yaml` is in main and builds main. A new, empty database gets the invented demo school
+  at the first start, all of it or nothing. A school that is there is left alone.
+- On a public server the demo users get a private password (FAYA_DEMO_PASSWORD). The published
+  one is refused, and the sign-in page doesn't show the logins.
+- The start script runs the search-names script once, for people who were there before it.
+- The sample documents in `.data/uploads` match what the seed writes.
+
 ## Review of T1 to T5 (2027-01-02, branch `fix/t-review`)
 
 - New student form sends blood type and medical notes again. The edit form loads the saved

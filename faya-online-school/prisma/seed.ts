@@ -4,22 +4,26 @@
  * academic structure, people, attendance history, grades, finance and
  * communication data. Deterministic (seeded RNG) so runs are comparable.
  *
- * Demo data only, for a new empty database: it stops when NODE_ENV is
- * production or when a user or a school exists, and it never deletes anything.
+ * Demo data only, for a new empty database: it stops when a user or a school
+ * exists, and it never deletes anything. With NODE_ENV production it stops too,
+ * unless FAYA_DEMO_SCHOOL=1 and FAYA_DEMO_PASSWORD is a private password.
+ * Everything is saved together: a run that breaks off leaves nothing behind.
  * A real school starts at /setup instead (docs/DEPLOYMENT.md).
  *
  * Run: npx tsx prisma/seed.ts
  */
 import { requiredNameColumns, searchNameOnly } from "../src/lib/name-search"
-import { PrismaClient } from "@prisma/client"
+import { PrismaClient, type Prisma } from "@prisma/client"
 import { randomBytes, createHash } from "crypto"
 import { deflateSync } from "zlib"
 import bcrypt from "bcryptjs"
-import { DEMO_PASSWORD } from "../src/lib/demo"
+import { demoPassword } from "../src/lib/demo"
 import { newJitsiRoomUrl } from "../src/lib/live"
 import { createGradeLevels, createRoles, seedProblem } from "../src/lib/setup"
 
-const db = new PrismaClient()
+const client = new PrismaClient()
+// The transaction of this run: main() writes only through it.
+let db: Prisma.TransactionClient
 
 // ---------------------------------------------------------------- utilities
 function mulberry32(seed: number) {
@@ -236,7 +240,7 @@ async function main() {
   const roleByKey = await createRoles(db)
 
   // ---------------------------------------------------------- users
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
+  const passwordHash = await bcrypt.hash(demoPassword(), 10)
   const userRecords = await Promise.all(
     USERS.map(([email, fullName, fullNameAr, roleKey, tag]) =>
       db.user.create({
@@ -1871,11 +1875,16 @@ async function main() {
   console.log(`  fut09: badges: ${badgeDefs.length}, awards: ${badgeStudents.length}, portfolioItems: ${portfolioCount}`)
 }
 
-main()
+client
+  .$transaction(
+    async (tx) => {
+      db = tx
+      await main()
+    },
+    { maxWait: 30_000, timeout: 10 * 60_000 }
+  )
   .catch((e) => {
     console.error(e)
-    process.exit(1)
+    process.exitCode = 1
   })
-  .finally(async () => {
-    await db.$disconnect()
-  })
+  .finally(() => client.$disconnect())

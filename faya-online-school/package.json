@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "render:build": "node scripts/faya-switch-provider.js postgres && prisma generate && next build && cp -r .next/static .next/standalone/.next/ && rm -rf .next/standalone/public && cp -r public .next/standalone/ && mkdir -p .next/standalone/.data && cp -r .data/uploads .next/standalone/.data/",
     "lint": "eslint .",
     "test": "jest --silent",
     "seed": "tsx prisma/seed.ts",

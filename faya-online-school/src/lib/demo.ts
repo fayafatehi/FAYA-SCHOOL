@@ -26,7 +26,29 @@ export interface DemoLogins {
   emails: string[]
 }
 
-/** The demo logins when FAYA_DEMO_LOGINS=1, otherwise null. */
+/** The demo logins when FAYA_DEMO_LOGINS=1, otherwise null. A demo with a
+ *  password of its own never shows it: the page is open to everybody. */
 export function demoLogins(): DemoLogins | null {
+  if (process.env.FAYA_DEMO_PASSWORD) return null
   return process.env.FAYA_DEMO_LOGINS === "1" ? { password: DEMO_PASSWORD, emails: DEMO_EMAILS } : null
+}
+
+/** The password the demo data gets: the public one, or the private one from
+ *  FAYA_DEMO_PASSWORD. */
+export function demoPassword(): string {
+  return process.env.FAYA_DEMO_PASSWORD || DEMO_PASSWORD
+}
+
+const MIN_PRIVATE = 12
+
+/** Why a demo school may not be put on a public server (NODE_ENV production),
+ *  or null when it may. The demo addresses are in the public repository, so
+ *  there the password has to be private. */
+export function publicDemoProblem(): string | null {
+  if (process.env.FAYA_DEMO_SCHOOL !== "1") return "The demo data is not for production, so nothing was changed. Open /setup to start a real school."
+  const own = process.env.FAYA_DEMO_PASSWORD ?? ""
+  if (own === DEMO_PASSWORD) return "FAYA_DEMO_PASSWORD is the public demo password, so nothing was changed. Choose a private one."
+  // bcrypt reads the first 72 bytes only.
+  if (own.length < MIN_PRIVATE || Buffer.byteLength(own) > 72) return `FAYA_DEMO_PASSWORD needs ${MIN_PRIVATE} to 72 characters, so nothing was changed.`
+  return null
 }

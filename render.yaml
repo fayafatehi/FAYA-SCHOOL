@@ -1,0 +1,53 @@
+# FAYA-SCHOOL on Render, for TRYING IT OUT with invented data only. A new, empty
+# database gets the invented demo school. A school that is there is left alone.
+#
+# Everything here is on Render's free plans, and that has consequences:
+# - the site sleeps after 15 minutes without a visitor,
+# - uploaded files are lost whenever it sleeps, restarts or is deployed,
+# - the database expires 30 days after it was made, and has no backups.
+# So never put a real school's data here.
+#
+# Nothing is deployed by itself: press "Manual Deploy" after a change.
+databases:
+  - name: faya-school-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    # Only the site itself reaches the database, nobody from the internet.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: faya-school
+    runtime: node
+    # The site is always built from main, also when the Blueprint is linked to
+    # another branch that holds this file.
+    branch: main
+    plan: free
+    region: frankfurt
+    rootDir: faya-online-school
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run render:build
+    startCommand: node scripts/faya-render-start.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: faya-school-db
+          property: connectionString
+      # Made by Render, never in the repository.
+      - key: AUTH_SECRET
+        generateValue: true
+      # Opens /setup once, while the database has no school yet. Read it in
+      # Render under Environment.
+      - key: SETUP_KEY
+        generateValue: true
+      # 1 fills an empty database with the invented demo school.
+      - key: FAYA_DEMO_SCHOOL
+        value: "1"
+      # The password of all demo users, made by Render. The demo addresses are
+      # public, so the site doesn't start with the password in the repository.
+      - key: FAYA_DEMO_PASSWORD
+        generateValue: true
