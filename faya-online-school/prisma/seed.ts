@@ -362,8 +362,7 @@ async function main() {
         nameAr: `الصف ${level} - ${sectionAr}`,
         section,
         // T2 demo: the FIRST class of the school is exactly full (5 seats, 5
-        // students land on it), so the admissions screen shows a grade with
-        // no free seat. Every other class has 30 seats.
+        // students land on it). Every other class has 30 seats.
         capacity: clsIndex === 0 ? 5 : 30,
         homeroomTeacherId: teachers[(level + section.charCodeAt(0)) % teachers.length].id,
       },
@@ -571,6 +570,17 @@ async function main() {
         await db.enrollment.create({ data: { studentId: st.id, classRoomId: cls.id, academicYearId: activeYear.id, status: "ACTIVE", enrolledAt: daysAgo(3) } })
       }
     }
+  }
+
+  // T2 demo: one grade that is full. Grade 7 has one class; its seats are
+  // exactly the children in it, and the approved applications that hold one.
+  const fullGrade = classes.filter((c) => c.level === 7)
+  if (fullGrade.length > 0) {
+    const gradeLevelId = gradeLevels.find((g) => g.level === 7)!.id
+    const inGrade = await db.enrollment.count({ where: { classRoomId: { in: fullGrade.map((c) => c.id) }, status: "ACTIVE" } })
+    const approved = await db.admissionApplication.count({ where: { targetGradeLevelId: gradeLevelId, status: "APPROVED", studentId: null } })
+    await db.classRoom.update({ where: { id: fullGrade[0].id }, data: { capacity: Math.max(1, inGrade + approved - 30 * (fullGrade.length - 1)) } })
+    await db.admissionApplication.updateMany({ where: { status: "WAITING" }, data: { targetGradeLevelId: gradeLevelId } })
   }
 
   // ------------------------------------------------- phase 4: student documents (real files on disk)

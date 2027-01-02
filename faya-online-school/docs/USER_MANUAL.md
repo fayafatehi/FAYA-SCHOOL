@@ -811,31 +811,36 @@ Delivered scope: fee types, invoices, payments, and printable receipts.
   paste box. An `.xlsx` file cannot be read — copy the cells instead. Windows-1256
   (Arabic Windows) files, semicolon or tab separators, quoted cells and Arabic digits
   are all handled. A file carries at most 2000 rows and 2 MB.
-- The trial run always comes first: **Run trial (تجربة)** reads the file, checks every
-  value and shows, per row, what is new, what is already there, and every fault with its
-  line and column — dates must be real (30 February is a fault), a destroyed phone like
-  `9.67E+11` is a fault, a 9-digit phone that lost its leading zero is fixed with a note,
-  amounts take at most two decimals. Faults download as a CSV to correct the source.
+- The trial run always comes first: **Trial run (تجربة)** reads the file, checks every
+  value and shows what is new, what is already there (and what differs), every fault with
+  its line and column, and the questions below. Dates show their month as a word, so a
+  swapped day and month is easy to see. The faults and differences download as a CSV.
   Nothing is written during a trial.
-- The commit: press **Import (استيراد)** with the counts the trial showed. When the
-  school data moved in between, the commit answers *changed* and nothing is written —
-  run the trial again. **Only the good rows (الصفوف السليمة فقط)** imports the rows
-  without faults and leaves the rest for the next file.
+- Questions only staff can answer. When a guardian's phone is in the school already, the
+  screen shows that person, their children and whether they have a login: answer *the same
+  person* or *somebody else*. One button answers for everybody whose phone AND name are
+  the same. A child with the same name and birthday but another number is a question too.
+  After answering, press **Check again with my answers**. A row without an answer is not
+  imported.
+- The import: with faults in the file the button stays off until the file is corrected or
+  **Import only the good rows (استيراد الصفوف السليمة فقط)** is ticked. Everything that is
+  imported is saved together, or nothing is. When the school's data moved in between, the
+  screen shows the new result and nothing is written.
 - What an import never does: it never creates a login, never sends a message, never
-  stores the file itself, and never imports blood type, medical notes, custody, salary
-  or a password. The log keeps only the kind, the counts and the import number.
-- Guardians: the first guardian of a child becomes main and emergency contact; guardians
-  with the same phone and the same name are one person (siblings share them); a blocked
-  guardian refuses the row under any phone or name. An existing guardian is linked only
-  when the screen asks and staff decide — the import never decides alone.
-- Taking an import back: every finished import appears under **Past imports (الاستيرادات
-  السابقة)** with **Take back (التراجع)**. The preview first lists, per row, what would
-  go and what has to stay and why — a child with attendance, an invoice, a document or a
-  corrected name stays. Confirm with a short reason; the reason is stored on the import.
-  Everything the import made and nobody used goes; anything moved between the preview
-  and the confirmation answers *changed* with the fresh list. Children who were in the
-  school before the import are never deleted, and the same file can be imported again
-  after a take-back.
+  stores the file itself, never changes a person, class or fee that is there, and never
+  imports blood type, medical notes, custody, salary or a password.
+- Guardians: the first guardian of a child becomes main and emergency contact. The same
+  phone and the same name inside one file is one person, so brothers and sisters share
+  them. A guardian who is blocked for a child cannot come back for that child, also not
+  under another spelling or with +967 in front.
+- A full class: the rows that do not fit are faults, and the screen says how many seats
+  are missing. Raise the class's capacity, or put those children in another class.
+- Taking an import back: under **Past imports (الاستيرادات السابقة)** press **Take back
+  (تراجع)**. The list shows by number what would go and what stays and why. A record stays
+  when anything in it was changed after the import, when it has a login, or when something
+  uses it (attendance, an invoice, a document). Confirm with a reason, which is stored on
+  the import. Children who were in the school before are never deleted, and the same file
+  can be corrected and imported again.
 - Roles: staff need the matching permission — classes manage, finance manage, staff
   create, students create, or guardians manage — for the kind they run, and the same
   permission to take an import back.

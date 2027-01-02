@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { freeSeatsOfGrade } from "@/lib/class-seats"
-import { nameColumnsOf, searchNameFilter } from "@/lib/name-search"
+import { nameColumnsOf, searchNameFilter, numberTerms } from "@/lib/name-search"
 import { nextApplicationNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -48,9 +48,9 @@ export async function GET(req: Request) {
         ? [
             { fullName: { contains: p.search } },
             { fullNameAr: { contains: p.search } },
-            { applicationNo: { contains: p.search } },
+            ...numberTerms(p.search).map((term) => ({ applicationNo: term })),
             { parentName: { contains: p.search } },
-            { parentPhone: { contains: p.search } },
+            ...numberTerms(p.search).map((term) => ({ parentPhone: term })),
             ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
           ]
         : undefined,

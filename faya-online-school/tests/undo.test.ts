@@ -10,6 +10,9 @@
  * Like the screen, every confirm carries the plan its preview showed — a
  * plan that no longer agrees answers 409 CHANGED with the fresh plan.
  */
+import { readFileSync } from "node:fs"
+import path from "node:path"
+
 import { createTestDatabase, headersMock, removeTestDatabase, signInAs } from "./helpers/test-db"
 jest.mock("next/headers", () => headersMock)
 
@@ -58,12 +61,16 @@ afterAll(async () => {
   removeTestDatabase()
 })
 
+// Each test brings its own phones: a phone that is in the school already is
+// a question for staff, not a silent link.
+const phoneOf = (prefix: string, n: number) => `0777${String([...prefix].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 90000, 7) + 10000)}${n}`
+
 const STUDENTS_CSV = (prefix = "Undo", extra = "") =>
   [
     "Student number,Name,Gender,Date of birth,Class,Guardian 1 name,Guardian 1 phone",
-    `,${prefix} Child One,MALE,05/04/2014,Grade 3 - A,${prefix} Guardian One,07771100011`,
-    `,${prefix} Child Two,FEMALE,06/05/2014,Grade 3 - A,${prefix} Guardian Two,07771100012`,
-    `,${prefix} Child Three,MALE,07/06/2014,Grade 3 - A,${prefix} Guardian Three,07771100013`,
+    `,${prefix} Child One,MALE,05/04/2014,Grade 3 - A,${prefix} Guardian One,${phoneOf(prefix, 1)}`,
+    `,${prefix} Child Two,FEMALE,06/05/2014,Grade 3 - A,${prefix} Guardian Two,${phoneOf(prefix, 2)}`,
+    `,${prefix} Child Three,MALE,07/06/2014,Grade 3 - A,${prefix} Guardian Three,${phoneOf(prefix, 3)}`,
     extra,
   ]
     .filter(Boolean)
@@ -120,10 +127,11 @@ describe("T5 — the take-back", () => {
     await db.attendanceRecord.create({ data: { sessionId: session.id, studentId: children[0].id, status: "PRESENT" } })
 
     const undo = await call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "preview" } })
-    // The child, its guardian and the link stay; the other six rows go.
-    expect(undo.data.stay).toHaveLength(3)
-    expect(undo.data.go).toHaveLength(6)
-    expect(undo.data.stay[0].reason).toMatch(/Used by/i)
+    // The child, the place in the class, the guardian and the link stay; the
+    // other eight records go.
+    expect(undo.data.stay).toHaveLength(4)
+    expect(undo.data.go).toHaveLength(8)
+    expect(undo.data.stay.find((r: { model: string }) => r.model === "Student").reason).toMatch(/Used by: attendance/i)
 
     const done = await call(undoPOST, "/x", {
       method: "POST",
@@ -216,38 +224,45 @@ describe("T5 — the take-back", () => {
     const made = await importStudents("Twice")
     expect(made.status).toBe(201)
     const job = await db.importJob.findUniqueOrThrow({ where: { importNo: made.data.importNo } })
+    const preview = await call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "preview" } })
     const [a, b] = await Promise.all([
-      call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "confirm", reason: "First taker" } }),
-      call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "confirm", reason: "Second taker" } }),
+      call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "confirm", reason: "First taker", expected: expectedOf(preview.data) } }),
+      call(undoPOST, "/x", { method: "POST", body: { jobId: job.id, mode: "confirm", reason: "Second taker", expected: expectedOf(preview.data) } }),
     ])
     const winners = [a, b].filter((r) => r.status === 200)
     expect(winners).toHaveLength(1)
     for (const r of [a, b].filter((x) => x.status !== 200)) {
-      expect([409, 500]).toContain(r.status)
+      expect(r.status).toBe(409)
     }
     expect(await db.student.count({ where: { fullName: { contains: "Twice Child" } } })).toBe(0)
   })
 
   it("the undo covers every relation to Student, Guardian, Employee, ClassRoom, FeeType and FeeStructure", () => {
-    // T5 point 3: the dependents come from the schema — a new relation to
-    // one of the target models is covered automatically. The scalar FK
-    // columns carry no relation: they are listed by hand in undo.ts
-    // (ConsentAnswer.studentId/guardianId, AbsenceNotice.guardianId,
-    // BookLoan.employeeId) — a missing one fails here.
-    // FeeStructure carries no dependents in the schema — the take-back of a
-    // fees import relies on the hash check instead.
-    for (const target of ["Student", "Guardian", "Employee", "ClassRoom", "FeeType"]) {
-      const deps = dependentsOf(target)
-      expect(deps.length).toBeGreaterThan(0)
+    // Read from the schema here, apart from undo.ts: a new table, or a new
+    // column that only holds an id, fails until the undo knows it.
+    const targets = ["Student", "Guardian", "Employee", "ClassRoom", "FeeType", "FeeStructure"]
+    const schema = readFileSync(path.resolve(__dirname, "../prisma/schema.prisma"), "utf8")
+    const missing: string[] = []
+    let seen = 0
+    for (const [, model, body] of schema.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)) {
+      const related = new Set<string>()
+      for (const line of body.split("\n").map((l) => l.replace(/\/\/.*/, ""))) {
+        const relation = /^\s+\w+\s+(\w+)\??\s.*fields:\s*\[(\w+)\]/.exec(line)
+        if (!relation) continue
+        related.add(relation[2])
+        if (!targets.includes(relation[1])) continue
+        seen++
+        if (!dependentsOf(relation[1]).some((d) => d.model === model && d.field === relation[2])) missing.push(`${model}.${relation[2]}`)
+      }
+      // A plain column named after one of them. guardianUserId is a login.
+      for (const line of body.split("\n")) {
+        const column = /^\s+(\w*?(student|guardian|employee|teacher|classRoom|feeType|feeStructure)Id)\s+String/i.exec(line)
+        if (!column || related.has(column[1])) continue
+        seen++
+        if (!targets.some((t) => dependentsOf(t).some((d) => d.model === model && d.field === column[1]))) missing.push(`${model}.${column[1]}`)
+      }
     }
-    expect(dependentsOf("FeeStructure").length).toBeGreaterThanOrEqual(0)
-    expect(dependentsOf("Student").some((d) => d.model === "ConsentAnswer" && d.field === "studentId")).toBe(true)
-    expect(dependentsOf("Guardian").some((d) => d.model === "ConsentAnswer" && d.field === "guardianId")).toBe(true)
-    expect(dependentsOf("Guardian").some((d) => d.model === "AbsenceNotice" && d.field === "guardianId")).toBe(true)
-    expect(dependentsOf("Employee").some((d) => d.model === "BookLoan" && d.field === "employeeId")).toBe(true)
-    expect(dependentsOf("Student").some((d) => d.model === "AttendanceRecord" && d.field === "studentId")).toBe(true)
-    expect(dependentsOf("Student").some((d) => d.model === "Invoice" && d.field === "studentId")).toBe(true)
-    expect(dependentsOf("Student").some((d) => d.model === "StudentDocument" && d.field === "studentId")).toBe(true)
-    expect(dependentsOf("Student").some((d) => d.model === "Enrollment" && d.field === "studentId")).toBe(true)
+    expect(missing).toEqual([])
+    expect(seen).toBeGreaterThan(40)
   })
 })

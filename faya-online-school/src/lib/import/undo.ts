@@ -1,30 +1,33 @@
-// T5: taking back an import. A record can go only when nobody has used or
-// changed it since: the searchName recorded at import time is still the same
-// (a name correction stays), and NO other table points to it — apart from
-// rows the SAME import made, which go with it. The dependents are discovered
-// from the schema file (so the next new relation is covered automatically)
-// plus the scalar FK columns that carry no relation field.
-//
-// The preview decides every row of the import: the rows that ARE the import
-// (children, employees, classes, fee structures) first, then the guardian
-// links (they follow their child), then the guardians (they follow the
-// children the import made — a guardian a staying child still uses stays
-// with it). The confirmation rebuilds the SAME plan inside one Serializable
-// transaction and answers 409 CHANGED with the fresh plan when it differs
-// from the plan the screen showed the user — nothing is deleted then.
+// T5: taking an import back. A record goes only when nobody has used or
+// changed it since the import:
+// - it still has the hash it had at the end of the import (every column, not
+//   only the name);
+// - nobody has given it a login;
+// - no other table points at it, apart from records of the same import. The
+//   tables are read from Prisma's own description of the schema, so a new
+//   table is covered by itself. Columns that hold an id without a relation
+//   are listed below.
+// The preview and the press build the same plan. The press builds it again
+// inside one Serializable transaction, and deletes only when it is the plan
+// that staff saw.
 import { Prisma, PrismaClient } from "@prisma/client"
 import fs from "node:fs"
 import path from "node:path"
 
 import { nextReference } from "@/lib/seq"
-
-type Client = Prisma.TransactionClient | PrismaClient
+import { inParts, recordHash, recordsOf, type Client } from "./core"
+import { importText, modelText, type NoteCode, type NoteParams } from "./texts"
 
 export interface UndoRow {
   model: string
   recordId: string
+  /** The record's own number: a student number, a class, a fee code. Never a name of a person. */
+  label: string
   canGo: boolean
-  /** Why a record stays — numbers and reasons only, never names. */
+  code: NoteCode | null
+  /** For USED: the tables and how many of their records point here. */
+  uses: { model: string; count: number }[]
+  /** The reason in English words. */
   reason: string
 }
 
@@ -37,247 +40,184 @@ export interface UndoPreview {
   stay: UndoRow[]
 }
 
-/** What the screen's preview showed — the confirmation carries it back, and
- *  a difference means the records moved between the two presses. */
+/** What the preview showed. The press carries it back. */
 export interface UndoExpectedPlan {
   go: { model: string; recordId: string }[]
   stay: { model: string; recordId: string }[]
 }
 
-/** Scalar FK columns with no Prisma relation field (checked by hand against the schema). */
-const SCALAR_FKS: { model: string; field: string; target: string }[] = [
+interface Dependent {
+  model: string
+  field: string
+}
+
+/** Columns that hold an id but have no relation in the schema. */
+const SCALAR_FKS: (Dependent & { target: string })[] = [
   { model: "ConsentAnswer", field: "studentId", target: "Student" },
   { model: "ConsentAnswer", field: "guardianId", target: "Guardian" },
   { model: "AbsenceNotice", field: "guardianId", target: "Guardian" },
   { model: "BookLoan", field: "employeeId", target: "Employee" },
 ]
 
-/** The rows that ARE the import, per kind: guardians of a students import
- *  travel with their child, links of a guardians import with the guardian. */
-const PARENT_MODEL_OF: Record<string, string> = {
-  classes: "ClassRoom",
-  fees: "FeeStructure",
-  staff: "Employee",
-  students: "Student",
-  guardians: "Guardian",
-}
+let RELATIONS: Map<string, Dependent[]> | null = null
 
-/** Every model+fkField that points at targetModel: Prisma.dmmf in the real
- *  server runtime, the schema file in jest, plus the scalar FK columns that
- *  carry no Prisma relation field. */
-let SCHEMA_DEPS: Map<string, { model: string; field: string }[]> | null = null
-
-function schemaDependents(): Map<string, { model: string; field: string }[]> {
-  if (SCHEMA_DEPS) return SCHEMA_DEPS
-  const map = new Map<string, { model: string; field: string }[]>()
-  // 1) Prisma.dmmf — populated in the real server runtime (the built output
-  //    does not always carry prisma/schema.prisma next to the chunks).
-  type DmmfField = { kind: string; type: string; relationFromFields?: string[] }
-  type DmmfModel = { name: string; fields: DmmfField[] }
-  const models =
-    (Prisma as unknown as { dmmf?: { datamodel?: { models?: DmmfModel[] } } }).dmmf?.datamodel?.models ?? []
+/** Every relation of the schema, by the model it points at: from Prisma's own
+ *  description, or from the schema file where that is not loaded (jest). */
+function relations(): Map<string, Dependent[]> {
+  if (RELATIONS) return RELATIONS
+  const map = new Map<string, Dependent[]>()
+  const put = (target: string, d: Dependent) => map.set(target, [...(map.get(target) ?? []), d])
+  type Field = { kind: string; type: string; relationFromFields?: readonly string[] }
+  const models = (Prisma as unknown as { dmmf?: { datamodel?: { models?: { name: string; fields: Field[] }[] } } }).dmmf?.datamodel?.models ?? []
   for (const m of models) {
-    for (const f of m.fields ?? []) {
-      if (f.kind === "object" && Array.isArray(f.relationFromFields) && f.relationFromFields.length === 1) {
-        const target = String(f.type)
-        const list = map.get(target) ?? []
-        list.push({ model: m.name, field: f.relationFromFields[0] })
-        map.set(target, list)
-      }
-    }
+    for (const f of m.fields) if (f.kind === "object") for (const field of f.relationFromFields ?? []) put(f.type, { model: m.name, field })
   }
-  // 2) The jest runtime leaves dmmf empty — parse prisma/schema.prisma
-  //    instead, walking up from this module's directory.
   if (map.size === 0) {
-    let dir = __dirname
-    let text: string | null = null
-    for (let i = 0; i < 8 && !text; i++) {
-      const candidate = path.resolve(dir, "prisma", "schema.prisma")
-      try {
-        text = fs.readFileSync(candidate, "utf8")
-      } catch {
-        dir = path.resolve(dir, "..")
-      }
-    }
-    if (text) {
-      const modelRe = /model (\w+) \{([^}]*)\}/g
-      let m: RegExpExecArray | null
-      while ((m = modelRe.exec(text)) !== null) {
-        const modelName = m[1]
-        const body = m[2]
-        const fieldRe = /(\w+)\s+(\w+)\??\s+@relation\([^)]*fields:\s*\[(\w+)\]/g
-        let f: RegExpExecArray | null
-        while ((f = fieldRe.exec(body)) !== null) {
-          const target = f[2]
-          const fk = f[3]
-          const list = map.get(target) ?? []
-          list.push({ model: modelName, field: fk })
-          map.set(target, list)
+    for (let dir = __dirname, i = 0; i < 8 && map.size === 0; dir = path.dirname(dir), i++) {
+      const file = path.join(dir, "prisma", "schema.prisma")
+      if (!fs.existsSync(file)) continue
+      for (const [, name, body] of fs.readFileSync(file, "utf8").matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)) {
+        for (const [, target, fields] of body.matchAll(/^\s+\w+\s+(\w+)\??\s+@relation\([^)]*?fields:\s*\[([^\]]+)\]/gm)) {
+          for (const field of fields.split(",")) put(target, { model: name, field: field.trim() })
         }
       }
     }
   }
-  SCHEMA_DEPS = map
+  // Without the list nothing would seem used, and everything would go.
+  if (!map.has("Student")) throw new Error("The tables of the schema could not be read, so nothing can be taken back")
+  RELATIONS = map
   return map
 }
 
-
-/** Every model+fkField that points at targetModel: from the schema plus the scalar list. */
-export function dependentsOf(targetModel: string): { model: string; field: string }[] {
-  const out: { model: string; field: string }[] = []
-  const deps = schemaDependents().get(targetModel) ?? []
-  for (const d of deps) out.push(d)
-  for (const scalar of SCALAR_FKS) {
-    if (scalar.target === targetModel && !out.some((o) => o.model === scalar.model && o.field === scalar.field)) {
-      out.push({ model: scalar.model, field: scalar.field })
-    }
-  }
+/** Every column that points at this model. */
+export function dependentsOf(target: string): Dependent[] {
+  const out = [...(relations().get(target) ?? [])]
+  for (const s of SCALAR_FKS) if (s.target === target && !out.some((o) => o.model === s.model && o.field === s.field)) out.push({ model: s.model, field: s.field })
   return out
 }
 
-async function rowExists(client: Client, model: string, recordId: string): Promise<boolean> {
-  const delegate = (client as unknown as Record<string, { findUnique: (a: unknown) => Promise<unknown> }>)[model]
-  if (!delegate?.findUnique) return false
-  const row = await delegate.findUnique({ where: { id: recordId } })
-  return row !== null
+type AnyTable = {
+  findMany: (args: unknown) => Promise<Record<string, unknown>[]>
+  deleteMany: (args: unknown) => Promise<{ count: number }>
 }
+const table = (client: Client, model: string) => (client as unknown as Record<string, AnyTable>)[model]
 
-/** The name-hash compare: the folded searchName recorded at import time.
- *  Only rows that carry a searchName (people) have a name snapshot at all. */
-function snapshotChanged(itemHash: string, row: Record<string, unknown>): boolean {
-  const snapshot = itemHash.split("|")[1] ?? ""
-  if (!snapshot || !("searchName" in row)) return false
-  const current = String(row.searchName ?? "").split(" ").slice(0, 2).join(" ")
-  return current !== snapshot
-}
+/** What goes first, so that nothing points at a record that is deleted. */
+const ORDER = ["StudentGuardian", "Enrollment", "Student", "Guardian", "FeeStructure", "FeeType", "ClassRoom", "Employee"]
 
-async function countDependents(
-  client: Client,
-  model: string,
-  recordId: string,
-  allowedMade: Set<string>,
-): Promise<{ blockers: string[] }> {
-  const blockers: string[] = []
-  for (const dep of dependentsOf(model)) {
-    const delegate = (client as unknown as Record<string, { findMany?: (a: unknown) => Promise<Record<string, string>[]> }>)[dep.model]
-    if (!delegate?.findMany) continue
-    const rows = await delegate.findMany({ where: { [dep.field]: recordId }, select: { id: true } })
-    for (const r of rows) {
-      // T4: the enrolment is written TOGETHER with the student by the same
-      // import (putChildInClass) — it goes with the student.
-      if (dep.model === "Enrollment" && dep.field === "studentId" && allowedMade.has(`Student:${recordId}`)) {
+const keyOf = (r: { model: string; recordId: string }) => `${r.model}:${r.recordId}`
+
+type Reason = { code: NoteCode; uses?: { model: string; count: number }[] }
+
+/** Decides every record of the import: what would go, what has to stay, and why. */
+export async function undoPreview(client: Client, jobId: string): Promise<UndoPreview> {
+  const job = await client.importJob.findUnique({ where: { id: jobId } })
+  if (!job) throw new Error("NOT_FOUND")
+  const items = await client.importItem.findMany({ where: { jobId } })
+  const mine = new Set(items.map(keyOf))
+  const stored = new Map<string, Record<string, unknown>>()
+  const reasons = new Map<string, Reason>()
+  const keep = (key: string, reason: Reason) => {
+    if (mine.has(key) && !reasons.has(key)) reasons.set(key, reason)
+  }
+
+  const models = [...new Set(items.map((i) => i.model))]
+  for (const model of models) {
+    const own = items.filter((i) => i.model === model)
+    const ids = own.map((i) => i.recordId)
+    const rows = await recordsOf(client, model, ids)
+    for (const item of own) {
+      const row = rows.get(item.recordId)
+      if (!row) {
+        keep(keyOf(item), { code: "GONE" })
         continue
       }
-      const key = `${dep.model}:${r.id}`
-      if (!allowedMade.has(key)) blockers.push(`${dep.model}#${String(r.id).slice(-6)}`)
+      stored.set(keyOf(item), row)
+      if (row.userId) keep(keyOf(item), { code: "LOGIN" })
+      else if (recordHash(row) !== item.hash) keep(keyOf(item), { code: "CHANGED" })
+    }
+    // Who points at these records, apart from the import itself?
+    const used = new Map<string, Map<string, number>>()
+    for (const dep of dependentsOf(model)) {
+      for (const part of inParts(ids)) {
+        const users = await table(client, dep.model).findMany({ where: { [dep.field]: { in: part } }, select: { id: true, [dep.field]: true } })
+        for (const u of users) {
+          if (mine.has(`${dep.model}:${String(u.id)}`)) continue
+          const at = String(u[dep.field])
+          const counts = used.get(at) ?? new Map<string, number>()
+          counts.set(dep.model, (counts.get(dep.model) ?? 0) + 1)
+          used.set(at, counts)
+        }
+      }
+    }
+    for (const [id, counts] of used) keep(`${model}:${id}`, { code: "USED", uses: [...counts].map(([m, count]) => ({ model: m, count })) })
+  }
+
+  // An amount for a grade has no table that points at it: an invoice of a
+  // child in that grade for that fee is its use.
+  for (const item of items.filter((i) => i.model === "FeeStructure")) {
+    const s = stored.get(keyOf(item))
+    if (!s || reasons.has(keyOf(item))) continue
+    const billed = await client.invoiceItem.findFirst({
+      where: { feeTypeId: String(s.feeTypeId), invoice: { student: { enrollments: { some: { academicYearId: String(s.academicYearId), classRoom: { gradeLevelId: String(s.gradeLevelId) } } } } } },
+      select: { id: true },
+    })
+    if (billed) keep(keyOf(item), { code: "INVOICED" })
+  }
+
+  // What belongs together stays together. A place in a class and a link to a
+  // guardian follow the child, or the guardian when the child was there
+  // before. What a record that stays points at stays with it.
+  const followers = items.filter((i) => i.model === "StudentGuardian" || i.model === "Enrollment")
+  for (let before = -1; before !== reasons.size; ) {
+    before = reasons.size
+    for (const f of followers) {
+      const row = stored.get(keyOf(f))
+      if (!row) continue
+      const child = `Student:${String(row.studentId)}`
+      const guardian = `Guardian:${String(row.guardianId)}`
+      const leader = mine.has(child) ? child : guardian
+      if (reasons.has(leader)) keep(keyOf(f), { code: "WITH_OTHER" })
+      // A link or a place that staff changed is a change to the child.
+      if (reasons.has(keyOf(f))) {
+        keep(child, { code: "CHANGED" })
+        keep(guardian, { code: "WITH_OTHER" })
+      }
+    }
+    for (const model of models) {
+      for (const dep of dependentsOf(model)) {
+        for (const i of items) {
+          if (i.model !== dep.model || !reasons.has(keyOf(i)) || reasons.get(keyOf(i))!.code === "GONE") continue
+          const at = stored.get(keyOf(i))?.[dep.field]
+          if (at) keep(`${model}:${String(at)}`, { code: "WITH_OTHER" })
+        }
+      }
     }
   }
-  return { blockers }
-}
 
-/** Builds the preview: what would go, what has to stay, and why. Runs inside
- *  the take-back transaction too (the client argument is the transaction). */
-export async function undoPreview(db: PrismaClient, jobId: string): Promise<UndoPreview> {
-  const job = await db.importJob.findUnique({ where: { id: jobId } })
-  if (!job) throw new Error("NOT_FOUND")
-  const items = await db.importItem.findMany({ where: { jobId: job.id } })
-  const allowedMade = new Set(items.map((it) => `${it.model}:${it.recordId}`))
+  const numberOf = (model: string, row: Record<string, unknown> | undefined): string => {
+    if (!row) return ""
+    const child = stored.get(`Student:${String(row.studentId)}`)
+    return String(row.studentNo ?? row.employeeNo ?? row.code ?? (model === "ClassRoom" ? row.name : null) ?? child?.studentNo ?? "")
+  }
   const go: UndoRow[] = []
   const stay: UndoRow[] = []
-  const decisions = new Map<string, UndoRow>()
-  const decide = (row: UndoRow) => {
-    decisions.set(`${row.model}:${row.recordId}`, row)
-    ;(row.canGo ? go : stay).push(row)
-  }
-  const delegateOf = (model: string) =>
-    (db as unknown as Record<string, { findUnique: (a: unknown) => Promise<Record<string, unknown> | null>; findMany?: (a: unknown) => Promise<Record<string, unknown>[]> }>)[model]
-
-  // Pass 1 — the rows that ARE the import.
   for (const item of items) {
-    if (item.model === "Guardian" || item.model === "StudentGuardian") continue
-    if (!(await rowExists(db, item.model, item.recordId))) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Already gone" })
-      continue
+    const reason = reasons.get(keyOf(item))
+    const uses = reason?.uses ?? []
+    const params: NoteParams = { value: uses.map((u) => `${modelText(u.model, "en")} (${u.count})`).join(", ") }
+    const row: UndoRow = {
+      model: item.model, recordId: item.recordId, label: numberOf(item.model, stored.get(keyOf(item))),
+      canGo: !reason, code: reason?.code ?? null, uses, reason: reason ? importText(reason.code, params) : "",
     }
-    const row = await delegateOf(item.model).findUnique({ where: { id: item.recordId } })
-    if (!row) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Already gone" })
-      continue
-    }
-    if (snapshotChanged(item.hash, row)) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Changed since the import" })
-      continue
-    }
-    const { blockers } = await countDependents(db, item.model, item.recordId, allowedMade)
-    if (blockers.length > 0) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: `Used by: ${blockers.join(", ")}` })
-    } else {
-      decide({ model: item.model, recordId: item.recordId, canGo: true, reason: "" })
-    }
+    ;(reason ? stay : go).push(row)
   }
-
-  // Pass 2 — the guardian links follow their child: the child goes, the link
-  // goes; the child stays, the link stays with the same reason.
-  for (const item of items) {
-    if (item.model !== "StudentGuardian") continue
-    if (!(await rowExists(db, item.model, item.recordId))) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Already gone" })
-      continue
-    }
-    const link = await delegateOf(item.model).findUnique({ where: { id: item.recordId } })
-    if (!link) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Already gone" })
-      continue
-    }
-    const child = decisions.get(`Student:${String(link.studentId)}`)
-    if (child) {
-      decide({ model: item.model, recordId: item.recordId, canGo: child.canGo, reason: child.reason })
-      continue
-    }
-    decide({ model: item.model, recordId: item.recordId, canGo: true, reason: "" })
-  }
-
-  // Pass 3 — the guardians the import made follow the children: a guardian a
-  // staying child still uses stays with it.
-  for (const item of items) {
-    if (item.model !== "Guardian") continue
-    if (!(await rowExists(db, "Guardian", item.recordId))) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Already gone" })
-      continue
-    }
-    const row = await delegateOf("Guardian").findUnique({ where: { id: item.recordId } })
-    if (row && snapshotChanged(item.hash, row)) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: "Changed since the import" })
-      continue
-    }
-    const links = (await delegateOf("StudentGuardian").findMany?.({ where: { guardianId: item.recordId }, select: { studentId: true } })) ?? []
-    const keptBy = links
-      .map((l) => decisions.get(`Student:${String(l.studentId)}`))
-      .filter((d): d is UndoRow => !!d && !d.canGo && d.reason !== "Already gone")
-    if (keptBy.length > 0) {
-      decide({
-        model: item.model,
-        recordId: item.recordId,
-        canGo: false,
-        reason: `Used by: ${keptBy.map((d) => `Student#${d.recordId.slice(-6)}`).join(", ")}`,
-      })
-      continue
-    }
-    const { blockers } = await countDependents(db, "Guardian", item.recordId, allowedMade)
-    if (blockers.length > 0) {
-      decide({ model: item.model, recordId: item.recordId, canGo: false, reason: `Used by: ${blockers.join(", ")}` })
-    } else {
-      decide({ model: item.model, recordId: item.recordId, canGo: true, reason: "" })
-    }
-  }
-
   return { jobId: job.id, importNo: job.importNo, kind: job.kind, status: job.status, go, stay }
 }
 
-function samePlan(expected: UndoExpectedPlan, current: UndoPreview): boolean {
-  const keys = (rows: { model: string; recordId: string }[]) => rows.map((r) => `${r.model}:${r.recordId}`).sort()
-  const eq = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i])
-  return eq(keys(expected.go), keys(current.go)) && eq(keys(expected.stay), keys(current.stay))
+function samePlan(expected: UndoExpectedPlan, now: UndoPreview): boolean {
+  const list = (rows: { model: string; recordId: string }[]) => rows.map(keyOf).sort().join("\n")
+  return list(expected.go) === list(now.go) && list(expected.stay) === list(now.stay)
 }
 
 export class ChangedBetweenError extends Error {
@@ -285,107 +225,36 @@ export class ChangedBetweenError extends Error {
     super("The records changed between the preview and the confirmation")
   }
 }
+export class NothingToTakeBackError extends Error {
+  constructor(readonly preview: UndoPreview) {
+    super("Every record of this import is in use")
+  }
+}
 
-/** The take-back: one Serializable transaction that rebuilds the plan, agrees
- *  with the preview the screen showed (409 CHANGED otherwise) and deletes. */
-export async function takeBack(
-  db: PrismaClient,
-  jobId: string,
-  userId: string,
-  reason: string,
-  expected?: UndoExpectedPlan,
-): Promise<{ importNo: string; status: string; go: number; stay: number }> {
-  return nextReference(async () => {
-    return db.$transaction(
+/** Takes the import back: the plan again, then the records, in one transaction. */
+export async function takeBack(db: PrismaClient, jobId: string, reason: string, expected: UndoExpectedPlan): Promise<{ importNo: string; kind: string; status: string; go: number; stay: number }> {
+  return nextReference(() =>
+    db.$transaction(
       async (tx) => {
-        // Every re-check runs on the TRANSACTION's client: the global client
-        // would wait forever for the one connection this transaction holds.
-        const previewNow = () => undoPreview(tx as unknown as PrismaClient, jobId)
-        const job = await tx.importJob.findUnique({ where: { id: jobId } })
-        if (!job) throw new Error("NOT_FOUND")
-        if (job.status !== "DONE") throw new ChangedBetweenError(await previewNow())
+        const now = await undoPreview(tx, jobId)
+        if (now.status !== "DONE" || !samePlan(expected, now)) throw new ChangedBetweenError(now)
+        if (now.go.length === 0) throw new NothingToTakeBackError(now)
 
-        // The plan as it is NOW. When the screen's preview showed something
-        // else, somebody used or changed a record in between: 409 CHANGED
-        // with the fresh plan, nothing deleted.
-        const current = await previewNow()
-        if (expected && !samePlan(expected, current)) throw new ChangedBetweenError(current)
-
-        const items = await tx.importItem.findMany({ where: { jobId } })
-        const allowedMade = new Set(items.map((it) => `${it.model}:${it.recordId}`))
-        const parentModel = PARENT_MODEL_OF[job.kind] ?? "Student"
-        const parents = items.filter((it) => it.model === parentModel)
-        const planGo = new Set(current.go.map((r) => `${r.model}:${r.recordId}`))
-        let gone = 0
-        let stayed = 0
-        let linksGone = 0
-        let guardiansGone = 0
-        const deleteOf = (model: string) =>
-          (tx as unknown as Record<string, { delete: (a: unknown) => Promise<unknown> }>)[model]
-
-        for (const item of parents) {
-          if (!planGo.has(`${item.model}:${item.recordId}`)) {
-            stayed++
-            continue
+        const models = [...new Set(now.go.map((r) => r.model))]
+        if (models.some((m) => !ORDER.includes(m))) throw new Error("This import holds a record that cannot be taken back")
+        for (const model of ORDER) {
+          const ids = now.go.filter((r) => r.model === model).map((r) => r.recordId)
+          for (const part of inParts(ids)) {
+            const gone = await table(tx, model).deleteMany({ where: { id: { in: part } } })
+            if (gone.count !== part.length) throw new ChangedBetweenError(await undoPreview(tx, jobId))
           }
-          if (!(await rowExists(tx, item.model, item.recordId))) {
-            stayed++
-            continue
-          }
-          const row = await (tx as unknown as Record<string, { findUnique: (a: unknown) => Promise<Record<string, unknown> | null> }>)[item.model].findUnique({ where: { id: item.recordId } })
-          if (!row || snapshotChanged(item.hash, row)) {
-            stayed++
-            continue
-          }
-          const { blockers } = await countDependents(tx, item.model, item.recordId, allowedMade)
-          if (blockers.length > 0) {
-            stayed++
-            continue
-          }
-          if (item.model === "Student") {
-            // The enrolment written together with the child (putChildInClass)
-            // and the child's guardian links go first; then the guardians the
-            // import made — the ones a staying child still uses stay.
-            await tx.enrollment.deleteMany({ where: { studentId: item.recordId } })
-            const links = await tx.studentGuardian.deleteMany({ where: { studentId: item.recordId } })
-            linksGone += links.count
-            for (const gi of items) {
-              if (gi.model !== "Guardian" || !planGo.has(`Guardian:${gi.recordId}`)) continue
-              if (!(await rowExists(tx, "Guardian", gi.recordId))) continue
-              const stillLinked = await tx.studentGuardian.count({ where: { guardianId: gi.recordId } })
-              if (stillLinked > 0) continue
-              await deleteOf("Guardian").delete({ where: { id: gi.recordId } })
-              guardiansGone++
-            }
-          }
-          // Rows the same import made that point at this record go with it.
-          for (const dep of dependentsOf(item.model)) {
-            const depDelegate = (tx as unknown as Record<string, { findMany?: (a: unknown) => Promise<Record<string, string>[]>; delete?: (a: unknown) => Promise<unknown> }>)[dep.model]
-            if (!depDelegate?.findMany || !depDelegate?.delete) continue
-            const depRows = await depDelegate.findMany({ where: { [dep.field]: item.recordId }, select: { id: true } })
-            for (const dr of depRows) {
-              if (allowedMade.has(`${dep.model}:${dr.id}`)) {
-                await depDelegate.delete({ where: { id: dr.id } })
-                if (dep.model === "StudentGuardian") linksGone++
-              }
-            }
-          }
-          await deleteOf(item.model).delete({ where: { id: item.recordId } })
-          gone++
         }
-        if (gone + stayed !== parents.length) {
-          throw new ChangedBetweenError(await previewNow())
-        }
-        const status = current.stay.length === 0 ? "TAKEN_BACK" : "PARTLY_TAKEN_BACK"
-        await tx.importJob.updateMany({
-          where: { id: jobId, status: "DONE" },
-          data: { status, reason: reason.trim() },
-        })
-        void userId
-        const goCount = gone + guardiansGone + linksGone
-        return { importNo: job.importNo, status, go: goCount, stay: items.length - goCount }
+        const status = now.stay.length === 0 ? "TAKEN_BACK" : "PARTLY_TAKEN_BACK"
+        const claimed = await tx.importJob.updateMany({ where: { id: jobId, status: "DONE" }, data: { status, reason } })
+        if (claimed.count !== 1) throw new ChangedBetweenError(now)
+        return { importNo: now.importNo, kind: now.kind, status, go: now.go.length, stay: now.stay.length }
       },
-      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 120_000 }
-    )
-  })
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 120_000 },
+    ),
+  )
 }

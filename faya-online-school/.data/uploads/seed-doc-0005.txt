@@ -1,4 +1,4 @@
 FAYA-Online-School sample document
-Type: VACCINATION
-Title: Vaccination record / سجل التطعيمات
+Type: BIRTH_CERT
+Title: Birth certificate / شهادة الميلاد
 Uploaded by seed script.

@@ -1,7 +1,8 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
+import { putChildInClass, type SeatCheckResult } from "@/lib/class-seats"
+import { mayOverfill, overCapacityMeta, seatAnswer } from "@/lib/seat-answer"
 import { nextReference } from "@/lib/seq"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -57,23 +58,20 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     if (body.status === "ACTIVE" && student.currentClassRoomId) {
       const activeYear = await db.academicYear.findFirst({ where: { isActive: true } })
       if (!activeYear) return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
+      let seat: SeatCheckResult | null = null
       try {
         await nextReference(async () => {
           return db.$transaction(
             async (tx) => {
               await tx.student.update({ where: { id }, data })
-              await putChildInClass(tx, { studentId: id, classRoomId: student.currentClassRoomId!, academicYearId: activeYear.id, overCapacity: body.overCapacity })
+              seat = await putChildInClass(tx, { studentId: id, classRoomId: student.currentClassRoomId!, academicYearId: activeYear.id, overCapacity: mayOverfill(g.session.roles, body.overCapacity) })
             },
             { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
           )
         })
       } catch (err) {
-        if (err instanceof ClassFullError) {
-          return fail("CLASS_FULL", "The class is full", 409, { capacity: err.info.capacity, taken: err.info.taken })
-        }
-        if (err instanceof ClassNotAvailableError) {
-          return fail("VALIDATION_ERROR", err.reason === "OTHER_YEAR" ? "The class belongs to another school year" : err.reason === "INACTIVE" ? "The class is not active" : "Class not found", 422)
-        }
+        const answer = seatAnswer(err, g.session.roles)
+        if (answer) return answer
         throw err
       }
 
@@ -82,7 +80,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         action: "STATUS_CHANGE",
         entity: "Student",
         entityId: id,
-        meta: { from: student.status, to: body.status, reason: body.leavingReason ?? null, overCapacity: body.overCapacity ?? false },
+        meta: { from: student.status, to: body.status, reason: body.leavingReason ?? null, ...overCapacityMeta(seat) },
         ip: getClientIp(req),
       })
       return ok({ id, status: body.status })

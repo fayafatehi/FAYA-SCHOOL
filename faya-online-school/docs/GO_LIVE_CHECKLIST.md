@@ -21,9 +21,9 @@ Nothing on this list may be marked done by assumption — each line needs eviden
 
 ## 2. Data (P10-08/09)
 
-- [ ] Legacy data cleaned and exported to the import templates (docs/import-templates/) [School]
+- [ ] Legacy data cleaned and exported to the import templates (Download the template, on the screen /admin/import) [School]
 - [ ] The school's own data comes in through the import screen (/admin/import): trial run first, then the import — classes, fees, staff, students, guardians [Engineering]
-- [ ] `--commit` import executed; imported counts reconciled against the source register [School]
+- [ ] Import done on the screen; imported counts reconciled against the source register [School]
 - [ ] Financial records verified: invoice totals sampled against legacy ledger (P10-09) [School + Accountant]
 - [ ] `prisma db push` clean against the fresh PostgreSQL database (schema verified on PG 17 — P9-12); demo seed NOT run on production [Engineering]
 

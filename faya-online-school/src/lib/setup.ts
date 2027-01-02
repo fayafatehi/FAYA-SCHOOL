@@ -10,6 +10,7 @@
 // the transaction — and the transaction gets a 30 s timeout with a 10 s
 // maxWait. The result is the same roles and permissions, still once only,
 // with nothing changed when a run fails.
+import { searchNameOnly } from "@/lib/name-search"
 import { createHash, timingSafeEqual } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 import { z } from "zod"
@@ -138,7 +139,7 @@ export async function runSetup(db: Connection, input: SetupInput): Promise<{ sch
       const roleIds = await createRoles(tx)
       await createGradeLevels(tx, school.id, input.firstGrade, input.lastGrade)
       const user = await tx.user.create({
-        data: { email: input.email, fullName: input.fullName, passwordHash, locale: input.locale, roles: { create: { roleId: roleIds.SUPER_ADMIN } } },
+        data: { email: input.email, ...searchNameOnly({ fullName: input.fullName }), passwordHash, locale: input.locale, roles: { create: { roleId: roleIds.SUPER_ADMIN } } },
       })
       return { schoolId: school.id, userId: user.id }
     }, TX_OPTIONS)

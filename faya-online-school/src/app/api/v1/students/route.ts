@@ -2,8 +2,9 @@ import { z } from "zod"
 import type { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
-import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
-import { nameColumnsOf, searchNameFilter, searchNameOnly } from "@/lib/name-search"
+import { putChildInClass, type SeatCheckResult } from "@/lib/class-seats"
+import { mayOverfill, overCapacityMeta, seatAnswer } from "@/lib/seat-answer"
+import { nameColumnsOf, searchNameFilter, searchNameOnly, numberTerms } from "@/lib/name-search"
 import { nextStudentNo } from "@/lib/next-number"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
@@ -61,7 +62,7 @@ export async function GET(req: Request) {
         ? [
             { fullName: { contains: p.search } },
             { fullNameAr: { contains: p.search } },
-            { studentNo: { contains: p.search } },
+            ...numberTerms(p.search).map((term) => ({ studentNo: term })),
             ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
           ]
         : undefined,
@@ -139,6 +140,7 @@ export async function POST(req: Request) {
     }
 
     let student
+    let seat: SeatCheckResult | null = null
     try {
       student = await nextReference(async () => {
       // T2: the create AND the class placement happen in ONE Serializable
@@ -193,7 +195,7 @@ export async function POST(req: Request) {
           if (body.classRoomId) {
             const year = await tx.academicYear.findFirst({ where: { isActive: true }, select: { id: true } })
             if (!year) throw new Error("NO_ACTIVE_YEAR")
-            await putChildInClass(tx, { studentId: created.id, classRoomId: body.classRoomId, academicYearId: year.id, overCapacity: body.overCapacity })
+            seat = await putChildInClass(tx, { studentId: created.id, classRoomId: body.classRoomId, academicYearId: year.id, overCapacity: mayOverfill(g.session.roles, body.overCapacity) })
           }
           return tx.student.findUniqueOrThrow({ where: { id: created.id }, include: { currentClass: true } })
         },
@@ -201,15 +203,8 @@ export async function POST(req: Request) {
       )
     })
     } catch (err) {
-      if (err instanceof ClassFullError) {
-        return fail("CLASS_FULL", "The class is full", 409, { capacity: err.info.capacity, taken: err.info.taken })
-      }
-      if (err instanceof ClassNotAvailableError) {
-        return fail("VALIDATION_ERROR", err.reason === "OTHER_YEAR" ? "The class belongs to another school year" : err.reason === "INACTIVE" ? "The class is not active" : "Class not found", 422)
-      }
-      if (err instanceof Error && err.message === "NO_ACTIVE_YEAR") {
-        return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
-      }
+      const answer = seatAnswer(err, g.session.roles)
+      if (answer) return answer
       throw err
     }
 
@@ -220,7 +215,7 @@ export async function POST(req: Request) {
       action: "CREATE",
       entity: "Student",
       entityId: student.id,
-      meta: { studentNo: student.studentNo },
+      meta: { studentNo: student.studentNo, ...overCapacityMeta(seat) },
       ip: getClientIp(req),
     })
 

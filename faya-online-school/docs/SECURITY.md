@@ -328,6 +328,19 @@ The platform is multi-school from day one (per the plan recommendation).
   (without its sum) and is refused; whoever counted LAST cannot confirm, and a
   closing that was sent back cannot be confirmed before a new count.
 
+- Review of T1 to T5 (2027-01-02, branch `fix/t-review`). What was not so before:
+  - A blocked guardian is compared with the handover check's own function
+    (src/lib/pickup-block.ts), so +967, another spelling, a title or a shorter name no
+    longer gets through, and only the blocked guardians of THIS child count.
+  - An import never links an existing guardian by itself, in the guardians kind neither.
+    Staff can only choose a person whom the screen offered for that phone.
+  - The guardians' permission is asked for by the columns found, not by an English title.
+  - Going over a class's capacity needs classes:manage in every route (src/lib/seat-answer.ts)
+    and is logged with the numbers: new student, edit, back to active, enrolment, promotion.
+  - Counting seats and approving an application happen in one Serializable transaction.
+  - A take-back compares every column of a record, not two words of its name, and refuses
+    to run when the tables of the schema cannot be read.
+
 - T5 (2027-01-02, branch `feat/t5-undo`): taking an import back. The take-back runs in
   one Serializable transaction that rebuilds the plan and agrees with the preview the
   user confirmed — a record used or changed in between answers 409 CHANGED and nothing

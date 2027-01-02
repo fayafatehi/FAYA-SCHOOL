@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatCard } from "@/components/app/stat-card"
 import { PageHeader } from "@/components/app/page-header"
 import { useT, useLocale } from "@/components/app/locale-provider"
+import { useConfirm } from "@/components/app/confirm"
 import { apiRequest, ApiError } from "@/components/app/api-client"
 import { formatDate } from "@/lib/utils"
 import { allowedNextStatuses, admissionStatusLabelKey, type AdmissionStatus } from "@/lib/admissions-state"
@@ -67,7 +68,7 @@ const STATUS_VARIANT: Record<AdmissionStatus, "default" | "secondary" | "info" |
   WAITING: "info",
 }
 
-const PIPELINE: AdmissionStatus[] = ["NEW", "UNDER_REVIEW", "INTERVIEW", "APPROVED", "ENROLLED", "REJECTED"]
+const PIPELINE: AdmissionStatus[] = ["NEW", "UNDER_REVIEW", "INTERVIEW", "WAITING", "APPROVED", "ENROLLED", "REJECTED"]
 
 // Guardian relationship enum -> dictionary keys (students.father/mother/other).
 const RELATIONSHIP_KEYS: Record<string, "father" | "mother" | "other"> = {
@@ -87,13 +88,13 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
   const [statusFilter, setStatusFilter] = useState("ALL")
   // T2: free seats and the number waiting per grade, worked out by the server.
   const [gradeSeats, setGradeSeats] = useState<{ gradeLevelId: string; name: string; nameAr: string; capacity: number; enrolled: number; approvedWaiting: number; free: number; waiting: number }[]>([])
-  const [overCapacityConfirmed, setOverCapacityConfirmed] = useState(false)
-  const [overCapacityApp, setOverCapacityApp] = useState<{ id: string; status: string } | null>(null)
+  const [gradeFull, setGradeFull] = useState(false)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [meta, setMeta] = useState<{ total: number } | null>(null)
 
+  const { confirm, confirmDialog } = useConfirm()
   const [reviewApp, setReviewApp] = useState<ApplicationRow | null>(null)
   const [nextStatus, setNextStatus] = useState<string>("")
   const [reviewNotes, setReviewNotes] = useState("")
@@ -146,31 +147,30 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
 
   async function submitReview(e: React.FormEvent) {
     e.preventDefault()
-    if (!reviewApp || !nextStatus) return
+    if (nextStatus) await review(nextStatus, false)
+  }
+
+  async function review(status: string, overCapacity: boolean) {
+    if (!reviewApp) return
     setSaving(true)
     try {
       await apiRequest(`/api/v1/admissions/${reviewApp.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: nextStatus, reviewNotes, overCapacity: overCapacityConfirmed || undefined }),
+        body: JSON.stringify({ status, reviewNotes, ...(overCapacity ? { overCapacity: true } : {}) }),
       })
       toast.success(t.common.saved)
       setReviewApp(null)
-      setOverCapacityConfirmed(false)
       load()
     } catch (err) {
-      // T2: the grade has no free seat — the screen offers the waiting list;
-      // with classes:manage the seat can be filled over capacity after a
-      // deliberate confirmation.
+      // T2: the grade has no free seat: the waiting list, or over the
+      // capacity by somebody who manages classes, after the question.
       if (err instanceof ApiError && err.code === "GRADE_FULL") {
-        const details = (err.details ?? {}) as { canOverCapacity?: boolean }
-        if (details.canOverCapacity) {
-          setOverCapacityApp({ id: reviewApp.id, status: nextStatus })
-          setSaving(false)
-          return
+        if ((err.details as { canOverCapacity?: boolean } | undefined)?.canOverCapacity) {
+          setGradeFull(true)
+        } else {
+          toast.error(`${a.gradeFull} — ${a.moveToWaiting}`)
+          setNextStatus("WAITING")
         }
-        toast.error(`${a.gradeFull} — ${a.moveToWaiting}`)
-        setNextStatus("WAITING")
-        setSaving(false)
         return
       }
       toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
@@ -181,10 +181,14 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
 
   async function submitEnroll(e: React.FormEvent) {
     e.preventDefault()
+    await enroll(false)
+  }
+
+  async function enroll(overCapacity: boolean) {
     if (!enrollApp) return
     setSaving(true)
     try {
-      const body: Record<string, unknown> = { classRoomId: enrollClass }
+      const body: Record<string, unknown> = { classRoomId: enrollClass, ...(overCapacity ? { overCapacity: true } : {}) }
       if (guardianChoice === "new") {
         body.guardianChoice = "new"
         body.guardianRelationship = relationship
@@ -203,6 +207,13 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
         // Same-phone guardians appeared while the dialog was open: show them.
         toast.error(a.guardianMatchRequired)
         openEnroll(enrollApp)
+      } else if (err instanceof ApiError && err.code === "CLASS_FULL") {
+        // The class is full: another class, or over the capacity by somebody
+        // who manages classes, after this question.
+        const d = (err.details ?? {}) as { capacity?: number; taken?: number; canOverCapacity?: boolean }
+        const numbers = `${a.capacityTaken}: ${d.capacity ?? "?"} / ${d.taken ?? "?"}`
+        if (d.canOverCapacity) confirm({ title: a.classFull, description: numbers, confirmLabel: a.fillOverCapacity, onConfirm: () => enroll(true) })
+        else toast.error(`${a.classFull}. ${numbers}`)
       } else {
         toast.error(err instanceof Error ? err.message : t.common.errorGeneric)
       }
@@ -257,7 +268,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
         {PIPELINE.map((s) => (
           <StatCard
             key={s}
@@ -275,7 +286,7 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
               the server — nothing moves by itself. */}
           {gradeSeats.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2 text-xs">
-              {gradeSeats.map((g) => (
+              {gradeSeats.filter((g) => g.capacity > 0 || g.waiting > 0).map((g) => (
                 <span key={g.gradeLevelId} className="rounded-md border bg-muted/30 px-2 py-1">
                   {locale === "ar" ? g.nameAr : g.name}: {a.freeSeats} {g.free} · {a.waiting}: {g.waiting}
                 </span>
@@ -613,22 +624,25 @@ export function AdmissionsClient({ classes, canManage }: { classes: ClassOption[
       {/* T2: the grade has no free seat — a deliberate choice: put the
           application on the waiting list, or (classes:manage) fill over
           capacity. */}
-      <Dialog open={!!overCapacityApp} onOpenChange={(o) => !o && setOverCapacityApp(null)}>
+      <Dialog open={gradeFull} onOpenChange={setGradeFull}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{a.gradeFull}</DialogTitle>
           </DialogHeader>
           <p className="text-muted-foreground text-sm">{a.overCapacityQuestion}</p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { const app = overCapacityApp; setOverCapacityApp(null); if (app) { void apiRequest(`/api/v1/admissions/${app.id}`, { method: "PATCH", body: JSON.stringify({ status: "WAITING" }) }).then(() => { toast.success(t.common.saved); load() }) } }}>
-              {a.putOnWaiting}
-            </Button>
-            <Button onClick={async () => { const app = overCapacityApp; setOverCapacityApp(null); if (app) { setOverCapacityConfirmed(true); await apiRequest(`/api/v1/admissions/${app.id}`, { method: "PATCH", body: JSON.stringify({ status: app.status, overCapacity: true }) }).then(() => { toast.success(t.common.saved); setOverCapacityConfirmed(false); load() }) } }}>
+            {reviewApp?.status !== "WAITING" && (
+              <Button variant="outline" disabled={saving} onClick={() => { setGradeFull(false); void review("WAITING", false) }}>
+                {a.putOnWaiting}
+              </Button>
+            )}
+            <Button disabled={saving} onClick={() => { setGradeFull(false); void review("APPROVED", true) }}>
               {a.fillAnyway}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {confirmDialog}
     </div>
   )
 }

@@ -1,13 +1,14 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { nameColumnsOf } from "@/lib/name-search"
+import { nameColumnsOf, searchNameOnly } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { nextReference } from "@/lib/seq"
 import { nextStudentNo } from "@/lib/next-number"
 import { findGuardianMatches, type GuardianMatch } from "@/lib/admissions-guardian"
-import { putChildInClass } from "@/lib/class-seats"
+import { putChildInClass, type SeatCheckResult } from "@/lib/class-seats"
+import { mayOverfill, overCapacityMeta, seatAnswer } from "@/lib/seat-answer"
 
 const enrollSchema = z.object({
   classRoomId: z.string().optional().or(z.literal("")),
@@ -21,6 +22,9 @@ const enrollSchema = z.object({
   // did neither, the API answers 409 with the matches and enrols nobody.
   guardianId: z.string().optional(),
   guardianChoice: z.enum(["new"]).optional(),
+  // T2: somebody with classes:manage may enrol into a full class, after the
+  // screen asked.
+  overCapacity: z.boolean().optional(),
 })
 
 /** Thrown inside the transaction when another request enrolled first (fix task 6). */
@@ -67,6 +71,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
 
     let outcome
+    let seat: SeatCheckResult | null = null
     try {
       outcome = await nextReference(async () => {
         // Fix task 6 + R1: everything happens in ONE transaction, and the
@@ -146,7 +151,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
                       isEmergency: true,
                       guardian: {
                         create: {
-                          fullName: application.parentName,
+                          ...searchNameOnly({ fullName: application.parentName }),
                           relationship: body.guardianRelationship,
                           phone: application.parentPhone,
                           email: application.parentEmail,
@@ -162,7 +167,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           // exist, be active, belong to the year and have a free seat; the
           // whole enrolment rolls back when it does not.
           if (classRoomId) {
-            await putChildInClass(tx, { studentId: created.id, classRoomId, academicYearId: activeYear.id })
+            seat = await putChildInClass(tx, { studentId: created.id, classRoomId, academicYearId: activeYear.id, overCapacity: mayOverfill(g.session.roles, body.overCapacity) })
           }
 
           // Link the claimed row to the student we created. Only the claim
@@ -197,6 +202,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           { matches: e.matches }
         )
       }
+      const answer = seatAnswer(e, g.session.roles)
+      if (answer) return answer
       throw e
     }
 
@@ -215,6 +222,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         // application; guardianReused = one of them was linked on purpose.
         guardianMatched,
         guardianReused,
+        ...overCapacityMeta(seat),
       },
       ip: getClientIp(req),
     })

@@ -97,28 +97,63 @@ export interface StudentForm {
 }
 
 /**
- * T1: the exact body the student form sends — one function for the screen
- * and the tests. With any Arabic part filled, the parts ride along and the
- * server builds fullNameAr from them.
+ * The exact body the student form sends, for the screen and the tests. Every
+ * field of the form is sent, also an empty one: emptying the address or
+ * taking a child out of the class is a change too. Health details are sent
+ * only for a NEW student; later they belong to the health card. With Arabic
+ * parts the server builds the full Arabic name from them; without parts the
+ * full Arabic name counts as typed.
  */
-export function buildStudentBody(form: StudentForm) {
+export function buildStudentBody(form: StudentForm, editing = false) {
   return {
     fullName: form.fullName,
     fullNameAr: form.fullNameAr,
-    firstNameAr: form.firstNameAr || undefined,
-    fatherNameAr: form.fatherNameAr || undefined,
-    grandfatherNameAr: form.grandfatherNameAr || undefined,
-    familyNameAr: form.familyNameAr || undefined,
+    firstNameAr: form.firstNameAr,
+    fatherNameAr: form.fatherNameAr,
+    grandfatherNameAr: form.grandfatherNameAr,
+    familyNameAr: form.familyNameAr,
     gender: form.gender,
     dateOfBirth: form.dateOfBirth,
-    nationality: form.nationality || undefined,
-    address: form.address || undefined,
+    nationality: form.nationality,
+    address: form.address,
     status: form.status,
-    classRoomId: form.classRoomId || undefined,
-    guardianName: form.guardianName || undefined,
-    guardianPhone: form.guardianPhone || undefined,
+    classRoomId: form.classRoomId,
+    ...(editing
+      ? {}
+      : {
+          bloodType: form.bloodType ?? "",
+          medicalNotes: form.medicalNotes ?? "",
+          guardianName: form.guardianName ?? "",
+          guardianPhone: form.guardianPhone ?? "",
+        }),
   }
 }
+
+/** The form for a child who is there: the saved parts as they are. A split of
+ *  the full name is only proposed, by a button, and never filled in. */
+export function studentFormOf(s: Record<string, string | null>): typeof emptyForm {
+  return {
+    fullName: s.fullName ?? "",
+    fullNameAr: s.fullNameAr ?? "",
+    firstNameAr: s.firstNameAr ?? "",
+    fatherNameAr: s.fatherNameAr ?? "",
+    grandfatherNameAr: s.grandfatherNameAr ?? "",
+    familyNameAr: s.familyNameAr ?? "",
+    gender: s.gender ?? "MALE",
+    dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
+    nationality: s.nationality ?? "",
+    address: s.address ?? "",
+    // S3: blood type and medical notes live on the student page's health card.
+    bloodType: "",
+    medicalNotes: "",
+    status: s.status ?? "ACTIVE",
+    classRoomId: s.currentClassRoomId ?? "",
+    guardianName: "",
+    guardianPhone: "",
+  }
+}
+
+const PARTS = ["firstNameAr", "fatherNameAr", "grandfatherNameAr", "familyNameAr"] as const
 
 export function StudentsClient({ classes, can, classesManage = false }: { classes: ClassOption[]; can: { create: boolean; update: boolean; delete: boolean }; /** T2: classes:manage — may fill a full class over capacity. */ classesManage?: boolean }) {
   const t = useT()
@@ -136,6 +171,8 @@ export function StudentsClient({ classes, can, classesManage = false }: { classe
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
+  const hasParts = PARTS.some((k) => form[k].trim() !== "")
+  const proposal = proposeNameParts(form.fullNameAr)
 
   const load = useCallback(
     async (page = 1) => {
@@ -172,31 +209,7 @@ export function StudentsClient({ classes, can, classesManage = false }: { classe
     try {
       const s = await apiRequest<Record<string, string | null>>(`/api/v1/students/${id}`)
       setEditingId(id)
-      // T1: a cautious split proposal for the Arabic name (never cutting a
-      // compound like عبد or أبو in the wrong place) — staff confirm or
-      // correct it below.
-      const proposal = proposeNameParts(s.fullNameAr)
-      setForm({
-        fullName: s.fullName ?? "",
-        fullNameAr: s.fullNameAr ?? "",
-        firstNameAr: proposal?.firstNameAr ?? "",
-        fatherNameAr: proposal?.fatherNameAr ?? "",
-        grandfatherNameAr: proposal?.grandfatherNameAr ?? "",
-        familyNameAr: proposal?.familyNameAr ?? "",
-        gender: (s.gender as string) ?? "MALE",
-        dateOfBirth: s.dateOfBirth ? String(s.dateOfBirth).slice(0, 10) : "",
-        nationality: s.nationality ?? "",
-        address: s.address ?? "",
-        // S3: bloodType/medicalNotes are not editable here — they live on the
-        // student page's health card (health:manage). The PUT no longer sends
-        // them, so editing a student can never empty the health card.
-        bloodType: "",
-        medicalNotes: "",
-        status: (s.status as string) ?? "ACTIVE",
-        classRoomId: s.currentClassRoomId ?? "",
-        guardianName: "",
-        guardianPhone: "",
-      })
+      setForm(studentFormOf(s))
       setDialogOpen(true)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t.common.errorGeneric)
@@ -210,7 +223,7 @@ export function StudentsClient({ classes, can, classesManage = false }: { classe
       if (editingId) {
         await apiRequest(`/api/v1/students/${editingId}`, {
           method: "PUT",
-          body: JSON.stringify(buildStudentBody(form)),
+          body: JSON.stringify(buildStudentBody(form, true)),
         })
       } else {
         await apiRequest("/api/v1/students", { method: "POST", body: JSON.stringify(buildStudentBody(form)) })
@@ -231,7 +244,7 @@ export function StudentsClient({ classes, can, classesManage = false }: { classe
           onConfirm: async () => {
             setSaving(true)
             try {
-              const body = buildStudentBody(form) as Record<string, unknown>
+              const body = buildStudentBody(form, !!editingId) as Record<string, unknown>
               body.overCapacity = true
               if (editingId) {
                 await apiRequest(`/api/v1/students/${editingId}`, { method: "PUT", body: JSON.stringify(body) })
@@ -406,15 +419,28 @@ export function StudentsClient({ classes, can, classesManage = false }: { classe
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="fullNameAr">{t.students.fullNameAr}</Label>
-              <Input id="fullNameAr" dir="rtl" value={form.fullNameAr} onChange={(e) => setForm({ ...form, fullNameAr: e.target.value })} />
+              <Input
+                id="fullNameAr"
+                dir="rtl"
+                // With parts, the full name is built from them.
+                value={hasParts ? PARTS.map((k) => form[k].trim()).filter(Boolean).join(" ") : form.fullNameAr}
+                disabled={hasParts}
+                onChange={(e) => setForm({ ...form, fullNameAr: e.target.value })}
+              />
+              {hasParts ? (
+                <p className="text-muted-foreground text-xs">{t.students.nameFromParts}</p>
+              ) : proposal ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => setForm({ ...form, ...proposal })}>
+                  {t.students.proposeParts}
+                </Button>
+              ) : null}
             </div>
-            {/* T1: the Arabic name in parts — filling them builds the full
-                Arabic name on the server. The proposal from the edit opener
-                can be confirmed or corrected here. */}
-            {(["firstNameAr", "fatherNameAr", "grandfatherNameAr", "familyNameAr"] as const).map((k) => (
+            {/* T1: the Arabic name in parts. With any part, the first and the
+                family name are needed. */}
+            {PARTS.map((k) => (
               <div key={k} className="space-y-1.5">
                 <Label htmlFor={k}>{t.students[k]}</Label>
-                <Input id={k} dir="rtl" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+                <Input id={k} dir="rtl" maxLength={60} required={hasParts && (k === "firstNameAr" || k === "familyNameAr")} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
               </div>
             ))}
             <div className="space-y-1.5">

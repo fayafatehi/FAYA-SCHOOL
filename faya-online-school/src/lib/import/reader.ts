@@ -13,6 +13,11 @@ export class ImportTooBigError extends Error {
   }
 }
 
+/** An Excel workbook or another file that is no text (a zip, an old .xls, a PDF). */
+export class NotATextFileError extends Error {}
+
+const BINARY_STARTS = [[0x50, 0x4b, 0x03, 0x04], [0xd0, 0xcf, 0x11, 0xe0], [0x25, 0x50, 0x44, 0x46]]
+
 function decodeBytes(bytes: Uint8Array): string {
   // UTF-8 BOM.
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
@@ -104,6 +109,7 @@ export function readImportBytes(bytes: Uint8Array, maxRows = IMPORT_MAX_ROWS): P
   if (bytes.byteLength > IMPORT_MAX_BYTES) {
     throw new ImportTooBigError("bytes", IMPORT_MAX_BYTES)
   }
+  if (BINARY_STARTS.some((start) => start.every((b, i) => bytes[i] === b))) throw new NotATextFileError()
   const text = decodeBytes(bytes)
   const delimiter = detectDelimiter(text)
   const rows = parseDelimited(text, delimiter)

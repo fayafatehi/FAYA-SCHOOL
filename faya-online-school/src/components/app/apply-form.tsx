@@ -66,6 +66,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
   const { locale } = useLocale()
 
   const [form, setForm] = useState(EMPTY)
+  const hasParts = [form.firstNameAr, form.fatherNameAr, form.grandfatherNameAr, form.familyNameAr].some((p) => p.trim() !== "")
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ applicationNo: string } | null>(null)
 
@@ -180,7 +181,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
                 are filled the server builds the full Arabic name from them. */}
             <div className="space-y-1.5">
               <Label htmlFor="firstNameAr">{t.students.firstNameAr}</Label>
-              <Input id="firstNameAr" dir="rtl" maxLength={60} value={form.firstNameAr} onChange={(e) => set("firstNameAr", e.target.value)} />
+              <Input id="firstNameAr" dir="rtl" required={hasParts} maxLength={60} value={form.firstNameAr} onChange={(e) => set("firstNameAr", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="fatherNameAr">{t.students.fatherNameAr}</Label>
@@ -192,7 +193,7 @@ export function ApplyForm({ gradeLevels }: { gradeLevels: GradeLevelOption[] }) 
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="familyNameAr">{t.students.familyNameAr}</Label>
-              <Input id="familyNameAr" dir="rtl" maxLength={60} value={form.familyNameAr} onChange={(e) => set("familyNameAr", e.target.value)} />
+              <Input id="familyNameAr" dir="rtl" required={hasParts} maxLength={60} value={form.familyNameAr} onChange={(e) => set("familyNameAr", e.target.value)} />
             </div>
             <div className="space-y-1.5">
               <Label>{a.gender} *</Label>

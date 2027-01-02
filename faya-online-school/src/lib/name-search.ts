@@ -137,6 +137,19 @@ export function searchNameFilter(query: string | null | undefined) {
 }
 
 /**
+ * A search in a column that holds a number, a code or a phone: as typed, with
+ * Arabic digits as 0-9, and in capitals, because PostgreSQL tells "faya-stu"
+ * and "FAYA-STU" apart.
+ */
+export function numberTerms(query: string | null | undefined): { contains: string }[] {
+  const typed = String(query ?? "").trim()
+  const digits = typed.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 0x0f))
+  return [...new Set([typed, digits, digits.toUpperCase()])].filter(Boolean).map((contains) => ({ contains }))
+}
+
+const COMPOUNDS = new Set(["عبد", "أبو", "أبي", "أبا", "بن", "ابن", "بنت", "ابنة", "آل", "ال", "أم", "ذو", "الدين", "الله"].map(foldName))
+
+/**
  * A cautious PROPOSAL for splitting a full Arabic name into parts, for the
  * edit form. Names with عبد, أبو, بن or آل must not be cut in the wrong
  * place — when in doubt, propose nothing (null). No script fills the parts:
@@ -147,15 +160,9 @@ export function proposeNameParts(fullNameAr: string | null | undefined): { first
   if (!s) return null
   const words = s.split(" ")
   if (words.length < 2 || words.length > 4) return null
-  // Compounds that belong to one word: عبد الله, أبو يوسف, بن حميد, آل سالم —
-  // when one starts a word and there is no clear second word, propose nothing.
-  const compounds = ["عبد", "أبو", "ابو", "بن", "آل"]
-  for (let i = 0; i < words.length - 1; i++) {
-    if (compounds.includes(words[i]) && i === 0) {
-      // A compound at the very start (عبد الله …): the split point is unclear.
-      return null
-    }
-  }
+  // Words that belong to the next one: عبد الله, أبو يوسف, بن حميد, آل سالم.
+  // With one of them ANYWHERE in the name the split is unclear.
+  if (words.some((w) => COMPOUNDS.has(foldName(w)))) return null
   const [first, ...rest] = words
   const family = rest[rest.length - 1]
   const middle = rest.slice(0, -1)

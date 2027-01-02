@@ -1,7 +1,10 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
+import { putChildInClass } from "@/lib/class-seats"
+import { mayOverfill, seatAnswer } from "@/lib/seat-answer"
+import { nextReference } from "@/lib/seq"
+import { staffHasPermission } from "@/lib/student-access"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { applyReviews, evaluatePromotions, planRetention, type PromotionStudentInput } from "@/lib/promotion"
@@ -64,7 +67,7 @@ export async function POST(req: Request) {
     // All target-year classes (for grade-retention placement of held-back students).
     const allTargetClasses = await db.classRoom.findMany({
       where: { academicYearId: targetYear.id },
-      select: { id: true, gradeLevelId: true },
+      select: { id: true, gradeLevelId: true, capacity: true },
     })
 
     // Students enrolled in the source classes for the source year.
@@ -117,8 +120,10 @@ export async function POST(req: Request) {
     // overCapacity is not allowed, nothing is promoted.
     const seatPlan: { toClassId: string; capacity: number; taken: number; coming: number; free: number }[] = []
     let overFull: { classRoomId: string; capacity: number; taken: number; coming: number } | null = null
-    for (const cls of targetClasses) {
+    // The classes of the mapping, and those where a held-back child repeats.
+    for (const cls of allTargetClasses) {
       const comingHere = [...promoted, ...heldBack].filter((d) => d.toClassId === cls.id).length
+      if (comingHere === 0 && !validToIds.has(cls.id)) continue
       const takenNow = await db.enrollment.count({ where: { classRoomId: cls.id, status: "ACTIVE" } })
       const plan = { toClassId: cls.id, capacity: cls.capacity, taken: takenNow, coming: comingHere, free: Math.max(0, cls.capacity - takenNow - comingHere) }
       seatPlan.push(plan)
@@ -127,61 +132,44 @@ export async function POST(req: Request) {
     if (body.dryRun) {
       return ok({ dryRun: true, decisions, counts: summarize(decisions), seatPlan })
     }
-    if (overFull && !body.overCapacity) {
+    const mayOver = mayOverfill(g.session.roles, body.overCapacity)
+    if (overFull && !mayOver) {
       return fail("CLASS_FULL", "A target class would be over its capacity — nothing was promoted", 409, {
         classRoomId: overFull.classRoomId,
         capacity: overFull.capacity,
         taken: overFull.taken,
         coming: overFull.coming,
+        canOverCapacity: staffHasPermission(g.session.roles, "classes:manage"),
       })
     }
-    let done = 0
-    let retained = 0
+    // Everybody moves in ONE transaction: when a seat was taken since the
+    // count, nobody is promoted. Promoted students go to the mapped class.
+    // Held-back students repeat the grade in the target year's class of the
+    // same grade; without such a class their decision carries the
+    // NO_RETENTION_CLASS reason and nothing is written for them.
+    const moves = [...promoted, ...heldBack].filter((d) => d.toClassId)
     try {
-    for (const d of promoted) {
-      await db.$transaction(
-        async (tx) => {
-          await tx.enrollment.updateMany({
-            where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
-            data: { status: "COMPLETED" },
-          })
-          // T2: the placement through the ONE function (the seat was counted
-          // in the plan above; overCapacity is checked again here).
-          await putChildInClass(tx, { studentId: d.studentId, classRoomId: d.toClassId!, academicYearId: targetYear.id, overCapacity: body.overCapacity })
-        },
-        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+      await nextReference(() =>
+        db.$transaction(
+          async (tx) => {
+            for (const d of moves) {
+              await tx.enrollment.updateMany({
+                where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
+                data: { status: "COMPLETED" },
+              })
+              await putChildInClass(tx, { studentId: d.studentId, classRoomId: d.toClassId!, academicYearId: targetYear.id, overCapacity: mayOver })
+            }
+          },
+          { isolationLevel: "Serializable", maxWait: 10_000, timeout: 120_000 },
+        ),
       )
-      done++
-    }
-
-    // Held-back students repeat the grade: close the source-year enrollment and
-    // enroll them in the target-year class of the same grade level. When no such
-    // class exists the enrollment is skipped and the decision carries the
-    // NO_RETENTION_CLASS reason.
-    for (const d of heldBack) {
-      const retentionClassId = d.toClassId
-      if (!retentionClassId) continue
-      await db.$transaction(
-        async (tx) => {
-          await tx.enrollment.updateMany({
-            where: { studentId: d.studentId, academicYearId: sourceYear.id, status: "ACTIVE" },
-            data: { status: "COMPLETED" },
-          })
-          await putChildInClass(tx, { studentId: d.studentId, classRoomId: retentionClassId, academicYearId: targetYear.id, overCapacity: body.overCapacity })
-        },
-        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
-      )
-      retained++
-    }
     } catch (err) {
-      if (err instanceof ClassFullError) {
-        return fail("CLASS_FULL", "A target class would be over its capacity — nothing else was promoted", 409, { capacity: err.info.capacity, taken: err.info.taken })
-      }
-      if (err instanceof ClassNotAvailableError) {
-        return fail("VALIDATION_ERROR", "A target class cannot take this enrolment", 422)
-      }
+      const answer = seatAnswer(err, g.session.roles)
+      if (answer) return answer
       throw err
     }
+    const done = promoted.filter((d) => d.toClassId).length
+    const retained = moves.length - done
 
     await logAudit({
       userId: g.session.sub,
@@ -192,6 +180,7 @@ export async function POST(req: Request) {
         targetYearId: targetYear.id,
         promoted: done,
         retained,
+        ...(overFull ? { overCapacity: seatPlan.filter((p) => p.taken + p.coming > p.capacity).map((p) => ({ classRoomId: p.toClassId, capacity: p.capacity, taken: p.taken + p.coming })) } : {}),
         heldBack: decisions.filter((d) => d.decision === "HELD_BACK").length,
         manualReview: decisions.filter((d) => d.decision === "MANUAL_REVIEW").length,
         decidedByStaff: decisions.filter((d) => d.reason === "STAFF_DECISION").map((d) => ({ studentId: d.studentId, decision: d.decision })),

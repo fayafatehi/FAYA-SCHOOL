@@ -1,4 +1,4 @@
 FAYA-Online-School sample document
-Type: PREV_REPORT
-Title: Previous school report / تقرير المدرسة السابقة
+Type: VACCINATION
+Title: Vaccination record / سجل التطعيمات
 Uploaded by seed script.

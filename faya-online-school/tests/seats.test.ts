@@ -67,7 +67,7 @@ describe("T2 — the seat rules", () => {
     })
     expect(res.status).toBe(409)
     expect(res.error?.code).toBe("CLASS_FULL")
-    expect((res.error?.details as { capacity?: number; taken?: number })).toEqual({ capacity: 1, taken: 1 })
+    expect((res.error?.details as { capacity?: number; taken?: number })).toMatchObject({ capacity: 1, taken: 1 })
   })
 
   it("an accountant without classes:manage cannot pass overCapacity; an admin can", async () => {

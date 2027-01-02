@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { searchNameOnly } from "@/lib/name-search"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { terminationProblem } from "@/lib/role-rules"
 
@@ -122,7 +123,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     const existing = await db.employee.findUnique({
       where: { id },
-      select: { status: true, userId: true, user: { select: { isActive: true, roles: { select: { role: { select: { key: true } } } } } } },
+      select: { fullName: true, fullNameAr: true, status: true, userId: true, user: { select: { isActive: true, roles: { select: { role: { select: { key: true } } } } } } },
     })
     if (!existing) return fail("NOT_FOUND", "Employee not found", 404)
 
@@ -141,6 +142,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       if (body[k] !== undefined) {
         data[k] = (k === "fullNameAr" || k === "gender" || k === "departmentId" || k === "qualification" || k === "specialization" || k === "phone" || k === "email") && body[k] === "" ? null : body[k]
       }
+    }
+    if (body.fullName !== undefined || body.fullNameAr !== undefined) {
+      Object.assign(data, searchNameOnly({ fullName: body.fullName ?? existing.fullName, fullNameAr: body.fullNameAr ?? existing.fullNameAr }))
     }
     if (body.hireDate) data.hireDate = new Date(body.hireDate)
 

@@ -29,7 +29,7 @@ import { GET as targetsGET } from "@/app/api/v1/messages/review/targets/route"
 import { foldName, searchWords, nameColumnsOf, requiredNameColumns, searchNameOnly, proposeNameParts, searchNameFilter } from "@/lib/name-search"
 import { numberTail } from "@/lib/next-number"
 import { buildStudentBody } from "@/components/app/students-client"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 
 jest.setTimeout(240_000)
 
@@ -254,26 +254,43 @@ describe("T1 — the folded search on every surface", () => {
 describe("T1 — every name write goes through the one function", () => {
   const MODELS = ["student", "guardian", "employee", "user", "admissionApplication"]
 
-  it("no route or the seed writes a name to the five models without nameColumnsOf", () => {
+  it("nothing in src or the seed writes a name to the five models without the one function", () => {
     const offenders: string[] = []
-    const scan = (file: string) => {
-      const text = readFileSync(file, "utf8")
-      for (const model of MODELS) {
-        // A creation or update of one of the five models that writes fullName
-        // or fullNameAr without the one function in the same file/arrow.
-        const writes = [...text.matchAll(new RegExp(`(?:${model})\\.(?:create|createMany|update|updateMany)\\s*\\(`, "g"))]
-        for (const w of writes) {
-          const window = text.slice(w.index!, w.index! + 1600)
-          const writesName = /fullName("|':)/.test(window) || /fullNameAr("|':)/.test(window)
-          const usesHelper = /nameColumnsOf|requiredNameColumns/.test(window)
-          if (writesName && !usesHelper) offenders.push(`${file}: ${model} at ${w.index}`)
-        }
+    const files: string[] = ["prisma/seed.ts"]
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) walk(`${dir}/${e.name}`)
+        else if (/\.tsx?$/.test(e.name)) files.push(`${dir}/${e.name}`)
       }
     }
-    // Routes: everything that talks about the five models.
-    const routes = ["src/app/api/v1/students/route.ts", "src/app/api/v1/students/[id]/route.ts", "src/app/api/v1/admissions/route.ts", "src/app/api/v1/admissions/[id]/enroll/route.ts", "src/app/api/v1/staff/route.ts", "src/app/api/v1/users/route.ts", "prisma/seed.ts"]
-    for (const f of routes) scan(f)
+    walk("src")
+    // What a writing call holds: everything between its brackets.
+    const callAt = (text: string, open: number) => {
+      let depth = 0
+      for (let i = open; i < text.length; i++) {
+        if (text[i] === "(") depth++
+        else if (text[i] === ")" && --depth === 0) return text.slice(open, i)
+      }
+      return text.slice(open)
+    }
+    let writers = 0
+    for (const file of files) {
+      const text = readFileSync(file, "utf8")
+      const helper = /nameColumnsOf|requiredNameColumns|searchNameOnly/
+      for (const w of text.matchAll(new RegExp(`\\b(?:${MODELS.join("|")})\\.(?:create|createMany|update|updateMany|upsert)\\(`, "g"))) {
+        const call = callAt(text, w.index! + w[0].length - 1)
+        writers++
+        // Names written in the call itself, or a data object that the file
+        // fills with names, or a guardian made inside a student.
+        const inside = /\bfullName(Ar)?\s*[:,]/.test(call.replace(/select:\s*\{[^}]*\}/g, ""))
+        const viaData = /\bdata\b\s*[,}]/.test(call) && /data\.fullName|"fullName"/.test(text)
+        if ((inside && !helper.test(call) && !/searchName: names\.searchName/.test(call)) || (viaData && !helper.test(text))) offenders.push(`${file}: ${w[0]}`)
+        const nested = /guardian:\s*\{\s*create:\s*\{([\s\S]*?)\}/.exec(call)
+        if (nested && /fullName:/.test(nested[1]) && !helper.test(nested[1])) offenders.push(`${file}: a guardian inside ${w[0]}`)
+      }
+    }
     expect(offenders).toEqual([])
+    expect(writers).toBeGreaterThan(20)
   })
 
   it("the folded filter answers the same for a folded query and a folded stored name", () => {

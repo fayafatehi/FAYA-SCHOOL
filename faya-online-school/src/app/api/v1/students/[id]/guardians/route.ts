@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { searchNameOnly } from "@/lib/name-search"
 import { logAudit, getClientIp } from "@/lib/audit"
 
 const addSchema = z.object({
@@ -102,8 +103,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
     const guardian = await db.guardian.create({
       data: {
-        fullName: body.fullName,
-        fullNameAr: body.fullNameAr || null,
+        ...searchNameOnly({ fullName: body.fullName, fullNameAr: body.fullNameAr || null }),
         relationship: body.relationship,
         phone: body.phone,
         email: body.email || null,

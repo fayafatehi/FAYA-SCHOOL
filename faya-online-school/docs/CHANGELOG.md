@@ -1,5 +1,23 @@
 # Changelog
 
+## Review of T1 to T5 (2027-01-02, branch `fix/t-review`)
+
+- New student form sends blood type and medical notes again. The edit form loads the saved
+  Arabic name parts, proposes a split only by a button, keeps a corrected full name, and can
+  empty a field or take a child out of a class.
+- Import: one way of writing for all five kinds (src/lib/import/core.ts). The trial runs again
+  inside the transaction, a refused import leaves no entry, faults stop it until staff choose
+  the good rows, and existing guardians and possible doubles are questions on the screen.
+- Staff import keeps every column and recognises who is there. Fees follow the school year
+  column. Relationship, both guardians and a repaired phone are kept and shown.
+- Taking back: every column is compared, guardians and fee types go too, 1,000 children take
+  about a second instead of failing after two minutes.
+- Seats: over capacity only with classes:manage, a full class at enrolment is an answer with
+  the numbers, two approvals cannot share a seat, a promotion moves everybody or nobody.
+- Screens: the waiting list can be filtered, all import texts in Arabic and English.
+- Every writer of a name goes through the one function; numbers start at 0001 and are found
+  with Arabic digits.
+
 ## [Unreleased] — Fix list
 
 - **STEP 4 — the whole story on an empty school found three live bugs (branch `feat/t5-undo`, 2027-01-02):**

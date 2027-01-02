@@ -22,14 +22,15 @@ export function numberTail(no: string, prefix: string): number | null {
 
 /**
  * Reads every existing number of one prefix and answers the next one, with
- * the old padding kept (or the plain number when it outgrows it).
+ * the old padding kept.
  */
 async function nextOf(client: Client, model: "student" | "employee" | "admissionApplication", column: "studentNo" | "employeeNo" | "applicationNo", prefix: string): Promise<string> {
   const rows = (await (client as unknown as Record<string, { findMany: (args: { select: Record<string, boolean> }) => Promise<Record<string, string | null>[]> }>)[model].findMany({
     select: { [column]: true },
   })) as Record<string, string | null>[]
   let highest = 0
-  let width = 0
+  // A new school starts at 0001, as before.
+  let width = 4
   for (const row of rows) {
     const value = row[column]
     if (!value) continue
@@ -39,8 +40,7 @@ async function nextOf(client: Client, model: "student" | "employee" | "admission
       width = Math.max(width, value.slice(prefix.length).length)
     }
   }
-  const next = highest + 1
-  return width > 0 ? `${prefix}${String(next).padStart(width, "0")}` : `${prefix}${next}`
+  return `${prefix}${String(highest + 1).padStart(width, "0")}`
 }
 
 /** The next student number, FAYA-STU-#### (highest existing + 1). */
@@ -56,4 +56,18 @@ export function nextEmployeeNo(client: Client): Promise<string> {
 /** The next application number, FAYA-ADM-#### (highest existing + 1). */
 export function nextApplicationNo(client: Client): Promise<string> {
   return nextOf(client, "admissionApplication", "applicationNo", "FAYA-ADM-")
+}
+
+/**
+ * The numbers for many new records at once (the import): the highest number
+ * is read once, and the school's own numbers in the same file are never given
+ * to somebody else.
+ */
+export async function numberSeries(client: Client, kind: "student" | "employee", own: (string | null)[]): Promise<() => string> {
+  const prefix = kind === "student" ? "FAYA-STU-" : "FAYA-EMP-"
+  const first = await (kind === "student" ? nextStudentNo(client) : nextEmployeeNo(client))
+  const width = first.length - prefix.length
+  const tails = own.map((no) => (no ? numberTail(no, prefix) : null)).filter((n): n is number => n !== null)
+  let next = Math.max(numberTail(first, prefix)!, ...tails.map((n) => n + 1))
+  return () => `${prefix}${String(next++).padStart(width, "0")}`
 }

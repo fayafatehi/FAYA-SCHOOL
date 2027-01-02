@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { searchNameFilter, searchNameOnly } from "@/lib/name-search"
+import { searchNameFilter, searchNameOnly, numberTerms } from "@/lib/name-search"
 import { nextEmployeeNo } from "@/lib/next-number"
 import { nextReference } from "@/lib/seq"
 import { guard, isGuardFailure, ok, handle, parseListParams, listMeta } from "@/lib/api"
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
         ? [
             { fullName: { contains: p.search } },
             { fullNameAr: { contains: p.search } },
-            { employeeNo: { contains: p.search } },
+            ...numberTerms(p.search).map((term) => ({ employeeNo: term })),
             { position: { contains: p.search } },
             ...(searchNameFilter(p.search) ? [searchNameFilter(p.search)!] : []),
           ]

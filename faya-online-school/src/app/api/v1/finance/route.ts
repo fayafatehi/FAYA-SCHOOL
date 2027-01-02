@@ -2,7 +2,7 @@ import { z } from "zod"
 import { Prisma } from "@prisma/client"
 
 import { db } from "@/lib/prisma"
-import { searchNameFilter } from "@/lib/name-search"
+import { numberTerms, searchNameFilter } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { emitWebhook } from "@/lib/webhooks"
@@ -99,9 +99,9 @@ export async function GET(req: Request) {
       studentId: studentId || studentIdFilter(access),
       OR: p.search
         ? [
-            { invoiceNo: { contains: p.search } },
+            ...numberTerms(p.search).map((term) => ({ invoiceNo: term })),
             { student: { fullName: { contains: p.search } } },
-            { student: { studentNo: { contains: p.search } } },
+            ...numberTerms(p.search).map((term) => ({ student: { studentNo: term } })),
             // T1: the folded name search (students route).
             ...(searchNameFilter(p.search) ? [{ student: searchNameFilter(p.search)! }] : []),
           ]

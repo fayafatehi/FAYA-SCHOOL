@@ -1,7 +1,8 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { putChildInClass, ClassFullError, ClassNotAvailableError } from "@/lib/class-seats"
+import { putChildInClass, type SeatCheckResult } from "@/lib/class-seats"
+import { mayOverfill, overCapacityMeta, seatAnswer } from "@/lib/seat-answer"
 import { nextReference } from "@/lib/seq"
 import { nameColumnsOf } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
@@ -65,6 +66,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       studentNo: student.studentNo,
       fullName: student.fullName,
       fullNameAr: student.fullNameAr,
+      firstNameAr: student.firstNameAr,
+      fatherNameAr: student.fatherNameAr,
+      grandfatherNameAr: student.grandfatherNameAr,
+      familyNameAr: student.familyNameAr,
       photoUrl: student.photoUrl,
       status: student.status,
       enrolledAt: student.enrolledAt,
@@ -147,14 +152,19 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     // T1: when any name field is sent, ALL the name columns are rebuilt
     // through the one function — searchName can never fall behind.
     if (body.firstNameAr !== undefined || body.fatherNameAr !== undefined || body.grandfatherNameAr !== undefined || body.familyNameAr !== undefined || body.fullNameAr !== undefined || body.fullName !== undefined) {
+      // A corrected full Arabic name without parts replaces the saved parts:
+      // otherwise the old parts would win, and the correction would be lost.
+      const partsSent = [body.firstNameAr, body.fatherNameAr, body.grandfatherNameAr, body.familyNameAr].some((p) => p !== undefined)
+      const dropParts = !partsSent && body.fullNameAr !== undefined && (body.fullNameAr || null) !== existing.fullNameAr
+      const saved = dropParts ? { firstNameAr: null, fatherNameAr: null, grandfatherNameAr: null, familyNameAr: null } : existing
       try {
         const names = nameColumnsOf({
           fullName: body.fullName ?? existing.fullName,
           fullNameAr: body.fullNameAr !== undefined ? body.fullNameAr || null : existing.fullNameAr,
-          firstNameAr: body.firstNameAr !== undefined ? body.firstNameAr || null : existing.firstNameAr,
-          fatherNameAr: body.fatherNameAr !== undefined ? body.fatherNameAr || null : existing.fatherNameAr,
-          grandfatherNameAr: body.grandfatherNameAr !== undefined ? body.grandfatherNameAr || null : existing.grandfatherNameAr,
-          familyNameAr: body.familyNameAr !== undefined ? body.familyNameAr || null : existing.familyNameAr,
+          firstNameAr: body.firstNameAr !== undefined ? body.firstNameAr || null : saved.firstNameAr,
+          fatherNameAr: body.fatherNameAr !== undefined ? body.fatherNameAr || null : saved.fatherNameAr,
+          grandfatherNameAr: body.grandfatherNameAr !== undefined ? body.grandfatherNameAr || null : saved.grandfatherNameAr,
+          familyNameAr: body.familyNameAr !== undefined ? body.familyNameAr || null : saved.familyNameAr,
         })
         data.fullName = names.fullName
         data.fullNameAr = names.fullNameAr
@@ -180,6 +190,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     // every other writer — inside one Serializable transaction with the
     // student update, so the seat and the row move together.
     let student
+    let seat: SeatCheckResult | null = null
     try {
       student = await nextReference(async () => {
         return db.$transaction(
@@ -188,7 +199,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
               if (body.classRoomId) {
                 const activeYear = await tx.academicYear.findFirst({ where: { isActive: true }, select: { id: true } })
                 if (!activeYear) throw new Error("NO_ACTIVE_YEAR")
-                await putChildInClass(tx, { studentId: id, classRoomId: body.classRoomId, academicYearId: activeYear.id, overCapacity: body.overCapacity })
+                seat = await putChildInClass(tx, { studentId: id, classRoomId: body.classRoomId, academicYearId: activeYear.id, overCapacity: mayOverfill(g.session.roles, body.overCapacity) })
               } else {
                 await tx.student.update({ where: { id }, data: { currentClassRoomId: null } })
                 await tx.enrollment.updateMany({ where: { studentId: id, status: "ACTIVE" }, data: { status: "WITHDRAWN" } })
@@ -200,15 +211,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         )
       })
     } catch (err) {
-      if (err instanceof ClassFullError) {
-        return fail("CLASS_FULL", "The class is full", 409, { capacity: err.info.capacity, taken: err.info.taken })
-      }
-      if (err instanceof ClassNotAvailableError) {
-        return fail("VALIDATION_ERROR", err.reason === "OTHER_YEAR" ? "The class belongs to another school year" : err.reason === "INACTIVE" ? "The class is not active" : "Class not found", 422)
-      }
-      if (err instanceof Error && err.message === "NO_ACTIVE_YEAR") {
-        return fail("VALIDATION_ERROR", "No active school year — make one under Academic years first", 422)
-      }
+      const answer = seatAnswer(err, g.session.roles)
+      if (answer) return answer
       throw err
     }
 
@@ -217,7 +221,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       action: "UPDATE",
       entity: "Student",
       entityId: id,
-      meta: { fields: Object.keys(data) },
+      meta: { ...overCapacityMeta(seat), fields: [...Object.keys(data), ...(body.classRoomId !== undefined ? ["classRoomId"] : [])] },
       ip: getClientIp(req),
     })
 

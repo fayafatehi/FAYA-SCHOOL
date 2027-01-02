@@ -1,4 +1,4 @@
 FAYA-Online-School sample document
-Type: ID_CARD
-Title: Family ID card / بطاقة العائلة
+Type: PHOTO
+Title: Personal photo / صورة شخصية
 Uploaded by seed script.

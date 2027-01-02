@@ -4,6 +4,8 @@ import { db } from "@/lib/prisma"
 import { freeSeatsOfGrade } from "@/lib/class-seats"
 import { staffHasPermission } from "@/lib/student-access"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { mayOverfill } from "@/lib/seat-answer"
+import { nextReference, RolledBack, undoable } from "@/lib/seq"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { transitionError, isAdmissionStatus } from "@/lib/admissions-state"
 
@@ -22,58 +24,62 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const { id } = await ctx.params
     const body = patchSchema.parse(await req.json())
 
-    const application = await db.admissionApplication.findUnique({ where: { id } })
-    if (!application) return fail("NOT_FOUND", "Application not found", 404)
-
-    const err = transitionError(application.status, body.status)
-    if (err) return fail("INVALID_TRANSITION", err, 409)
     if (!isAdmissionStatus(body.status)) return fail("VALIDATION_ERROR", "Unknown status", 422)
+    const to = body.status
 
-    // T2: APPROVED takes a seat of the grade — when the grade has none, the
-    // screen offers the waiting list. The seat math is read again from the
-    // database; the browser's word is never used. overCapacity (classes:manage)
-    // may fill the last seat anyway.
-    let waitingSince: Date | null = application.waitingSince
-    if (body.status === "WAITING") waitingSince = application.waitingSince ?? new Date()
-    if (body.status !== "WAITING") waitingSince = null
+    // T2: an approval takes a seat of the grade. Counting the seats and
+    // approving happen in ONE Serializable transaction, so two people can
+    // never both approve the last one. When the grade has no free seat, the
+    // screen offers the waiting list; classes:manage may go over the capacity.
+    const canOver = staffHasPermission(g.session.roles, "classes:manage")
+    const outcome = await undoable(() =>
+      nextReference(() =>
+        db.$transaction(
+          async (tx) => {
+            const application = await tx.admissionApplication.findUnique({ where: { id } })
+            if (!application) return { refusal: fail("NOT_FOUND", "Application not found", 404) }
+            const err = transitionError(application.status, to)
+            if (err) return { refusal: fail("INVALID_TRANSITION", err, 409) }
 
-    if (body.status === "APPROVED" && application.targetGradeLevelId) {
-      const seats = await freeSeatsOfGrade(db, application.targetGradeLevelId)
-      if (seats.free <= 0) {
-        const canOver = staffHasPermission(g.session.roles, "classes:manage")
-        if (!canOver || !body.overCapacity) {
-          return fail("GRADE_FULL", "The grade has no free seat", 409, {
-            capacity: seats.capacity,
-            enrolled: seats.enrolled,
-            approvedWaiting: seats.approvedWaiting,
-            free: seats.free,
-            canOverCapacity: canOver,
-          })
-        }
-      }
-    }
-
-    const updated = await db.admissionApplication.update({
-      where: { id },
-      data: {
-        status: body.status,
-        reviewNotes: body.reviewNotes || application.reviewNotes,
-        reviewedById: g.session.sub,
-        reviewedAt: new Date(),
-        decidedAt: ["APPROVED", "REJECTED"].includes(body.status) ? new Date() : application.decidedAt,
-        waitingSince,
-      },
-    })
+            let over: { capacity: number; taken: number } | null = null
+            if (to === "APPROVED" && application.targetGradeLevelId) {
+              const seats = await freeSeatsOfGrade(tx, application.targetGradeLevelId)
+              if (seats.free <= 0) {
+                if (!mayOverfill(g.session.roles, body.overCapacity)) {
+                  return { refusal: fail("GRADE_FULL", "The grade has no free seat", 409, { ...seats, canOverCapacity: canOver }) }
+                }
+                over = { capacity: seats.capacity, taken: seats.enrolled + seats.approvedWaiting + 1 }
+              }
+            }
+            const changed = await tx.admissionApplication.updateMany({
+              where: { id, status: application.status },
+              data: {
+                status: to,
+                reviewNotes: body.reviewNotes || application.reviewNotes,
+                reviewedById: g.session.sub,
+                reviewedAt: new Date(),
+                decidedAt: ["APPROVED", "REJECTED"].includes(to) ? new Date() : application.decidedAt,
+                waitingSince: to === "WAITING" ? (application.waitingSince ?? new Date()) : null,
+              },
+            })
+            if (changed.count !== 1) throw new RolledBack({ refusal: fail("CONFLICT", "Somebody else changed this application just now", 409) })
+            return { from: application.status, over }
+          },
+          { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 },
+        ),
+      ),
+    )
+    if (outcome.refusal) return outcome.refusal
 
     await logAudit({
       userId: g.session.sub,
       action: "UPDATE",
       entity: "AdmissionApplication",
       entityId: id,
-      meta: { from: application.status, to: body.status },
+      meta: { from: outcome.from, to, ...(outcome.over ? { overCapacity: outcome.over } : {}) },
       ip: getClientIp(req),
     })
 
-    return ok({ id: updated.id, status: updated.status })
+    return ok({ id, status: to })
   })
 }

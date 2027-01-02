@@ -201,7 +201,7 @@ describe("T3 — the classes and fees import", () => {
     await db.classRoom.create({ data: { id: "c1", schoolId: "school", academicYearId: "year", gradeLevelId: "grade1", section: "B", capacity: 25, name: "Grade 1 - B", nameAr: "الصف 1 - B" } })
     const trial = await trialClasses(db, readImportText("Grade number,Section,Capacity\n1,B,30\n"), "year")
     expect(trial.counts.exists).toBe(1)
-    expect(trial.rows[0].differs).toEqual(["capacity 25 → 30"])
+    expect(trial.rows[0].differs.map((d) => d.message)).toEqual(["capacity 25 → 30"])
   })
 
   it("the fees import: a new code makes the fee type; a clashing amount is a fault with both amounts", async () => {

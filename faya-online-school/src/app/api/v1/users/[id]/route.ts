@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
+import { searchNameOnly } from "@/lib/name-search"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hashPassword } from "@/lib/auth/password"
 import { ROLE_PERMISSIONS } from "@/lib/rbac"
@@ -36,8 +37,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     }
 
     const data: Record<string, unknown> = {}
-    if (body.fullName) data.fullName = body.fullName
-    if (body.fullNameAr !== undefined) data.fullNameAr = body.fullNameAr || null
+    if (body.fullName || body.fullNameAr !== undefined) {
+      Object.assign(data, searchNameOnly({ fullName: body.fullName || user.fullName, fullNameAr: body.fullNameAr ?? user.fullNameAr }))
+    }
     if (body.locale) data.locale = body.locale
     if (body.isActive !== undefined) data.isActive = body.isActive
     if (body.password) data.passwordHash = await hashPassword(body.password)

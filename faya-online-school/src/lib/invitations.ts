@@ -2,6 +2,7 @@
 // guardian or an employee. Using it makes their login and links it to their
 // record. A guardian sees nothing until staff approve the link. Nothing is ever
 // sent from here.
+import { searchNameOnly } from "@/lib/name-search"
 import { createHash, randomBytes } from "node:crypto"
 import type { Prisma } from "@prisma/client"
 
@@ -132,7 +133,7 @@ export async function acceptInvitation(token: string, how: { email: string; pass
         throw new InvitationError("EMAIL_IN_USE", "This email already has a login. Sign in with it, or use another email", 409)
       }
       const user = await tx.user.create({
-        data: { email: how.email, passwordHash, fullName: person.fullName, fullNameAr: person.fullNameAr, locale: how.locale, roles: { create: { roleId: role.id } } },
+        data: { email: how.email, passwordHash, ...searchNameOnly({ fullName: person.fullName, fullNameAr: person.fullNameAr }), locale: how.locale, roles: { create: { roleId: role.id } } },
       })
       userId = user.id
     } else {

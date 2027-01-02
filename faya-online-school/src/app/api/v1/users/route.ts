@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { db } from "@/lib/prisma"
-import { searchNameFilter } from "@/lib/name-search"
+import { searchNameFilter, searchNameOnly } from "@/lib/name-search"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
 import { hashPassword } from "@/lib/auth/password"
@@ -93,8 +93,7 @@ export async function POST(req: Request) {
       data: {
         email: body.email,
         passwordHash: await hashPassword(body.password),
-        fullName: body.fullName,
-        fullNameAr: body.fullNameAr || null,
+        ...searchNameOnly({ fullName: body.fullName, fullNameAr: body.fullNameAr || null }),
         locale: body.locale,
         roles: { create: roleRecords.map((r) => ({ roleId: r.id })) },
       },

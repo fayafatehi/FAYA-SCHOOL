@@ -23,7 +23,7 @@ let yearId = ""
 let gradeId = ""
 let classId = ""
 let deptId = ""
-let adminId = ""
+
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64")
 
@@ -39,7 +39,7 @@ beforeAll(async () => {
   classId = room.id
   const dept = await db.department.create({ data: { schoolId, name: "Teaching", nameAr: "التدريس" } })
   deptId = dept.id
-  adminId = await signInAs("SCHOOL_ADMIN")
+  await signInAs("SCHOOL_ADMIN")
 })
 
 afterAll(async () => {
@@ -53,7 +53,7 @@ describe("T4 — staff import", () => {
     const trial = await call(importPOST, "/x", { method: "POST", params: { kind: "staff" }, body: { bytesBase64: b64(csv), mode: "trial" } })
     expect(trial.status).toBe(200)
     // The template row counts as a fault too (it is refused).
-    expect(trial.data.counts).toEqual({ new: 1, exists: 0, faults: 2 })
+    expect(trial.data.counts).toEqual({ new: 1, exists: 0, faults: 2, undecided: 0 })
     expect(trial.data.rows.find((r: { line: number }) => r.line === 4).faults[0].message).toMatch(/department/i)
     const commit = await call(importPOST, "/x", { method: "POST", params: { kind: "staff" }, body: { bytesBase64: b64(csv), mode: "commit", expected: { new: 1, exists: 0, faults: 2 }, onlyGood: true } })
     expect(commit.status).toBe(201)
@@ -76,9 +76,6 @@ describe("T4 — students import", () => {
     await db.studentGuardian.create({ data: { studentId: existing.id, guardianId: guardian.id, isPrimary: true, custody: "NONE" } })
     // The signInAs above switched the session to the STUDENT — back to staff.
     await signInAs("SCHOOL_ADMIN")
-    // The screen shows the existing guardian and the staff decision rides
-    // along with the commit: same person for this phone.
-    const guardianChoices = { guardian: { "07770000001": `same:${guardian.id}` } }
 
     // Two more siblings in the file, same guardian phone + name.
     const csv = [
@@ -88,8 +85,15 @@ describe("T4 — students import", () => {
     ].join("\n")
     const trial = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "trial" } })
     expect(trial.status).toBe(200)
-    expect(trial.data.counts.new).toBe(2)
-    const commit = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "commit", expected: trial.data.counts, choices: guardianChoices } })
+    // The screen shows the existing guardian: both rows wait for staff. One
+    // answer does for both, because phone and name are the same.
+    expect(trial.data.counts).toEqual({ new: 0, exists: 0, faults: 0, undecided: 2 })
+    const question = trial.data.rows[0].guardians[0]
+    expect(question.matches.map((m: { id: string }) => m.id)).toEqual([guardian.id])
+    const choices = { guardian: { [question.key]: `same:${guardian.id}` } }
+    const again = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "trial", choices } })
+    expect(again.data.counts.new).toBe(2)
+    const commit = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "commit", expected: again.data.counts, choices } })
     expect(commit.status).toBe(201)
     // One guardian person, three children.
     const same = await db.guardian.findFirstOrThrow({ where: { phone: { contains: "7770000001" } } })
@@ -121,14 +125,16 @@ describe("T4 — students import", () => {
     expect(await db.studentGuardian.count({ where: { guardianId: guardians[0].id } })).toBe(2)
   })
 
-  it("a maybe-same-child row waits for a decision; undecided = not imported", async () => {
-    // The same folded name and date of birth as the existing Nour → the
-    // trial marks it "exists" with the undecided note (not imported).
-    const csv = `Student number,Name,Gender,Date of birth,Class\n,Nour Hamdi,FEMALE,${new Date(DAY).toISOString().slice(0, 10)},Grade 5 - A\n`
-    const trial = await call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { bytesBase64: b64(csv), mode: "trial" } })
-    expect(trial.data.counts.new).toBe(0)
-    expect(trial.data.counts.exists).toBe(1)
-    expect(trial.data.rows[0].differs?.join(" ")).toMatch(/maybe the same child/)
+  it("the same name and birthday: already there without a number, a question with another number", async () => {
+    const day = new Date(DAY).toISOString().slice(0, 10)
+    const head = "Student number,Name,Gender,Date of birth,Class\n"
+    const run = (text: string, choices = {}) => call(importPOST, "/x", { method: "POST", params: { kind: "students" }, body: { text: head + text, mode: "trial", choices } })
+    expect((await run(`,Nour Hamdi,FEMALE,${day},\n`)).data.counts).toEqual({ new: 0, exists: 1, faults: 0, undecided: 0 })
+    const ask = await run(`OWN-77,Nour Hamdi,FEMALE,${day},\n`)
+    expect(ask.data.counts).toEqual({ new: 0, exists: 0, faults: 0, undecided: 1 })
+    expect(ask.data.rows[0].person.matches[0].number).toBe("FAYA-STU-9001")
+    expect((await run(`OWN-77,Nour Hamdi,FEMALE,${day},\n`, { row: { 2: "new" } })).data.counts.new).toBe(1)
+    expect((await run(`OWN-77,Nour Hamdi,FEMALE,${day},\n`, { row: { 2: "skip" } })).data.counts.exists).toBe(1)
   })
 
   it("the same student number with another name is a fault", async () => {
@@ -177,7 +183,6 @@ describe("T4 — blocked guardians", () => {
     // father's phone: refused.
     const csv1 = "Student number,Guardian name,Guardian arabic name,Relationship,Phone,Email\nFAYA-STU-9502,Any Name,,FATHER,07770000002,\n"
     const t1 = await call(importPOST, "/x", { method: "POST", params: { kind: "guardians" }, body: { bytesBase64: b64(csv1), mode: "trial" } })
-    console.log("T1STATUS:", t1.status, t1.text.slice(0, 200))
     expect(t1.status).toBe(200)
     expect(t1.data.counts.faults).toBe(1)
     expect(t1.data.rows[0].faults[0].message).toMatch(/blocked/i)
@@ -191,7 +196,6 @@ describe("T4 — blocked guardians", () => {
   it("the guardians kind adds a guardian to an existing child and never changes one who is there", async () => {
     const csv = "Student number,Guardian name,Guardian arabic name,Relationship,Phone,Email\nFAYA-STU-9502,Aunt Salma,العمة سلمى,MOTHER,07770000009,\n"
     const trial = await call(importPOST, "/x", { method: "POST", params: { kind: "guardians" }, body: { bytesBase64: b64(csv), mode: "trial" } })
-    console.log("GUARDROWS:", JSON.stringify(trial.data.rows.map((r: { line: number; status: string; faults: { message: string }[] }) => ({ line: r.line, status: r.status, faults: r.faults.map((f) => f.message) }))))
     expect(trial.data.counts.new).toBe(1)
     const commit = await call(importPOST, "/x", { method: "POST", params: { kind: "guardians" }, body: { bytesBase64: b64(csv), mode: "commit", expected: trial.data.counts } })
     expect(commit.status).toBe(201)
