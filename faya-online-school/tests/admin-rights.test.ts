@@ -72,7 +72,8 @@ it("nobody hands out a permission they lack", async () => {
   expect((await create(["IT_SUPPORT"])).status).toBe(201)
   await signInAs("SCHOOL_ADMIN")
   expect((await create(["ACCOUNTANT", "PARENT"])).status).toBe(201)
-  expect(canGrantRole(["SCHOOL_ADMIN"], "ACADEMIC_MANAGER")).toBe(false)
+  // U5: the grant table — SCHOOL_ADMIN now grants ACADEMIC_MANAGER.
+  expect(canGrantRole(["SCHOOL_ADMIN"], "ACADEMIC_MANAGER")).toBe(true)
   expect(canGrantRole(["SUPER_ADMIN"], "SUPER_ADMIN")).toBe(true)
 })
 

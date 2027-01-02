@@ -13,7 +13,8 @@ import en from "@/lib/i18n/dictionaries/en"
 
 describe("PORTAL_ADMIN_ROLES (F22)", () => {
   it("is the canonical four-role admin family", () => {
-    expect([...PORTAL_ADMIN_ROLES]).toEqual(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+    // U5: the vice principal and the exam officer join the admin family.
+    expect([...PORTAL_ADMIN_ROLES]).toEqual(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_MANAGER", "EXAM_OFFICER"])
   })
 
   it("admits exactly those roles", () => {

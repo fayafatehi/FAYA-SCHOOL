@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { PORTAL_ADMIN_ROLES } from "@/lib/portal"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
@@ -12,7 +13,7 @@ const patchSchema = z.object({
   parentNotified: z.boolean().optional(),
 })
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 /** PATCH /api/v1/discipline/[id] — teachers edit their own records; admins edit any. */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {

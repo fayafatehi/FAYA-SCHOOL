@@ -59,6 +59,8 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "timetable:manage", name: "Manage timetable", nameAr: "إدارة الجدول", category: "academics" },
   { key: "exams:read", name: "View exams", nameAr: "عرض الاختبارات", category: "academics" },
   { key: "exams:manage", name: "Manage exams", nameAr: "إدارة الاختبارات", category: "academics" },
+  { key: "questions:read", name: "View question bank", nameAr: "عرض بنك الأسئلة", category: "academics" },
+  { key: "questions:manage", name: "Manage question bank", nameAr: "إدارة بنك الأسئلة", category: "academics" },
   { key: "exams:grade", name: "Grade exams", nameAr: "رصد درجات الاختبارات", category: "academics" },
   { key: "grades:read", name: "View grades", nameAr: "عرض الدرجات", category: "academics" },
   { key: "grades:manage", name: "Manage grades", nameAr: "إدارة الدرجات", category: "academics" },
@@ -119,6 +121,9 @@ export const ROLES: { key: string; name: string; nameAr: string; description: st
   { key: "SUPER_ADMIN", name: "Super Administrator", nameAr: "مدير النظام", description: "Full platform control" },
   { key: "SCHOOL_ADMIN", name: "School Administrator", nameAr: "مدير المدرسة", description: "School configuration and operations" },
   { key: "PRINCIPAL", name: "Principal", nameAr: "مدير المدرسة التنفيذي", description: "Academic and administrative supervision" },
+  { key: "VICE_PRINCIPAL", name: "Vice Principal", nameAr: "وكيل المدرسة", description: "What the principal has, without message review, HR and audit" },
+  { key: "EXAM_OFFICER", name: "Exam Officer", nameAr: "مسؤول الاختبارات", description: "All exams and the question bank; not grading" },
+  { key: "COUNSELOR", name: "Counselor", nameAr: "المرشد الطلابي", description: "Read-only guidance view; no health, no money, no concerns" },
   { key: "ACADEMIC_MANAGER", name: "Academic Manager", nameAr: "المدير الأكاديمي", description: "Curriculum and academic management" },
   { key: "TEACHER", name: "Teacher", nameAr: "معلم", description: "Classes, lessons, attendance, grading" },
   { key: "STUDENT", name: "Student", nameAr: "طالب", description: "Courses, homework, exams, results" },
@@ -168,6 +173,38 @@ export const ROLE_PERMISSIONS: Record<string, string[] | "*"> = {
     "messages:review",
     "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
     "reports:read", "audit:read",
+  ],
+  // U5: VICE_PRINCIPAL = what the principal has, WITHOUT messages:review,
+  // hr:read and audit:read. NOT a stand-in in the concern rules (those know
+  // PRINCIPAL and stay so).
+  VICE_PRINCIPAL: [
+    "dashboard:read",
+    "students:read", "students:export", "guardians:read", "staff:read",
+    "admissions:read", "discipline:read", "discipline:manage",
+    "academic:read", "classes:read", "subjects:read", "timetable:read",
+    "live:read", "live:manage",
+    "exams:read", "grades:read", "attendance:read", "attendance:approve", "attendance:export",
+    "library:read", "transport:read",
+    "notify:read", "notify:send",
+    "announcements:read", "announcements:manage", "calendar:read", "calendar:manage",
+    "reports:read",
+  ],
+  // U5: EXAM_OFFICER — all exams and the whole question bank, not only own
+  // classes. NOT exams:grade and NOT grades:manage.
+  EXAM_OFFICER: [
+    "dashboard:read",
+    "students:read", "classes:read", "subjects:read", "timetable:read",
+    "grades:read", "announcements:read", "calendar:read",
+    "exams:read", "exams:manage",
+    "questions:read", "questions:manage",
+  ],
+  // U5: COUNSELOR — read-only guidance view. No health data, no money, no
+  // concerns (those go to the named welfare officer), no change of anything.
+  COUNSELOR: [
+    "dashboard:read",
+    "students:read", "guardians:read", "classes:read", "timetable:read",
+    "attendance:read", "grades:read", "discipline:read",
+    "announcements:read", "calendar:read",
   ],
   ACADEMIC_MANAGER: [
     "dashboard:read",

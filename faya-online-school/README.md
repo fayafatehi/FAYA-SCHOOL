@@ -42,7 +42,7 @@ The seed makes these. The sign-in page lists them only with `FAYA_DEMO_LOGINS=1`
 
 - **Public website** — bilingual hero, stats, programs, announcements, events, contact (all DB-driven).
 - **Authentication** — JWT httpOnly session, bcrypt passwords, account lockout, TOTP MFA, login audit.
-- **RBAC** — 52 granular permissions, 12 roles, editable permission matrix, multi-role users, edge + page + API + UI enforcement layers.
+- **RBAC** — 52 granular permissions, 17 roles, editable permission matrix, multi-role users, edge + page + API + UI enforcement layers.
 - **Admin dashboard** — real aggregates: attendance trend (14 days), students by grade, fee collection donut, activity feed, upcoming events.
 - **Students (SIS)** — CRUD, search/filters, detail profile with guardians management, enrollments, fee summary, restricted medical notes.
 - **Teachers & Staff** — employee directory with departments and teaching flags.

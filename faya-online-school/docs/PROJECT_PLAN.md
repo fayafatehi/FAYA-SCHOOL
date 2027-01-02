@@ -201,7 +201,7 @@ Per the project specification, the project is considered ready for production wh
 |---|---|---|
 | 1 | All MVP modules work end-to-end | End-to-end test suite and UAT scenarios per module |
 | 2 | Arabic and English interfaces work correctly | RTL/LTR visual regression tests and bilingual content review |
-| 3 | All user roles have tested permissions | Permission matrix test suite covering all 14 roles |
+| 3 | All user roles have tested permissions | Permission matrix test suite covering all 17 roles |
 | 4 | Parents can access only authorized children | Parent-child authorization tests across portal surfaces |
 | 5 | Students can access their own academic records | Student scoping tests per enrollment |
 | 6 | Teachers can manage assigned classes | Assignment-scoped access tests |

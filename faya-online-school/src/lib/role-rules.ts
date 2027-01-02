@@ -27,18 +27,43 @@ export const PROTECTED_ADMIN_ROLES = [
 ] as const
 
 /**
- * S3: a school administrator must be able to hand the health role to someone
- * without seeing the data themselves. These two permissions are the ONLY ones
- * an actor may grant without holding them — every other gap still refuses the
- * grant (nobody hands out a role that can do more than they can, except here,
- * on purpose, for the health card).
+ * U5 point 6: WHO may grant WHICH role — a table instead of the permission
+ * comparison (the comparison blocked SCHOOL_ADMIN from granting TEACHER,
+ * ACADEMIC_MANAGER and STUDENT, because the teacher holds permissions the
+ * school administrator does not hold).
+ *   SUPER_ADMIN: all roles.
+ *   SCHOOL_ADMIN: what they could grant today (the other admin-family roles
+ *     by the old rules) AND TEACHER, ACADEMIC_MANAGER, STUDENT,
+ *     VICE_PRINCIPAL, EXAM_OFFICER and COUNSELOR. NOT SUPER_ADMIN and NOT
+ *     WELFARE_OFFICER (which stays with the SUPER_ADMIN).
+ *   All others: what they could grant today — the old comparison.
+ * S3's exception (the health card) is folded in: SCHOOL_ADMIN grants it.
+ * The same table answers for users, staff and invitations.
  */
 const GRANT_WITHOUT_HOLDING = new Set(["health:read", "health:manage"])
 
-/** True when the actor holds every permission the role gives. */
+export const GRANTABLE_ROLES: Record<string, readonly string[]> = {
+  // The ACTOR role -> the roles it may hand out. SUPER_ADMIN: all.
+  SCHOOL_ADMIN: [
+    "PRINCIPAL", "VICE_PRINCIPAL", "EXAM_OFFICER", "COUNSELOR", "ACADEMIC_MANAGER",
+    "TEACHER", "STUDENT", "PARENT", "ACCOUNTANT", "ADMISSION_OFFICER", "HR_MANAGER",
+    "LIBRARIAN", "HEALTH_OFFICER", "IT_SUPPORT",
+  ],
+}
+
+/** True when the actor may hand out this role. */
 export function canGrantRole(actorRoles: string[], roleKey: string): boolean {
   if (actorRoles.includes(SUPER_ADMIN)) return true
   if (roleKey === SUPER_ADMIN) return false
+  // The table first: SCHOOL_ADMIN's row names the six roles the old
+  // comparison blocked (TEACHER, ACADEMIC_MANAGER, STUDENT) plus the three
+  // new ones.
+  for (const r of actorRoles) {
+    const grantable = GRANTABLE_ROLES[r]
+    if (grantable?.includes(roleKey)) return true
+  }
+  // The old comparison for everything the table does not name: the actor
+  // must hold every permission the role gives (except the health card).
   const own = resolveRolePerms(actorRoles)
   const missing = resolveRolePerms([roleKey]).filter(
     (permission) => !GRANT_WITHOUT_HOLDING.has(permission) && !hasPermission(own, permission)

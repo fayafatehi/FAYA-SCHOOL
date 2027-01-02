@@ -4,10 +4,11 @@
 // checks fall back to scoped portal logic.
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, fail } from "@/lib/api"
-import { hasPortalAdminRole, getTeacherEmployee } from "@/lib/portal"
+import { getTeacherEmployee } from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-export const EXAM_ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+export // U5: the exam officer manages exams too (all exams, not only own classes).
+const EXAM_ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_MANAGER", "EXAM_OFFICER"])
 
 export type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 

@@ -9,10 +9,11 @@ import {
   getTeacherClassRoomIds,
   getStudentScope,
   getParentChildren,
+  PORTAL_ADMIN_ROLES,
 } from "@/lib/portal"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 type Viewer = "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | "OTHER"
 

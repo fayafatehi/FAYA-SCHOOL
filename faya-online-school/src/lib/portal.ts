@@ -195,7 +195,7 @@ export type AppointmentStatus = (typeof APPOINTMENT_STATUS)[number]
  * NOTE: this intentionally differs from /portal/page.tsx ADMIN_FAMILY, which
  * routes every staff role to the admin dashboard.
  */
-export const PORTAL_ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"] as const
+export const PORTAL_ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_MANAGER", "EXAM_OFFICER"] as const
 export type PortalAdminRole = (typeof PORTAL_ADMIN_ROLES)[number]
 
 export function isPortalAdminRole(role: string): role is PortalAdminRole {

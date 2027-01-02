@@ -67,12 +67,13 @@ describe("role matrix separation of duties", () => {
     expect(hasPermission(perms, "grades:manage")).toBe(false)
   })
 
-  it("live:manage is granted to exactly SCHOOL_ADMIN, PRINCIPAL, ACADEMIC_MANAGER and TEACHER", () => {
+  it("live:manage is granted to SCHOOL_ADMIN, PRINCIPAL, VICE_PRINCIPAL, ACADEMIC_MANAGER and TEACHER", () => {
     const granted = Object.entries(ROLE_PERMISSIONS)
       .filter(([, perms]) => perms !== "*" && (perms as string[]).includes("live:manage"))
       .map(([role]) => role)
       .sort()
-    expect(granted).toEqual(["ACADEMIC_MANAGER", "PRINCIPAL", "SCHOOL_ADMIN", "TEACHER"])
+    // U5: the vice principal is the principal's deputy — same live classes.
+    expect(granted).toEqual(["ACADEMIC_MANAGER", "PRINCIPAL", "SCHOOL_ADMIN", "TEACHER", "VICE_PRINCIPAL"])
   })
 
   it("PARENT and STUDENT lack live:manage", () => {

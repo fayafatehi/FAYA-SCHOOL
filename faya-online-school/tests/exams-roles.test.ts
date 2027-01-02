@@ -28,6 +28,8 @@ describe("exam viewerKind", () => {
   })
 
   it("keeps the documented admin role set", () => {
-    expect([...EXAM_ADMIN_ROLES].sort()).toEqual(["ACADEMIC_MANAGER", "PRINCIPAL", "SCHOOL_ADMIN", "SUPER_ADMIN"])
+    // U5: the exam officer manages exams too; the vice principal is the
+    // principal's deputy in the same set.
+    expect([...EXAM_ADMIN_ROLES].sort()).toEqual(["ACADEMIC_MANAGER", "EXAM_OFFICER", "PRINCIPAL", "SCHOOL_ADMIN", "SUPER_ADMIN", "VICE_PRINCIPAL"])
   })
 })

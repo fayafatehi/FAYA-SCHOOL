@@ -7,7 +7,7 @@ import { logAudit, getClientIp } from "@/lib/audit"
 import { getTeacherEmployee, allowedAppointmentTransitions, isParentBlockedForStudent } from "@/lib/portal"
 import { isoDateTime } from "@/lib/validation"
 
-const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
+const ADMIN_ROLES = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_MANAGER", "HR_MANAGER"]
 
 const patchSchema = z.object({
   status: z.enum(["PENDING", "APPROVED", "DECLINED", "RESCHEDULED", "COMPLETED"]),

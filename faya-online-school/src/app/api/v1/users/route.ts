@@ -84,11 +84,21 @@ export async function POST(req: Request) {
     const body = createSchema.parse(await req.json())
 
     const validRoles = body.roleKeys.filter((k) => k in ROLE_PERMISSIONS)
-    if (validRoles.length === 0) return ok(null, 422)
+    // U5 point 8: a role that is not in the database answers 422 WITH ITS
+    // NAME and nothing is saved (the old code answered 201 with a person
+    // without any role when the filter dropped everything).
+    const unknown = body.roleKeys.filter((k) => !ROLE_PERMISSIONS[k])
+    if (unknown.length > 0) return fail("VALIDATION_ERROR", `Unknown role: ${unknown.join(", ")}`, 422, { roles: unknown })
+    if (validRoles.length === 0) return fail("VALIDATION_ERROR", "At least one role is required", 422)
     const problem = roleChangeProblem(g.session, null, [], validRoles)
     if (problem) return fail("FORBIDDEN", problem, 403)
 
     const roleRecords = await db.role.findMany({ where: { key: { in: validRoles } } })
+    const foundKeys = roleRecords.map((r) => r.key)
+    const missing = validRoles.filter((k) => !foundKeys.includes(k))
+    if (missing.length > 0) {
+      return fail("VALIDATION_ERROR", `Unknown role: ${missing.join(", ")}`, 422, { roles: missing })
+    }
 
     const user = await db.user.create({
       data: {

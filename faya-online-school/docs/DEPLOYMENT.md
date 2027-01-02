@@ -386,7 +386,7 @@ type-check, Jest unit tests, and Playwright smoke tests before publishing images
    `docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload`.
 7. **Set up the school, on first install only.** Open `/setup`, enter the `SETUP_KEY`, the
    school's names, its grades and the first administrator with a password of their choice.
-   This creates one school, the 12 roles with their permissions, the grade levels and that
+   This creates one school, the 17 roles with their permissions, the grade levels and that
    one super administrator, and it works once. Afterwards remove `SETUP_KEY` from `.env` and
    restart the web service. Never run `npm run seed` here: it is demo data with a public
    password, and it stops when `NODE_ENV` is `production` or when a user or school exists.
@@ -576,3 +576,10 @@ are set. The keys live in the environment only.
 No schema change: the hidden list lives in a Setting row (hidden_areas) and
 the existing Setting table carries it. Nothing else to run — at first nothing
 is hidden, so no school changes by the update.
+
+### 2027-01-02 — U5: the three new roles
+
+Existing databases get VICE_PRINCIPAL, EXAM_OFFICER and COUNSELOR by running
+(idempotent — safe twice):
+   `npx tsx prisma/changes/2026-12-31-vice-principal-counselor-exam-officer.ts`
+A fresh database gets them from the seed. No schema change.

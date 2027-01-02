@@ -4,6 +4,7 @@
 // Statuses: PENDING | AWAITING_CONFIRMATION | COMPLETED | FAILED | CANCELLED.
 import { z } from "zod"
 import { Prisma } from "@prisma/client"
+import { PORTAL_ADMIN_ROLES } from "@/lib/portal"
 
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle, parseListParams, listMeta } from "@/lib/api"
@@ -15,7 +16,7 @@ import { owedOf } from "@/lib/invoice-money"
 import type { WalletConfig } from "@/lib/wallets"
 import type { SessionPayload } from "@/lib/auth/session"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 const GATEWAY_SETTINGS_KEY = "finance.gateway"
 // Intents that still reserve part of the invoice's remaining due.

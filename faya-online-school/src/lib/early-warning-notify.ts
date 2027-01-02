@@ -16,7 +16,7 @@ export const EW_NOTIFY_TYPE = "EARLY_WARNING_HIGH"
 export const EW_NOTIFY_WINDOW_DAYS = 7
 
 /** Roles that receive HIGH-risk alerts (admin family with grades:read). */
-export const EW_NOTIFY_ROLE_KEYS = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"]
+export const EW_NOTIFY_ROLE_KEYS = ["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "VICE_PRINCIPAL", "ACADEMIC_MANAGER"]
 
 export function alertWindowStart(now: Date, windowDays = EW_NOTIFY_WINDOW_DAYS): Date {
   const d = new Date(now)

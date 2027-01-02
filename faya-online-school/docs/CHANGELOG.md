@@ -20,6 +20,15 @@
 
 ## [Unreleased] — Fix list
 
+- **U5 — vice principal, exam officer, counselor (branch `feat/u5-roles`, on `feat/u4-areas`, 2027-01-02):**
+  three roles the schools asked for: the vice principal (what the principal has,
+  without message review, HR and audit), the exam officer (all exams and the whole
+  question bank — not grading) and the counselor (a read-only guidance view — no
+  health, no money, no concerns). Who may hand out which role is now a table (the
+  school administrator grants the six working roles it could not before); a role
+  that is not in the database answers 422 with its name and saves nothing; the
+  inline role-name copies across the routes now share one list.
+
 - **U4 — hide the areas a school does not use (branch `feat/u4-areas`, on `feat/u3-providers`, 2027-01-02):**
   one file lists the nine hideable areas and names everything that cannot be hidden;
   a hidden area is closed on the server (404 AREA_OFF, for every role), its pages
@@ -2062,8 +2071,9 @@ authentication and RBAC, core administration). Later phases are listed as planne
   (students see only their own records).
 
 #### Authorization and Auditing
-- 12 roles: Super Administrator, School Administrator, Principal, Academic Manager, Teacher,
-  Student, Parent/Guardian, Accountant, Admission Officer, HR Manager, Librarian, IT Support.
+- 17 roles: Super Administrator, School Administrator, Principal, Vice Principal, Exam Officer,
+  Counselor, Academic Manager, Teacher, Student, Parent/Guardian, Accountant, Admission Officer,
+  HR Manager, Librarian, Health Officer, Welfare Officer, IT Support.
 - Granular permissions with `module:action` keys (for example `students:create`,
   `attendance:mark`), multi-role users with the union of permissions, and enforcement at
   middleware, API route guards, and UI visibility layers.

@@ -10,7 +10,7 @@ Release date: 2026-12-23 · Target: FAYA Modern School, Yemen · Languages: Arab
 ### Platform
 - Bilingual (Arabic RTL / English LTR) school management + learning management system on one
   secure Next.js application; every module is nameEn/nameAr dual-field and audited.
-- Role-based access: 12 staff/portal roles, 67 granular permissions, permission-gated APIs,
+- Role-based access: 17 staff/portal roles, 67 granular permissions, permission-gated APIs,
   multi-tenant data model scoped by school and branch.
 - Public website: hero, statistics, programs, announcements, events, and contact form — all
   database-driven and bilingual.
@@ -60,7 +60,7 @@ Release date: 2026-12-23 · Target: FAYA Modern School, Yemen · Languages: Arab
 ### Verified quality gates (evidence in docs/RELEASE_SIGNOFF.md)
 - 30/30 Jest suites, 261/261 unit tests; Playwright e2e journeys; smoke 5/5.
 - Integration 53/53 and contract 57/57 on SQLite **and** on a real PostgreSQL 17
-  (P9-12 swap gate); permission matrix ALL PASS across 12 roles; load profile p95 9–22 ms
+  (P9-12 swap gate); permission matrix ALL PASS across 17 roles; load profile p95 9–22 ms
   single, 234 ms under 25-way concurrency, no 5xx.
 
 ## AR — ما الذي يوفره الإصدار 1.0.0

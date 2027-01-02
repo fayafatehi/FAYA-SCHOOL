@@ -8,6 +8,8 @@ import { getTeacherClassSubjects, getTeacherEmployee, hasPortalAdminRole } from 
 
 /** Every question for an academic manager or admin; a teacher's own subjects; otherwise null. */
 export async function questionScope(session: SessionPayload): Promise<Prisma.QuestionBankWhereInput | null> {
+  // U5: the exam officer sees the WHOLE bank (all exams, not only own classes).
+  if (session.roles.includes("EXAM_OFFICER") && hasPermission(session.perms, "exams:manage")) return {}
   if (hasPortalAdminRole(session.roles) && hasPermission(session.perms, "exams:manage")) return {}
   if (!session.roles.includes("TEACHER")) return null
   const employee = await getTeacherEmployee(session.sub)

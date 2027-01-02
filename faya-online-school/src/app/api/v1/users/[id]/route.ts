@@ -65,6 +65,10 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     let roleIds: string[] | null = null
     if (body.roleKeys) {
+      // U5 point 8: a role not in the code or the database answers 422 with
+      // its name — nothing is saved.
+      const unknownRoles = body.roleKeys.filter((k) => !ROLE_PERMISSIONS[k])
+      if (unknownRoles.length > 0) return fail("VALIDATION_ERROR", `Unknown role: ${unknownRoles.join(", ")}`, 422, { roles: unknownRoles })
       const validRoles = body.roleKeys.filter((k) => k in ROLE_PERMISSIONS)
       if (validRoles.length === 0) return fail("VALIDATION_ERROR", "At least one valid role is required", 422)
       const roleProblem = roleChangeProblem(g.session, id, currentRoles, validRoles)

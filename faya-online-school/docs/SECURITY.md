@@ -341,6 +341,14 @@ The platform is multi-school from day one (per the plan recommendation).
   - A take-back compares every column of a record, not two words of its name, and refuses
     to run when the tables of the schema cannot be read.
 
+- U5 (2027-01-02, branch `feat/u5-roles`): the three new roles follow the same
+  permission discipline as every other role, and who may grant which role is a table
+  (nobody grants their own roles; WELFARE_OFFICER stays with the SUPER_ADMIN; a role
+  unknown to the code or the database answers 422 with its name and saves nothing —
+  the old code saved a person without any role). The vice principal and the
+  counselor are in the protected accounts family: only a SUPER_ADMIN or a
+  SCHOOL_ADMIN may set their passwords or reset their two-step sign-in.
+
 - U4 (2027-01-02, branch `feat/u4-areas`): hidden areas are closed on the SERVER —
   the guard answers 404 AREA_OFF before any data is touched, for SUPER_ADMIN too,
   and the three device-facing transport routes (track, sign, manifest) check the
@@ -636,7 +644,7 @@ The platform is multi-school from day one (per the plan recommendation).
 | 3 | Account lockout: 5 failures / 15 minutes | Delivered |
 | 4 | Login attempt logging | Delivered |
 | 5 | TOTP MFA (RFC 6238), per-user enable/disable, enforced at login | Delivered |
-| 6 | RBAC: 12 roles, granular `module:action` permissions, multi-role users | Delivered |
+| 6 | RBAC: 17 roles, granular `module:action` permissions, multi-role users | Delivered |
 | 7 | Permission enforcement: middleware + API guards + UI visibility | Delivered |
 | 8 | Tenant isolation via `school_id` scoping | Delivered |
 | 9 | Parent-child authorization and student self-scope | Delivered |
@@ -701,7 +709,7 @@ review, upload handling review, tenant-isolation scan (schoolId/user scoping);
 - **Account lockout**: 5 failed logins → 15 min lock; login rate limit 10/min/IP
   (observed live during testing — the matrix tool itself was throttled).
 - **MFA**: TOTP (RFC 6238) for privileged roles, 5-minute staging token, now rate-limited.
-- **RBAC**: 12 roles, permission keys checked per route via `guard(req, perm)`; the
+- **RBAC**: 17 roles, permission keys checked per route via `guard(req, perm)`; the
   live matrix confirmed deny-by-default for cross-domain access (e.g. teacher↔HR,
   accountant↔grades, admission↔finance) and by-design exceptions (PRINCIPAL
   `hr:read`, SCHOOL_ADMIN `hr:*`) matching `src/lib/rbac.ts`.

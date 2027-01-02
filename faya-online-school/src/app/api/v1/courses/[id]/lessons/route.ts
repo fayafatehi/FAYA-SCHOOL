@@ -3,9 +3,9 @@ import { z } from "zod"
 import { db } from "@/lib/prisma"
 import { guard, isGuardFailure, ok, fail, handle } from "@/lib/api"
 import { logAudit, getClientIp } from "@/lib/audit"
-import { getTeacherEmployee, getStudentScope, getParentChildren } from "@/lib/portal"
+import { getTeacherEmployee, getStudentScope, getParentChildren, PORTAL_ADMIN_ROLES } from "@/lib/portal"
 
-const ADMIN_ROLES = new Set(["SUPER_ADMIN", "SCHOOL_ADMIN", "PRINCIPAL", "ACADEMIC_MANAGER"])
+const ADMIN_ROLES = new Set<string>(PORTAL_ADMIN_ROLES)
 
 /**
  * GET /api/v1/courses/[id]/lessons — lessons of one course, role-scoped.
